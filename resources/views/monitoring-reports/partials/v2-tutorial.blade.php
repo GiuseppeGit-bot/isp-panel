@@ -6,11 +6,7 @@
         <p class="v2-tutorial-intro">Scegli un percorso: ti accompagniamo nella lettura senza interrompere la tua consultazione.</p>
         <div class="v2-tutorial-menu" data-tutorial-menu>
             <button type="button" data-tutorial-action="tour"><strong>▶ Tour guidato</strong><span>Una lettura passo dopo passo</span></button>
-            <button type="button" data-tutorial-action="reading"><strong>📖 Come leggere questo report</strong><span>La struttura in tre livelli</span></button>
-            <button type="button" data-tutorial-action="indicators"><strong>📊 Significato degli indicatori</strong><span>Cosa misurano e come interpretarli</span></button>
-            <button type="button" data-tutorial-action="improve"><strong>💡 Come migliorare i risultati</strong><span>Azioni pratiche per i KPI</span></button>
             <button type="button" data-tutorial-action="point"><strong>ⓘ Punta e spiegami</strong><span>Clicca un valore per capirlo</span></button>
-            <button type="button" data-tutorial-action="faq"><strong>❓ Domande frequenti</strong><span>Risposte semplici ai dubbi più comuni</span></button>
         </div>
         <div class="v2-tutorial-content" data-tutorial-content hidden></div>
     </aside>
@@ -30,7 +26,7 @@
     function closePanel() { root.classList.remove('is-open'); panel.setAttribute('hidden', ''); content.setAttribute('hidden', ''); }
     root.querySelector('[data-tutorial-open]').addEventListener('click', openPanel);
     root.querySelectorAll('[data-tutorial-close]').forEach(function (el) { el.addEventListener('click', closePanel); });
-    root.querySelectorAll('[data-tutorial-action]').forEach(function (button) { button.addEventListener('click', function () { var action = button.dataset.tutorialAction; if (action === 'tour') { closePanel(); startTour(); return; } if (action === 'point') { closePanel(); document.body.classList.add('v2-point-mode'); document.querySelectorAll('.v2-health-score,.v2-kpi-grid .glance-card,.v2-executive h3,.v2-executive li').forEach(function (el) { el.setAttribute('data-tutorial-point', 'true'); }); return; } content.innerHTML = copy[action] || ''; content.removeAttribute('hidden'); }); });
+    root.querySelectorAll('[data-tutorial-action]').forEach(function (button) { button.addEventListener('click', function () { var action = button.dataset.tutorialAction; if (action === 'tour') { closePanel(); startTour(); return; } if (action === 'point') { closePanel(); document.body.classList.add('v2-point-mode'); document.querySelectorAll('.document-content h2,.document-content h3,.document-content table td,.document-content th,.document-content li,.document-content summary,.v2-hero,.v2-health-score,.v2-kpi-grid .glance-card,.v2-executive > *').forEach(function (el) { el.setAttribute('data-tutorial-point', 'true'); }); return; } }); });
     var steps = [
         ['#overview', 'Introduzione', 'Qui trovi cliente, periodo e stato generale. È il punto di partenza per capire subito la situazione.'],
         ['.v2-executive', 'Executive overview', 'Score, KPI e raccomandazioni raccontano cosa sta andando bene e cosa richiede attenzione.'],
@@ -48,8 +44,11 @@
         var target = event.target.closest('[data-tutorial-point]'); if (!target || root.contains(target)) return;
         document.querySelectorAll('.v2-explain-popover').forEach(function (el) { el.remove(); });
         var popover = document.createElement('div'); popover.className = 'v2-explain-popover';
-        var label = target.querySelector('.lbl,.health-score-label,h3') || target; var value = target.querySelector('.num,.health-score-number');
-        popover.innerHTML = '<strong>' + (label.textContent || 'Indicatore') + '</strong><br>' + (value ? 'Valore rilevato: ' + value.textContent.trim() + '. Usa il confronto e il dettaglio tecnico per capire cause e azioni.' : 'Questo elemento evidenzia un’informazione importante del periodo.');
+        var label = target.querySelector('.lbl,.health-score-label,h3'); var value = target.querySelector('.num,.health-score-number');
+        if (!label && target.tagName === 'TD') { var table = target.closest('table'), header = table && table.querySelectorAll('thead th')[target.cellIndex]; label = header || target; }
+        label = label || target; value = value || target;
+        var clean = (value.textContent || '').replace(/\s+/g, ' ').trim().slice(0, 180);
+        popover.innerHTML = '<strong>' + (label.textContent || 'Indicatore').replace(/\s+/g, ' ').trim() + '</strong><br>Valore rilevato: ' + clean + '. Questo dato aiuta a capire lo stato del periodo; confrontalo con colore, trend e dettagli per decidere cosa approfondire.';
         document.body.appendChild(popover); var rect = target.getBoundingClientRect(); popover.style.left = Math.min(rect.left, window.innerWidth - popover.offsetWidth - 12) + 'px'; popover.style.top = Math.min(rect.bottom + 10, window.innerHeight - popover.offsetHeight - 12) + 'px';
     });
 }());
