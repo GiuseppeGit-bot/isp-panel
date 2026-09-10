@@ -5,7 +5,4 @@
         <h1>{{ ($branding['display_name'] ?? null) ?: $report->customer->name }}</h1>
         <p class="v2-hero-meta">Periodo: {{ ucfirst($report->period_start->translatedFormat('F Y')) }}</p>
     </div>
-    @if (is_numeric($healthScore ?? null))
-        <div class="v2-score" aria-label="Digital Health Score {{ $healthScore }}">{{ round($healthScore) }}</div>
-    @endif
 </section>

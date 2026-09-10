@@ -312,7 +312,6 @@
         .v2-hero-kicker { margin: 0 0 5px; font-size: 8pt; font-weight: 700; letter-spacing: .14em; text-transform: uppercase; opacity: .75; }
         .v2-hero h1 { font-size: 20pt; margin: 0; }
         .v2-hero-meta { margin: 5px 0 0; font-size: 10pt; opacity: .82; }
-        .v2-score { display: grid; width: 82px; height: 82px; place-items: center; border: 5px solid rgba(255,255,255,.35); border-top-color: #fff; border-radius: 50%; font-size: 20pt; font-weight: 800; animation: v2-score-in .8s ease both; }
         .v2-section { scroll-margin-top: 86px; }
         .v2-executive { padding: 24px 26px; border: 1px solid var(--v2-line); border-radius: 18px; background: var(--v2-surface); box-shadow: 0 8px 26px rgba(15,42,94,.06); }
         .v2-eyebrow { margin: 0 0 5px; color: var(--brand-primary); font-size: 8pt; font-weight: 800; letter-spacing: .12em; text-transform: uppercase; }
@@ -329,7 +328,6 @@
         .v2-pc-summary .glance-table { margin-bottom: 2px; }
         .v2-reveal { opacity: 0; transform: translateY(12px); transition: opacity .55s ease, transform .55s ease; }
         .v2-reveal.is-visible { opacity: 1; transform: none; }
-        @keyframes v2-score-in { from { transform: scale(.82) rotate(-30deg); opacity: .2; } to { transform: scale(1) rotate(0); opacity: 1; } }
         .v2-splash { position: fixed; inset: 0; z-index: 20; display: grid; place-items: center; background: #fff; animation: v2-splash-out .5s .5s ease forwards; pointer-events: none; }
         .v2-splash-inner { text-align: center; color: var(--brand-primary); animation: v2-splash-in .6s ease both; }
         .v2-splash-logo { width: 64px; height: 64px; object-fit: contain; margin-bottom: 12px; }
@@ -370,14 +368,12 @@
         .v2-kpi-grid .glance-card::after, .v2-health-score::after { content: ''; position: absolute; inset: 0; transform: translateX(-105%); background: linear-gradient(90deg, transparent, rgba(255,255,255,.32), transparent); animation: v2-shimmer 1.1s .25s ease both; pointer-events: none; }
         @keyframes v2-shimmer { to { transform: translateX(105%); } }
         .v2-kpi-grid .glance-card, .v2-health-score { animation: v2-item-in .55s ease both; }
-        body:not(.v2-animations-live) .v2-score,
-        body:not(.v2-animations-live) .v2-kpi-grid .glance-card,
-        body:not(.v2-animations-live) .v2-health-score,
-        body:not(.v2-animations-live) .v2-kpi-grid .glance-card::after,
-        body:not(.v2-animations-live) .chart-row svg rect,
-        body:not(.v2-animations-live) .chart-row svg path,
-        body:not(.v2-animations-live) .chart-row svg circle { animation-play-state: paused; }
-        body:not(.v2-animations-live) .chart-row svg { visibility: hidden; }
+        body:not(.v2-ready) .v2-kpi-grid .glance-card,
+        body:not(.v2-ready) .v2-health-score,
+        body:not(.v2-ready) .v2-kpi-grid .glance-card::after,
+        body:not(.v2-ready) .chart-row svg rect,
+        body:not(.v2-ready) .chart-row svg path,
+        body:not(.v2-ready) .chart-row svg circle { animation-play-state: paused; }
         .v2-kpi-grid tr:nth-child(1) td:nth-child(2) .glance-card { animation-delay: .08s; } .v2-kpi-grid tr:nth-child(1) td:nth-child(3) .glance-card { animation-delay: .16s; } .v2-kpi-grid tr:nth-child(1) td:nth-child(4) .glance-card { animation-delay: .24s; } .v2-kpi-grid tr:nth-child(1) td:nth-child(5) .glance-card { animation-delay: .32s; }
         @keyframes v2-item-in { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
         table tbody tr { transition: background .16s ease, transform .16s ease; }
@@ -427,7 +423,7 @@
         h2.v2-icon-heading::before { content: '◈'; } h3.v2-icon-heading::before { content: '•'; color: var(--brand-primary); }
         @keyframes v2-splash-in { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
         @keyframes v2-splash-out { to { opacity: 0; visibility: hidden; } }
-        @media (max-width: 700px) { .v2-app-shell { padding: 14px 12px 40px; } .v2-hero { grid-template-columns: 1fr; } .v2-score { width: 88px; height: 88px; font-size: 20pt; } .v2-nav { overflow-x: auto; white-space: nowrap; } }
+        @media (max-width: 700px) { .v2-app-shell { padding: 14px 12px 40px; } .v2-hero { grid-template-columns: 1fr; } .v2-nav { overflow-x: auto; white-space: nowrap; } }
         @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation-duration: .01ms !important; animation-iteration-count: 1 !important; scroll-behavior: auto !important; transition-duration: .01ms !important; } }
         @media print { .v2-splash, .v2-nav { display: none !important; } .v2-app-shell { max-width: none; padding: 0; } .v2-hero, .v2-executive { box-shadow: none; } .v2-reveal { opacity: 1; transform: none; } .chart-row svg rect, .chart-row svg path, .chart-row svg circle { animation: none !important; } }
         @media print { body.v2-user-modal-open::before { display: none; } details.v2-user-modal[open] { position: static; width: auto; max-height: none; overflow: visible; transform: none; box-shadow: none; } }
@@ -460,20 +456,9 @@
     <main class="document-content">
         @php
             $branding = $branding ?? [];
-            $v2HealthScore = data_get($dashboard ?? [], 'health_score', data_get($executiveSummary ?? [], 'health_score'));
-            $v2HeroScore = is_array($v2HealthScore) ? ($v2HealthScore['score'] ?? null) : $v2HealthScore;
         @endphp
-        @include('monitoring-reports.partials.v2.hero', ['branding' => $branding, 'report' => $report, 'healthScore' => $v2HeroScore])
+        @include('monitoring-reports.partials.v2.hero', ['branding' => $branding, 'report' => $report])
         @include('monitoring-reports.partials.v2.executive-overview', ['dashboard' => $dashboard ?? null, 'executiveSummary' => $executiveSummary ?? [], 'text' => $text ?? null])
-
-        <div class="chart-block v2-reveal" data-v2-animate="chart">
-            <table class="chart-row">
-                <tr>
-                    <td>@include('monitoring-reports.partials.status-pie-chart', ['summary' => $report->pc_status_summary])</td>
-                    <td>@include('monitoring-reports.partials.activity-histogram-chart', ['summary' => $report->activity_summary])</td>
-                </tr>
-            </table>
-        </div>
 
         @php
             $glance = $report->pc_status_summary ?? ['total' => 0, 'ok' => 0, 'medium' => 0, 'critical' => 0, 'nd' => 0];
@@ -492,6 +477,15 @@
                 </table>
             </section>
         @endif
+
+        <div class="chart-block v2-reveal" data-v2-animate="chart">
+            <table class="chart-row">
+                <tr>
+                    <td>@include('monitoring-reports.partials.status-pie-chart', ['summary' => $report->pc_status_summary])</td>
+                    <td>@include('monitoring-reports.partials.activity-histogram-chart', ['summary' => $report->activity_summary])</td>
+                </tr>
+            </table>
+        </div>
 
         @include('monitoring-reports.partials.presence-by-user', ['presence' => $report->presence_summary ?? []])
 
@@ -545,6 +539,7 @@
     @include('monitoring-reports.partials.v2-tutorial')
     <script>
         window.v2BootQueue = window.v2BootQueue || [];
+        window.v2NumberQueue = window.v2NumberQueue || [];
         (function () {
             document.querySelectorAll('.v2-kpi-grid .num, .v2-health-score-number').forEach(function (number) {
                 var raw = number.textContent.trim(), match = raw.match(/-?\d+(?:[.,]\d+)?/);
@@ -587,7 +582,7 @@
                 function frame(now) { var progress = Math.min((now - start) / 700, 1), eased = 1 - Math.pow(1 - progress, 3); element.textContent = (Number.isInteger(value) ? Math.round(value * eased) : (value * eased).toFixed(1)) + suffix; if (progress < 1) requestAnimationFrame(frame); }
                 element.textContent = '0' + suffix; requestAnimationFrame(frame);
             }
-            window.v2BootQueue.push(function () {
+            window.v2NumberQueue.push(function () {
                 var numberObserver = new IntersectionObserver(function (entries, observer) { entries.forEach(function (entry) { if (entry.isIntersecting) { animateNumber(entry.target); observer.unobserve(entry.target); } }); }, { threshold: .5 });
                 document.querySelectorAll('.v2-kpi-grid .num, .v2-health-score-number').forEach(function (number) { numberObserver.observe(number); });
             });
@@ -639,9 +634,9 @@
                 if (booted) return;
                 booted = true;
                 document.body.classList.add('v2-ready');
+                (window.v2BootQueue || []).forEach(function (start) { start(); });
                 window.setTimeout(function () {
-                    document.body.classList.add('v2-animations-live');
-                    (window.v2BootQueue || []).forEach(function (start) { start(); });
+                    (window.v2NumberQueue || []).forEach(function (start) { start(); });
                 }, 1000);
             }
             if (splash) {
