@@ -42,8 +42,16 @@
         @endif
 
         <div class="v2-kpi-heading"><h3>Gli indicatori principali</h3><span>Il quadro dei dati raccolti nel periodo</span></div>
+        @php
+            $directionalKpiKeys = ['coverage', 'daily_activity', 'inactivity_rate', 'users_with_anomalies', 'safety_scanner'];
+            $directionalKpis = array_filter(
+                $dashboard['kpis'],
+                fn (array $kpi, string $key): bool => in_array($key, $directionalKpiKeys, true),
+                ARRAY_FILTER_USE_BOTH
+            );
+        @endphp
         <table class="exec-kpi-table v2-kpi-grid">
-            @foreach (array_chunk($dashboard['kpis'], 5, true) as $chunk)
+            @foreach (array_chunk($directionalKpis, 5, true) as $chunk)
                 <tr>
                     @foreach ($chunk as $kpi)
                         @php

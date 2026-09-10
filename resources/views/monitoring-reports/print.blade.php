@@ -324,6 +324,9 @@
         .v2-kpi-grid { margin-top: 5px; }
         .v2-kpi-grid .glance-card { min-height: 78px; transition: transform .2s ease, box-shadow .2s ease; }
         .v2-kpi-grid .glance-card:hover { transform: translateY(-2px); box-shadow: 0 6px 14px rgba(15,42,94,.1); }
+        .v2-pc-summary { margin: 18px 0 24px; padding: 14px 16px 10px; border: 1px solid #d7e2f1; border-radius: 12px; background: #f7faff; }
+        .v2-pc-summary .v2-block-heading { margin-top: 0; }
+        .v2-pc-summary .glance-table { margin-bottom: 2px; }
         .v2-reveal { opacity: 0; transform: translateY(12px); transition: opacity .55s ease, transform .55s ease; }
         .v2-reveal.is-visible { opacity: 1; transform: none; }
         @keyframes v2-score-in { from { transform: scale(.82) rotate(-30deg); opacity: .2; } to { transform: scale(1) rotate(0); opacity: 1; } }
@@ -463,22 +466,6 @@
         @include('monitoring-reports.partials.v2.hero', ['branding' => $branding, 'report' => $report, 'healthScore' => $v2HeroScore])
         @include('monitoring-reports.partials.v2.executive-overview', ['dashboard' => $dashboard ?? null, 'executiveSummary' => $executiveSummary ?? [], 'text' => $text ?? null])
 
-        @php
-            $glance = $report->pc_status_summary ?? ['total' => 0, 'ok' => 0, 'medium' => 0, 'critical' => 0, 'nd' => 0];
-        @endphp
-        @if (($glance['total'] ?? 0) > 0)
-            <h2>Riepilogo PC</h2>
-            <table class="glance-table">
-                <tr>
-                    <td style="width:20%"><div class="glance-card glance-total"><span class="num">{{ $glance['total'] }}</span><span class="lbl">PC monitorati</span></div></td>
-                    <td style="width:20%"><div class="glance-card glance-ok"><span class="num">{{ $glance['ok'] }}</span><span class="lbl">Perfetto</span></div></td>
-                    <td style="width:20%"><div class="glance-card glance-medium"><span class="num">{{ $glance['medium'] }}</span><span class="lbl">Buono</span></div></td>
-                    <td style="width:20%"><div class="glance-card glance-critical"><span class="num">{{ $glance['critical'] }}</span><span class="lbl">Critico</span></div></td>
-                    <td style="width:20%"><div class="glance-card glance-nd" data-insight-key="pc_without_data" data-insight-value="{{ $glance['nd'] }}" data-insight-severity="{{ ($glance['nd'] ?? 0) > 0 ? 'warning' : 'ok' }}"><span class="num">{{ $glance['nd'] }}</span><span class="lbl">N/D</span></div></td>
-                </tr>
-            </table>
-        @endif
-
         <div class="chart-block v2-reveal" data-v2-animate="chart">
             <table class="chart-row">
                 <tr>
@@ -487,6 +474,24 @@
                 </tr>
             </table>
         </div>
+
+        @php
+            $glance = $report->pc_status_summary ?? ['total' => 0, 'ok' => 0, 'medium' => 0, 'critical' => 0, 'nd' => 0];
+        @endphp
+        @if (($glance['total'] ?? 0) > 0)
+            <section class="v2-pc-summary v2-reveal" data-tutorial-point>
+                <div class="v2-block-heading"><h2>Riepilogo PC</h2><span>Composizione tecnica del parco monitorato</span></div>
+                <table class="glance-table">
+                    <tr>
+                        <td style="width:20%"><div class="glance-card glance-total"><span class="num">{{ $glance['total'] }}</span><span class="lbl">PC monitorati</span></div></td>
+                        <td style="width:20%"><div class="glance-card glance-ok"><span class="num">{{ $glance['ok'] }}</span><span class="lbl">Perfetto</span></div></td>
+                        <td style="width:20%"><div class="glance-card glance-medium"><span class="num">{{ $glance['medium'] }}</span><span class="lbl">Buono</span></div></td>
+                        <td style="width:20%"><div class="glance-card glance-critical"><span class="num">{{ $glance['critical'] }}</span><span class="lbl">Critico</span></div></td>
+                        <td style="width:20%"><div class="glance-card glance-nd" data-insight-key="pc_without_data" data-insight-value="{{ $glance['nd'] }}" data-insight-severity="{{ ($glance['nd'] ?? 0) > 0 ? 'warning' : 'ok' }}"><span class="num">{{ $glance['nd'] }}</span><span class="lbl">N/D</span></div></td>
+                    </tr>
+                </table>
+            </section>
+        @endif
 
         @include('monitoring-reports.partials.presence-by-user', ['presence' => $report->presence_summary ?? []])
 
