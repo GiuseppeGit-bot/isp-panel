@@ -327,7 +327,7 @@
         .v2-reveal { opacity: 0; transform: translateY(12px); transition: opacity .55s ease, transform .55s ease; }
         .v2-reveal.is-visible { opacity: 1; transform: none; }
         @keyframes v2-score-in { from { transform: scale(.82) rotate(-30deg); opacity: .2; } to { transform: scale(1) rotate(0); opacity: 1; } }
-        .v2-splash { position: fixed; inset: 0; z-index: 20; display: grid; place-items: center; background: #fff; animation: v2-splash-out .65s 1.1s ease forwards; pointer-events: none; }
+        .v2-splash { position: fixed; inset: 0; z-index: 20; display: grid; place-items: center; background: #fff; animation: v2-splash-out .5s .5s ease forwards; pointer-events: none; }
         .v2-splash-inner { text-align: center; color: var(--brand-primary); animation: v2-splash-in .6s ease both; }
         .v2-splash-logo { width: 64px; height: 64px; object-fit: contain; margin-bottom: 12px; }
         .v2-splash-title { font-size: 18pt; font-weight: 800; }
@@ -368,6 +368,13 @@
         .v2-kpi-grid .glance-card::after, .v2-health-score::after { content: ''; position: absolute; inset: 0; transform: translateX(-105%); background: linear-gradient(90deg, transparent, rgba(255,255,255,.32), transparent); animation: v2-shimmer 1.1s .25s ease both; pointer-events: none; }
         @keyframes v2-shimmer { to { transform: translateX(105%); } }
         .v2-kpi-grid .glance-card, .v2-health-score { animation: v2-item-in .55s ease both; }
+        body:not(.v2-ready) .v2-score,
+        body:not(.v2-ready) .v2-kpi-grid .glance-card,
+        body:not(.v2-ready) .v2-health-score,
+        body:not(.v2-ready) .v2-kpi-grid .glance-card::after,
+        body:not(.v2-ready) .chart-row svg rect,
+        body:not(.v2-ready) .chart-row svg path,
+        body:not(.v2-ready) .chart-row svg circle { animation-play-state: paused; }
         .v2-kpi-grid tr:nth-child(1) td:nth-child(2) .glance-card { animation-delay: .08s; } .v2-kpi-grid tr:nth-child(1) td:nth-child(3) .glance-card { animation-delay: .16s; } .v2-kpi-grid tr:nth-child(1) td:nth-child(4) .glance-card { animation-delay: .24s; } .v2-kpi-grid tr:nth-child(1) td:nth-child(5) .glance-card { animation-delay: .32s; }
         @keyframes v2-item-in { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
         table tbody tr { transition: background .16s ease, transform .16s ease; }
@@ -502,6 +509,7 @@
     <div id="single-pc-print-area"></div>
     @include('monitoring-reports.partials.v2-tutorial')
     <script>
+        window.v2BootQueue = window.v2BootQueue || [];
         (function () {
             document.querySelectorAll('h2,h3').forEach(function (heading) { heading.classList.add('v2-icon-heading'); });
         }());
@@ -523,8 +531,10 @@
                 container.querySelectorAll('.chart-row svg rect').forEach(function (bar) { bar.style.transformOrigin = 'center bottom'; bar.style.transform = 'scaleY(0)'; var started = performance.now(); function grow(now) { var progress = Math.min((now - started) / 700, 1); bar.style.transform = 'scaleY(' + ease(progress) + ')'; if (progress < 1) requestAnimationFrame(grow); } requestAnimationFrame(grow); });
                 container.querySelectorAll('.chart-row svg .v2-chart-number').forEach(function (number) { var target = parseFloat(number.dataset.target || '0'), started = performance.now(); function count(now) { var progress = Math.min((now - started) / 700, 1); number.textContent = String(Math.round(target * ease(progress))); if (progress < 1) requestAnimationFrame(count); } number.textContent = '0'; requestAnimationFrame(count); });
             }
-            var chartObserver = new IntersectionObserver(function (entries, observer) { entries.forEach(function (entry) { if (entry.isIntersecting) { animateCharts(entry.target); observer.unobserve(entry.target); } }); }, { threshold: .2 });
-            document.querySelectorAll('[data-v2-animate="chart"]').forEach(function (chart) { chartObserver.observe(chart); });
+            window.v2BootQueue.push(function () {
+                var chartObserver = new IntersectionObserver(function (entries, observer) { entries.forEach(function (entry) { if (entry.isIntersecting) { animateCharts(entry.target); observer.unobserve(entry.target); } }); }, { threshold: .2 });
+                document.querySelectorAll('[data-v2-animate="chart"]').forEach(function (chart) { chartObserver.observe(chart); });
+            });
         }());
         (function () {
             function animateNumber(element) {
@@ -534,8 +544,10 @@
                 function frame(now) { var progress = Math.min((now - start) / 700, 1), eased = 1 - Math.pow(1 - progress, 3); element.textContent = (Number.isInteger(value) ? Math.round(value * eased) : (value * eased).toFixed(1)) + suffix; if (progress < 1) requestAnimationFrame(frame); }
                 element.textContent = '0' + suffix; requestAnimationFrame(frame);
             }
-            var numberObserver = new IntersectionObserver(function (entries, observer) { entries.forEach(function (entry) { if (entry.isIntersecting) { animateNumber(entry.target); observer.unobserve(entry.target); } }); }, { threshold: .5 });
-            document.querySelectorAll('.v2-kpi-grid .num, .v2-health-score-number').forEach(function (number) { numberObserver.observe(number); });
+            window.v2BootQueue.push(function () {
+                var numberObserver = new IntersectionObserver(function (entries, observer) { entries.forEach(function (entry) { if (entry.isIntersecting) { animateNumber(entry.target); observer.unobserve(entry.target); } }); }, { threshold: .5 });
+                document.querySelectorAll('.v2-kpi-grid .num, .v2-health-score-number').forEach(function (number) { numberObserver.observe(number); });
+            });
         }());
         // "Stampa questo PC" (bottone dentro ogni <details> di
         // partials/presence-by-user.blade.php): copia SOLO la tabella di
@@ -557,11 +569,28 @@
             document.body.classList.remove('printing-single-pc');
         });
 
-        (function () {
+        window.v2BootQueue.push(function () {
             var elements = document.querySelectorAll('.v2-reveal');
             if (!('IntersectionObserver' in window)) { elements.forEach(function (element) { element.classList.add('is-visible'); }); return; }
             var observer = new IntersectionObserver(function (entries) { entries.forEach(function (entry) { if (entry.isIntersecting) { entry.target.classList.add('is-visible'); observer.unobserve(entry.target); } }); }, { threshold: .08 });
             elements.forEach(function (element) { observer.observe(element); });
+        });
+
+        (function () {
+            var splash = document.querySelector('.v2-splash');
+            var booted = false;
+            function bootBusinessInsightAnimations() {
+                if (booted) return;
+                booted = true;
+                document.body.classList.add('v2-ready');
+                (window.v2BootQueue || []).forEach(function (start) { start(); });
+            }
+            if (splash) {
+                splash.addEventListener('animationend', bootBusinessInsightAnimations, { once: true });
+                window.setTimeout(bootBusinessInsightAnimations, 1300);
+            } else {
+                bootBusinessInsightAnimations();
+            }
         }());
 
         // "Stampa tutto" (bottone a parte, richiesto esplicitamente): ogni
