@@ -13,12 +13,14 @@
 @endphp
 @if ($total > 0)
     @php $max = max(1, ...array_values($buckets)); @endphp
-    <h2>{{ ($summary['source'] ?? null) === 'windows_sessions' ? 'Media ore rilevate dalle sessioni Windows' : 'Media giornaliera di accensione PC' }}</h2>
-    @if (($summary['average'] ?? null) !== null)
-        <p>Media complessiva: <strong>{{ $summary['average'] }}h/giorno</strong>.</p>
-        @if (($summary['source'] ?? null) !== 'windows_sessions')
-            <p>Dato tecnico di raggiungibilità del PC: non equivale alle ore lavorate dall'utente.</p>
+    <div class="v2-chart-card" data-tutorial-point>
+        <h2>{{ ($summary['source'] ?? null) === 'windows_sessions' ? 'Attività Windows' : 'Accensione PC' }}</h2>
+        @if (($summary['average'] ?? null) !== null)
+            <p>Media: <strong>{{ $summary['average'] }}h/giorno</strong>.</p>
+            @if (($summary['source'] ?? null) !== 'windows_sessions')
+                <p class="v2-chart-note">Rilevazione tecnica di raggiungibilità, non ore lavorate.</p>
+            @endif
         @endif
-    @endif
-    @include('monitoring-reports.partials._activity-histogram-svg', ['buckets' => $buckets, 'max' => $max])
+        @include('monitoring-reports.partials._activity-histogram-svg', ['buckets' => $buckets, 'max' => $max])
+    </div>
 @endif

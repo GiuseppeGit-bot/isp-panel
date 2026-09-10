@@ -148,6 +148,10 @@
         .exec-disclaimer { margin-top: 20px; font-size: 6.8pt; color: #6b7385; font-style: italic; }
 
         .chart-block { margin: 4px 0 20px; }
+        .v2-chart-card { min-height: 210px; padding: 14px 16px 12px; border: 1px solid var(--v2-line); border-radius: 12px; background: #fff; box-shadow: 0 5px 16px rgba(15,42,94,.05); }
+        .v2-chart-card h2 { margin-top: 0; margin-bottom: 8px; font-size: 11.5pt; }
+        .v2-chart-card p { margin: 4px 0 8px; color: var(--v2-muted); font-size: 8.5pt; }
+        .v2-chart-note { font-size: 7.5pt !important; }
 
         /* Torta e media ore affiancate nel documento. */
         table.chart-row { border: none; margin: 4px 0 18px; table-layout: fixed; }
@@ -300,11 +304,11 @@
         .v2-nav a:hover { color: var(--brand-primary); background: var(--brand-secondary); }
         .v2-nav button { border: 1px solid var(--v2-line); border-radius: 8px; background: #fff; color: var(--brand-primary); cursor: pointer; font: inherit; font-size: 8pt; font-weight: 700; padding: 7px 10px; }
         .v2-nav button:hover { background: var(--brand-secondary); }
-        .v2-hero { display: grid; grid-template-columns: 1fr auto; gap: 18px; align-items: center; margin-bottom: 22px; padding: 26px 28px; border-radius: 18px; color: #fff; background: linear-gradient(135deg, var(--brand-primary), #1f66f2); box-shadow: 0 14px 34px rgba(17,62,168,.2); }
+        .v2-hero { display: grid; grid-template-columns: 1fr auto; gap: 14px; align-items: center; margin-bottom: 18px; padding: 16px 20px; border-radius: 12px; color: #fff; background: linear-gradient(135deg, var(--brand-primary), #1f66f2); box-shadow: 0 8px 20px rgba(17,62,168,.14); }
         .v2-hero-kicker { margin: 0 0 5px; font-size: 8pt; font-weight: 700; letter-spacing: .14em; text-transform: uppercase; opacity: .75; }
-        .v2-hero h1 { font-size: 25pt; margin: 0; }
+        .v2-hero h1 { font-size: 20pt; margin: 0; }
         .v2-hero-meta { margin: 5px 0 0; font-size: 10pt; opacity: .82; }
-        .v2-score { display: grid; width: 112px; height: 112px; place-items: center; border: 7px solid rgba(255,255,255,.35); border-top-color: #fff; border-radius: 50%; font-size: 25pt; font-weight: 800; animation: v2-score-in .8s ease both; }
+        .v2-score { display: grid; width: 82px; height: 82px; place-items: center; border: 5px solid rgba(255,255,255,.35); border-top-color: #fff; border-radius: 50%; font-size: 20pt; font-weight: 800; animation: v2-score-in .8s ease both; }
         .v2-section { scroll-margin-top: 86px; }
         .v2-executive { padding: 24px 26px; border: 1px solid var(--v2-line); border-radius: 18px; background: var(--v2-surface); box-shadow: 0 8px 26px rgba(15,42,94,.06); }
         .v2-eyebrow { margin: 0 0 5px; color: var(--brand-primary); font-size: 8pt; font-weight: 800; letter-spacing: .12em; text-transform: uppercase; }
@@ -364,8 +368,8 @@
         details[open] > *:not(summary) { animation: v2-detail-in .22s ease both; }
         @keyframes v2-detail-in { from { opacity: 0; transform: translateY(-4px); } to { opacity: 1; transform: none; } }
         .v2-explain-popover { position: fixed; z-index: 30; max-width: 300px; border: 1px solid #dbe4f0; border-radius: 10px; background: #fff; padding: 12px 14px; color: #334155; font-size: 9pt; line-height: 1.45; box-shadow: 0 12px 30px rgba(15,42,94,.2); }
-        [data-v2-tip] { position: relative; cursor: help; }
-        .v2-hover-tip { position: fixed; z-index: 40; max-width: 280px; pointer-events: none; border: 1px solid #cbd8ea; border-radius: 8px; background: #172033; color: #fff; padding: 8px 10px; font-size: 8.5pt; line-height: 1.35; box-shadow: 0 8px 22px rgba(15,42,94,.22); }
+        .exec-card-description { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
+        .v2-kpi-heading h3, .v2-block-heading h3 { letter-spacing: .01em; }
         .v2-icon-heading::before { display: inline-block; margin-right: 7px; font-size: .85em; }
         h2.v2-icon-heading::before { content: '◈'; } h3.v2-icon-heading::before { content: '•'; color: var(--brand-primary); }
         body.v2-tutorial-active [data-tutorial-point] { cursor: help; }
@@ -414,7 +418,7 @@
             $glance = $report->pc_status_summary ?? ['total' => 0, 'ok' => 0, 'medium' => 0, 'critical' => 0, 'nd' => 0];
         @endphp
         @if (($glance['total'] ?? 0) > 0)
-            <h2>Riepilogo</h2>
+            <h2>Riepilogo PC</h2>
             <table class="glance-table">
                 <tr>
                     <td style="width:20%"><div class="glance-card glance-total"><span class="num">{{ $glance['total'] }}</span><span class="lbl">PC monitorati</span></div></td>
@@ -487,24 +491,6 @@
     @include('monitoring-reports.partials.v2-tutorial')
     <script>
         (function () {
-            var tip;
-            function showTip(event) { var el = event.currentTarget, text = el.getAttribute('data-v2-tip'); if (!text) return; tip = document.createElement('div'); tip.className = 'v2-hover-tip'; tip.textContent = text; document.body.appendChild(tip); moveTip(event); }
-            function moveTip(event) { if (!tip) return; tip.style.left = Math.min(event.clientX + 12, window.innerWidth - tip.offsetWidth - 10) + 'px'; tip.style.top = Math.min(event.clientY + 14, window.innerHeight - tip.offsetHeight - 10) + 'px'; }
-            function hideTip() { if (tip) { tip.remove(); tip = null; } }
-            function tipText(el) {
-                var raw = el.textContent.trim().replace(/\s+/g, ' ').slice(0, 120);
-                if (el.tagName === 'TD') {
-                    var table = el.closest('table'), header = table && table.querySelectorAll('thead th')[el.cellIndex];
-                    var name = header ? header.textContent.trim() : 'Dato';
-                    var meanings = { 'DISCO LIBERO': 'Percentuale di spazio disponibile sul disco.', 'RAM': 'Memoria utilizzata dal computer.', 'CPU': 'Utilizzo del processore.', 'STATO': 'Valutazione complessiva della salute del PC.', 'INATTIVITÀ': 'Tempo senza attività rilevata.', 'QUALITÀ': 'Completezza delle rilevazioni.' };
-                    return name + ': ' + raw + '. ' + (meanings[name.toUpperCase()] || 'Dato rilevato nel periodo.');
-                }
-                return 'Indicatore: ' + raw + '. Il colore e il confronto aiutano a capire se richiede attenzione.';
-            }
-            document.querySelectorAll('.v2-health-score,.v2-kpi-grid .glance-card,.presence-table td,.health-table td').forEach(function (el) {
-                if (!el.hasAttribute('data-v2-tip')) { el.setAttribute('data-v2-tip', tipText(el)); }
-                el.addEventListener('mouseenter', showTip); el.addEventListener('mousemove', moveTip); el.addEventListener('mouseleave', hideTip);
-            });
             document.querySelectorAll('h2,h3').forEach(function (heading) { heading.classList.add('v2-icon-heading'); });
         }());
         (function () {
