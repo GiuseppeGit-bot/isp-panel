@@ -16,6 +16,5 @@
         </table>
     @endif
 
-    @include('monitoring-reports.partials.network-devices', ['devices' => $report->network_devices_summary ?? []])
     @include('monitoring-reports.partials.security-scan-summary', ['days' => $report->security_scan_summary ?? []])
 </section>

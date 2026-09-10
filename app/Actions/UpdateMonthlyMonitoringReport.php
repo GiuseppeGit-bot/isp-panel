@@ -65,7 +65,6 @@ class UpdateMonthlyMonitoringReport
                 'security_summary' => $this->securitySummaryFor($source),
                 'activity_summary' => $this->activitySummaryFor($source, $periodStart, $periodEnd),
                 'presence_summary' => $this->presenceSummaryFor($source, $periodStart, $periodEnd),
-                'network_devices_summary' => $this->networkDevicesSummaryFor($source, $periodStart, $periodEnd),
                 'security_scan_summary' => $this->securityScanSummaryFor($customer, $periodStart, $periodEnd),
             ]);
         }
@@ -110,10 +109,6 @@ class UpdateMonthlyMonitoringReport
             $presence = $this->presenceSummaryFor($source, $periodStart, $periodEnd);
             if ($presence !== null) {
                 $changes['presence_summary'] = $presence;
-            }
-            $networkDevices = $this->networkDevicesSummaryFor($source, $periodStart, $periodEnd);
-            if ($networkDevices !== null) {
-                $changes['network_devices_summary'] = $networkDevices;
             }
             // A differenza degli altri riepiloghi (calcolati da UNA sorgente
             // alla volta), questo si ricalcola sempre sull'INTERO cliente:
@@ -173,7 +168,6 @@ class UpdateMonthlyMonitoringReport
         $securitySummary = null;
         $activitySummary = null;
         $presenceSummary = null;
-        $networkDevicesSummary = null;
 
         if ($latestAudit) {
             $html .= $this->sourceHtml($latestAudit, $report->period_start, $report->period_end);
@@ -202,10 +196,6 @@ class UpdateMonthlyMonitoringReport
             if ($presence !== null) {
                 $presenceSummary = $presence;
             }
-            $networkDevices = $this->networkDevicesSummaryFor($machineReport, $report->period_start, $report->period_end);
-            if ($networkDevices !== null) {
-                $networkDevicesSummary = $networkDevices;
-            }
         }
 
         $report->update([
@@ -214,7 +204,6 @@ class UpdateMonthlyMonitoringReport
             'security_summary' => $securitySummary,
             'activity_summary' => $activitySummary,
             'presence_summary' => $presenceSummary,
-            'network_devices_summary' => $networkDevicesSummary,
             'security_scan_summary' => $this->securityScanSummaryFor($customer, $report->period_start, $report->period_end),
             'source_data' => ['sources' => $sources],
             'status' => 'draft',
@@ -278,7 +267,6 @@ class UpdateMonthlyMonitoringReport
                 'security' => $report->security_summary,
                 'activity' => $report->activity_summary,
                 'presence' => $report->presence_summary,
-                'network' => $report->network_devices_summary,
             ],
             source: 'business-insight-generation',
             engineVersion: 'analytics-v1',
@@ -563,27 +551,6 @@ class UpdateMonthlyMonitoringReport
             ->all();
 
         return $days === [] ? null : $days;
-    }
-
-    /**
-     * Elenco degli apparati di rete (switch/AP/firewall/router) per la
-     * sezione fissa "Apparati di rete" della pagina di gestione
-     * (MonitoringReport::network_devices_summary) - stessa idea di
-     * presenceSummaryFor(): mai dentro l'html che il tecnico modifica, e
-     * mai nel report che il cliente riceve (tolta da lì su richiesta
-     * esplicita, stessa idea di securitySummaryFor()).
-     *
-     * @return list<array<string, mixed>>|null
-     */
-    private function networkDevicesSummaryFor(Model $source, Carbon $periodStart, Carbon $periodEnd): ?array
-    {
-        if (! $source instanceof MachineReport) {
-            return null;
-        }
-
-        $payload = $this->enrichedPayloadFor($source, $periodStart, $periodEnd);
-
-        return $payload === null ? null : $this->hostReportRenderer->networkDevices($payload);
     }
 
     /**

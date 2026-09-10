@@ -22,7 +22,7 @@ final class AnalyticsConfigurationResolver
         $keys = [
             'executive_dashboard', 'executive_summary', 'health_score',
             'monthly_comparison', 'historical_trend', 'security',
-            'digital_activity', 'presence', 'network',
+            'digital_activity', 'presence',
         ];
 
         $configuration = [];

@@ -16,7 +16,6 @@ final class BusinessInsightSectionPipeline
             new SecuritySection,
             new DigitalActivitySection,
             new PresenceSection,
-            new NetworkSection,
             new MonthlyComparisonSection,
             app(HistoricalTrendSection::class),
         ];
@@ -46,7 +45,6 @@ final class BusinessInsightSectionPipeline
             $section instanceof SecuritySection => 'security',
             $section instanceof DigitalActivitySection => 'digital_activity',
             $section instanceof PresenceSection => 'presence',
-            $section instanceof NetworkSection => 'network',
             $section instanceof MonthlyComparisonSection => 'monthly_comparison',
             $section instanceof HistoricalTrendSection => 'historical_trend',
         };

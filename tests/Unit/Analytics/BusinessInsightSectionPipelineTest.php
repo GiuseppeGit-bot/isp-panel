@@ -20,7 +20,6 @@ class BusinessInsightSectionPipelineTest extends TestCase
                 'security' => ['problems' => 0],
                 'activity' => ['average' => 4.2],
                 'presence' => [['user' => 'Mario']],
-                'network' => [['name' => 'Switch']],
             ],
             configuration: ['security' => false],
         );
@@ -31,7 +30,6 @@ class BusinessInsightSectionPipelineTest extends TestCase
         $this->assertArrayHasKey('health_score', $sections);
         $this->assertArrayHasKey('digital_activity', $sections);
         $this->assertArrayHasKey('presence', $sections);
-        $this->assertArrayHasKey('network', $sections);
         $this->assertArrayNotHasKey('security', $sections);
     }
 

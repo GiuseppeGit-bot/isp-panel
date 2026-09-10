@@ -48,7 +48,6 @@ final class AnalyticsContext
                 'security' => $report->security_summary,
                 'activity' => $report->activity_summary,
                 'presence' => $report->presence_summary,
-                'network' => $report->network_devices_summary,
             ],
             historicalSnapshots: $snapshots->map(fn (AnalyticsSnapshot $snapshot): array => [
                 'period_start' => $snapshot->period_start->toDateString(),
