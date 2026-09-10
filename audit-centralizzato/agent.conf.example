@@ -1,0 +1,25 @@
+# Wifire Agent Configuration File (Linux)
+# Percorso: /etc/wifire-agent/agent.conf
+# Formato: KEY=VALUE (no spazi intorno a =)
+
+# URL base del gestionale Laravel (con /api se necessario)
+AGENT_API_URL=https://gestionale.example.com/api
+
+# Token univoco della macchina, generato nella scheda Agenti del cliente
+AGENT_API_TOKEN=
+
+# ID macchina (default: hostname del sistema)
+AGENT_MACHINE_ID=
+
+# Intervallo di polling in secondi (default: 300 = 5 minuti)
+AGENT_POLL_INTERVAL_SECONDS=300
+
+# Script PowerShell incorporato da eseguire (default: monitor.ps1)
+# Su Linux: non applicabile, verrà usata raccolta metrics Python puro
+# AGENT_SCRIPT_NAME=monitor.ps1
+
+# Soglia scadenza password in giorni (default: 14)
+AGENT_PWD_EXPIRY_DAYS=14
+
+# Ore da considerare per attività utenti (default: 24)
+AGENT_ACTIVITY_HOURS_BACK=24

@@ -1,0 +1,363 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\Models\CustomerSite;
+use App\Services\ZabbixApiService;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\Client\ConnectionException;
+use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\Http;
+use Tests\TestCase;
+
+class ZabbixApiServiceTest extends TestCase
+{
+    use RefreshDatabase;
+
+    private function service(): ZabbixApiService
+    {
+        return app(ZabbixApiService::class);
+    }
+
+    public function test_find_host_for_machine_returns_null_when_the_site_has_no_zabbix_configured(): void
+    {
+        $site = CustomerSite::factory()->create(['zabbix_url' => null, 'zabbix_host_group' => null]);
+
+        $this->assertNull($this->service()->findHostForMachine($site, 'PC-01'));
+        Http::assertNothingSent();
+    }
+
+    public function test_find_host_for_machine_returns_the_host_and_its_metrics(): void
+    {
+        $site = CustomerSite::factory()->create([
+            'zabbix_url' => 'http://zabbix.internal/api_jsonrpc.php',
+            'zabbix_host_group' => 'De Vivo s.r.l.',
+            'zabbix_auth_token' => 'secret-token',
+        ]);
+
+        Http::fake(fn ($request) => match (true) {
+            str_contains($request->body(), '"hostgroup.get"') => Http::response(['jsonrpc' => '2.0', 'result' => [['groupid' => '31']], 'id' => 1]),
+            str_contains($request->body(), '"host.get"') => Http::response(['jsonrpc' => '2.0', 'result' => [[
+                'hostid' => '101', 'host' => 'WIN-PROD-RDP', 'name' => 'WIN-PROD-RDP', 'status' => '0',
+                'interfaces' => [['ip' => '192.168.16.106']], 'groups' => [['name' => 'De Vivo s.r.l.']],
+            ]], 'id' => 1]),
+            str_contains($request->body(), '"item.get"') => Http::response(['jsonrpc' => '2.0', 'result' => [
+                ['key_' => 'vm.memory.size[total]', 'lastvalue' => '4294967296'],
+                ['key_' => 'vm.memory.size[available]', 'lastvalue' => '1073741824'],
+                ['key_' => 'system.cpu.util[,idle]', 'lastvalue' => '94'],
+            ], 'id' => 1]),
+            default => Http::response(['jsonrpc' => '2.0', 'result' => [], 'id' => 1]),
+        });
+
+        $host = $this->service()->findHostForMachine($site, 'WIN-PROD-RDP');
+
+        $this->assertNotNull($host);
+        $this->assertSame('101', $host['hostid']);
+        $this->assertSame('192.168.16.106', $host['interfaces'][0]['ip']);
+        $this->assertEqualsWithDelta(75.0, $host['metrics']['ram_used_percent'], 0.1);
+        $this->assertSame(6.0, $host['metrics']['cpu_used_percent']);
+
+        Http::assertSent(fn ($request): bool => $request->hasHeader('Authorization', 'Bearer secret-token'));
+    }
+
+    public function test_find_host_for_machine_returns_null_when_zabbix_is_unreachable(): void
+    {
+        $site = CustomerSite::factory()->create([
+            'zabbix_url' => 'http://zabbix.internal/api_jsonrpc.php',
+            'zabbix_host_group' => 'De Vivo s.r.l.',
+        ]);
+        Http::fake(fn () => throw new ConnectionException('timeout'));
+
+        $host = $this->service()->findHostForMachine($site, 'WIN-PROD-RDP');
+
+        $this->assertNull($host);
+    }
+
+    public function test_find_host_for_machine_reads_the_newer_zabbix_agent_2_template_keys(): void
+    {
+        // Il template "Windows by Zabbix agent 2 active" (usato da alcuni
+        // clienti reali) espone chiavi diverse dal template "classic" già
+        // coperto sopra: percentuali già pronte (vm.memory.util,
+        // system.cpu.util senza parametri), vfs.fs.dependent.size[C:,...]
+        // con "pused" invece di "pfree", e il conteggio core via wmi.get
+        // invece di system.cpu.num.
+        $site = CustomerSite::factory()->create([
+            'zabbix_url' => 'http://zabbix.internal/api_jsonrpc.php',
+            'zabbix_host_group' => 'De Vivo s.r.l.',
+        ]);
+
+        Http::fake(fn ($request) => match (true) {
+            str_contains($request->body(), '"hostgroup.get"') => Http::response(['jsonrpc' => '2.0', 'result' => [['groupid' => '22']], 'id' => 1]),
+            str_contains($request->body(), '"host.get"') => Http::response(['jsonrpc' => '2.0', 'result' => [[
+                'hostid' => '10711', 'host' => 'DESKTOP-RECEPTION', 'name' => 'DESKTOP-RECEPTION', 'status' => '0',
+                'interfaces' => [['ip' => '192.168.1.50']], 'groups' => [['name' => 'De Vivo s.r.l.']],
+            ]], 'id' => 1]),
+            str_contains($request->body(), '"item.get"') => Http::response(['jsonrpc' => '2.0', 'result' => [
+                ['key_' => 'vm.memory.size[total]', 'lastvalue' => '17179869184'],
+                ['key_' => 'vm.memory.util', 'lastvalue' => '42.5'],
+                ['key_' => 'system.cpu.util', 'lastvalue' => '13.2'],
+                ['key_' => 'vfs.fs.dependent.size[C:,total]', 'lastvalue' => '256000000000'],
+                ['key_' => 'vfs.fs.dependent.size[C:,free]', 'lastvalue' => '64000000000'],
+                ['key_' => 'vfs.fs.dependent.size[C:,pused]', 'lastvalue' => '75'],
+                ['key_' => 'wmi.get[root/cimv2,"Select NumberOfLogicalProcessors from Win32_ComputerSystem"]', 'lastvalue' => '8'],
+                ['key_' => 'system.sw.os', 'lastvalue' => 'Windows 11 Pro'],
+                ['key_' => 'system.hostname', 'lastvalue' => 'DESKTOP-RECEPTION'],
+            ], 'id' => 1]),
+            default => Http::response(['jsonrpc' => '2.0', 'result' => [], 'id' => 1]),
+        });
+
+        $host = $this->service()->findHostForMachine($site, 'DESKTOP-RECEPTION');
+
+        $this->assertNotNull($host);
+        $metrics = $host['metrics'];
+        $this->assertSame(42.5, $metrics['ram_used_percent']);
+        $this->assertSame(13.2, $metrics['cpu_used_percent']);
+        $this->assertSame(25.0, $metrics['disk_free_percent']);
+        $this->assertSame(8.0, $metrics['cpu_cores']);
+        $this->assertSame('Windows 11 Pro', $metrics['os']);
+        $this->assertSame('DESKTOP-RECEPTION', $metrics['computer_name']);
+    }
+
+    public function test_find_all_hosts_in_group_flags_network_devices_by_interface_type(): void
+    {
+        $site = CustomerSite::factory()->create([
+            'zabbix_url' => 'http://zabbix.internal/api_jsonrpc.php',
+            'zabbix_host_group' => 'De Vivo s.r.l.',
+        ]);
+
+        Http::fake(fn ($request) => match (true) {
+            str_contains($request->body(), '"hostgroup.get"') => Http::response(['jsonrpc' => '2.0', 'result' => [['groupid' => '31']], 'id' => 1]),
+            str_contains($request->body(), '"host.get"') => Http::response(['jsonrpc' => '2.0', 'result' => [
+                // Interfaccia tipo 1 = Agente Zabbix: è un PC Windows vero.
+                ['hostid' => '101', 'host' => 'PC-MARIO', 'name' => 'PC-MARIO', 'status' => '0', 'interfaces' => [['ip' => '192.168.1.50', 'type' => '1']], 'groups' => []],
+                // Interfaccia tipo 2 = SNMP: switch/AP/firewall, non un PC.
+                ['hostid' => '102', 'host' => 'Switch PoE UBNT', 'name' => 'Switch PoE UBNT', 'status' => '0', 'interfaces' => [['ip' => '192.168.1.2', 'type' => '2']], 'groups' => []],
+                // Nessuna interfaccia: non possiamo saperlo, non lo marchiamo apparato di rete.
+                ['hostid' => '103', 'host' => 'PC-SENZA-INTERFACCE', 'name' => 'PC-SENZA-INTERFACCE', 'status' => '0', 'interfaces' => [], 'groups' => []],
+            ], 'id' => 1]),
+            default => Http::response(['jsonrpc' => '2.0', 'result' => [], 'id' => 1]),
+        });
+
+        $hosts = collect($this->service()->findAllHostsInGroup($site))->keyBy('hostid');
+
+        $this->assertFalse($hosts['101']['is_network_device']);
+        $this->assertTrue($hosts['102']['is_network_device']);
+        $this->assertFalse($hosts['103']['is_network_device']);
+    }
+
+    public function test_find_all_hosts_reads_firmware_and_compares_it_with_the_latest_version(): void
+    {
+        $site = CustomerSite::factory()->create([
+            'zabbix_url' => 'http://zabbix.internal/api_jsonrpc.php',
+            'zabbix_host_group' => 'Rete cliente',
+        ]);
+
+        Http::fake(fn ($request) => match (true) {
+            str_contains($request->body(), '"hostgroup.get"') => Http::response(['jsonrpc' => '2.0', 'result' => [['groupid' => '31']], 'id' => 1]),
+            str_contains($request->body(), '"host.get"') => Http::response(['jsonrpc' => '2.0', 'result' => [[
+                'hostid' => '201', 'host' => 'SW-CORE', 'name' => 'Switch core', 'status' => '0',
+                'interfaces' => [['ip' => '192.168.1.2', 'type' => '2']], 'groups' => [], 'inventory' => [],
+                'macros' => [['macro' => '{$FIRMWARE.LATEST}', 'value' => '1.5.0']],
+            ]], 'id' => 1]),
+            str_contains($request->body(), '"item.get"') => Http::response(['jsonrpc' => '2.0', 'result' => [
+                ['name' => 'Firmware current version', 'key_' => 'device.firmware.current', 'lastvalue' => '1.2.0'],
+                ['name' => 'Firmware latest available', 'key_' => 'device.firmware.latest', 'lastvalue' => '1.4.0'],
+            ], 'id' => 1]),
+            default => Http::response(['jsonrpc' => '2.0', 'result' => [], 'id' => 1]),
+        });
+
+        $host = $this->service()->findAllHostsInGroup($site)[0];
+
+        $this->assertSame('1.2.0', $host['metrics']['firmware_current']);
+        $this->assertSame('1.5.0', $host['metrics']['firmware_latest']);
+        $this->assertSame('update_available', $host['metrics']['firmware_update_status']);
+    }
+
+    public function test_find_active_problems_returns_the_raw_zabbix_list(): void
+    {
+        $site = CustomerSite::factory()->create(['zabbix_url' => 'http://zabbix.internal/api_jsonrpc.php']);
+        Http::fake(fn () => Http::response([
+            'jsonrpc' => '2.0',
+            'result' => [['name' => 'Servizio non attivo', 'clock' => 1746701200, 'hosts' => [['hostid' => '101']]]],
+            'id' => 1,
+        ]));
+
+        $problems = $this->service()->findActiveProblems($site, '101');
+
+        $this->assertCount(1, $problems);
+        $this->assertSame('Servizio non attivo', $problems[0]['name']);
+    }
+
+    public function test_find_activity_hours_computes_downtime_intervals_from_agent_availability_events(): void
+    {
+        $this->travelTo('2026-10-05 12:00:00');
+        $site = CustomerSite::factory()->create([
+            'zabbix_url' => 'http://zabbix.internal/api_jsonrpc.php',
+            'zabbix_host_group' => 'De Vivo s.r.l.',
+        ]);
+
+        Http::fake(fn ($request) => match (true) {
+            str_contains($request->body(), '"hostgroup.get"') => Http::response(['jsonrpc' => '2.0', 'result' => [['groupid' => '22']], 'id' => 1]),
+            str_contains($request->body(), '"trigger.get"') => Http::response(['jsonrpc' => '2.0', 'result' => [
+                ['triggerid' => '5001', 'hosts' => [['hostid' => '101']]],
+            ], 'id' => 1]),
+            // Due cicli: 1h di downtime il 10/09, 10h il 15-16/09 (a
+            // cavallo di mezzanotte) - 11h di downtime totali nel mese.
+            str_contains($request->body(), '"event.get"') => Http::response(['jsonrpc' => '2.0', 'result' => [
+                ['clock' => (string) Carbon::parse('2026-09-10 08:00:00')->timestamp, 'value' => '1', 'objectid' => '5001'],
+                ['clock' => (string) Carbon::parse('2026-09-10 09:00:00')->timestamp, 'value' => '0', 'objectid' => '5001'],
+                ['clock' => (string) Carbon::parse('2026-09-15 20:00:00')->timestamp, 'value' => '1', 'objectid' => '5001'],
+                ['clock' => (string) Carbon::parse('2026-09-16 06:00:00')->timestamp, 'value' => '0', 'objectid' => '5001'],
+            ], 'id' => 1]),
+            default => Http::response(['jsonrpc' => '2.0', 'result' => [], 'id' => 1]),
+        });
+
+        $result = $this->service()->findActivityHoursForGroup(
+            $site,
+            Carbon::parse('2026-09-01 00:00:00'),
+            Carbon::parse('2026-09-30 23:59:59'),
+        );
+
+        $this->assertArrayHasKey('101', $result);
+        $this->assertSame(2, $result['101']['cycles']);
+        $this->assertFalse($result['101']['anomalous']);
+        // 30 giorni = 720h, meno 11h di downtime = 709h.
+        $this->assertEqualsWithDelta(709.0, $result['101']['hours'], 1.0);
+        // Ogni singolo periodo di inattività (non solo il totale), più
+        // recente prima - per il report "il giorno X alle ore Y il PC è
+        // stato inattivo per Z minuti".
+        $this->assertCount(2, $result['101']['intervals']);
+        $this->assertSame('2026-09-15T20:00:00+00:00', $result['101']['intervals'][0]['started_at']);
+        $this->assertSame(600, $result['101']['intervals'][0]['minutes']);
+        $this->assertSame('2026-09-10T08:00:00+00:00', $result['101']['intervals'][1]['started_at']);
+        $this->assertSame(60, $result['101']['intervals'][1]['minutes']);
+        // Totale preciso (per la colonna "Inattività" del report), non la
+        // somma dei soli intervalli mostrati sopra: 600 + 60 = 660 minuti.
+        $this->assertSame(660, $result['101']['downtime_minutes']);
+    }
+
+    public function test_find_activity_hours_flags_too_many_shutdowns_as_anomalous(): void
+    {
+        $this->travelTo('2026-09-06 12:00:00');
+        $site = CustomerSite::factory()->create([
+            'zabbix_url' => 'http://zabbix.internal/api_jsonrpc.php',
+            'zabbix_host_group' => 'De Vivo s.r.l.',
+        ]);
+
+        // 10 cicli spegnimento/accensione in 2 giorni (1-2 settembre) - ben
+        // oltre la soglia di 2/giorno in media.
+        $events = [];
+        $start = Carbon::parse('2026-09-01 00:00:00');
+        for ($i = 0; $i < 10; $i++) {
+            $problemAt = $start->clone()->addHours($i * 4);
+            $events[] = ['clock' => (string) $problemAt->timestamp, 'value' => '1', 'objectid' => '5001'];
+            $events[] = ['clock' => (string) $problemAt->clone()->addMinutes(10)->timestamp, 'value' => '0', 'objectid' => '5001'];
+        }
+
+        Http::fake(fn ($request) => match (true) {
+            str_contains($request->body(), '"hostgroup.get"') => Http::response(['jsonrpc' => '2.0', 'result' => [['groupid' => '22']], 'id' => 1]),
+            str_contains($request->body(), '"trigger.get"') => Http::response(['jsonrpc' => '2.0', 'result' => [
+                ['triggerid' => '5001', 'hosts' => [['hostid' => '101']]],
+            ], 'id' => 1]),
+            str_contains($request->body(), '"event.get"') => Http::response(['jsonrpc' => '2.0', 'result' => $events, 'id' => 1]),
+            default => Http::response(['jsonrpc' => '2.0', 'result' => [], 'id' => 1]),
+        });
+
+        $result = $this->service()->findActivityHoursForGroup(
+            $site,
+            Carbon::parse('2026-09-01 00:00:00'),
+            Carbon::parse('2026-09-02 23:59:59'),
+        );
+
+        $this->assertSame(10, $result['101']['cycles']);
+        $this->assertTrue($result['101']['anomalous']);
+    }
+
+    public function test_find_activity_hours_returns_empty_when_zabbix_is_not_configured(): void
+    {
+        $site = CustomerSite::factory()->create(['zabbix_url' => null, 'zabbix_host_group' => null]);
+
+        $result = $this->service()->findActivityHoursForGroup($site, Carbon::parse('2026-09-01'), Carbon::parse('2026-09-30'));
+
+        $this->assertSame([], $result);
+        Http::assertNothingSent();
+    }
+
+    public function test_find_idle_intervals_computes_real_inactivity_from_the_idle_trigger(): void
+    {
+        $this->travelTo('2026-10-05 12:00:00');
+        $site = CustomerSite::factory()->create([
+            'zabbix_url' => 'http://zabbix.internal/api_jsonrpc.php',
+            'zabbix_host_group' => 'De Vivo s.r.l.',
+        ]);
+
+        Http::fake(fn ($request) => match (true) {
+            str_contains($request->body(), '"hostgroup.get"') => Http::response(['jsonrpc' => '2.0', 'result' => [['groupid' => '22']], 'id' => 1]),
+            str_contains($request->body(), '"trigger.get"') => Http::response(['jsonrpc' => '2.0', 'result' => [
+                ['triggerid' => '6001', 'hosts' => [['hostid' => '101', 'host' => 'PC-MARIO']]],
+            ], 'id' => 1]),
+            // Mouse/tastiera fermi da 5 minuti alle 10:00, di nuovo attivo
+            // alle 10:45 - 45 minuti di inattività reale.
+            str_contains($request->body(), '"event.get"') => Http::response(['jsonrpc' => '2.0', 'result' => [
+                ['clock' => (string) Carbon::parse('2026-09-01 10:00:00')->timestamp, 'value' => '1', 'objectid' => '6001'],
+                ['clock' => (string) Carbon::parse('2026-09-01 10:45:00')->timestamp, 'value' => '0', 'objectid' => '6001'],
+            ], 'id' => 1]),
+            default => Http::response(['jsonrpc' => '2.0', 'result' => [], 'id' => 1]),
+        });
+
+        $result = $this->service()->findIdleIntervalsForGroup(
+            $site,
+            Carbon::parse('2026-09-01 00:00:00'),
+            Carbon::parse('2026-09-30 23:59:59'),
+        );
+
+        // Chiave = nome host Zabbix, non hostid: è così che le sessioni
+        // Windows lo identificano (campo 'Computer'), niente da risolvere
+        // con una seconda chiamata.
+        $this->assertArrayHasKey('PC-MARIO', $result);
+        $this->assertCount(1, $result['PC-MARIO']);
+        $this->assertSame('2026-09-01T10:00:00+00:00', $result['PC-MARIO'][0]['started_at']);
+        $this->assertSame(45, $result['PC-MARIO'][0]['minutes']);
+    }
+
+    public function test_find_idle_intervals_includes_a_host_with_zero_idle_time_in_the_period(): void
+    {
+        $this->travelTo('2026-10-05 12:00:00');
+        $site = CustomerSite::factory()->create([
+            'zabbix_url' => 'http://zabbix.internal/api_jsonrpc.php',
+            'zabbix_host_group' => 'De Vivo s.r.l.',
+        ]);
+
+        // Il trigger è configurato per questo PC, ma non è mai scattato nel
+        // periodo - va distinto da "il trigger non è nemmeno configurato"
+        // (chiave del tutto assente dal risultato): qui il dato reale
+        // "zero inattività" c'è, e va usato al posto della stima.
+        Http::fake(fn ($request) => match (true) {
+            str_contains($request->body(), '"hostgroup.get"') => Http::response(['jsonrpc' => '2.0', 'result' => [['groupid' => '22']], 'id' => 1]),
+            str_contains($request->body(), '"trigger.get"') => Http::response(['jsonrpc' => '2.0', 'result' => [
+                ['triggerid' => '6001', 'hosts' => [['hostid' => '101', 'host' => 'PC-MARIO']]],
+            ], 'id' => 1]),
+            str_contains($request->body(), '"event.get"') => Http::response(['jsonrpc' => '2.0', 'result' => [], 'id' => 1]),
+            default => Http::response(['jsonrpc' => '2.0', 'result' => [], 'id' => 1]),
+        });
+
+        $result = $this->service()->findIdleIntervalsForGroup(
+            $site,
+            Carbon::parse('2026-09-01 00:00:00'),
+            Carbon::parse('2026-09-30 23:59:59'),
+        );
+
+        $this->assertArrayHasKey('PC-MARIO', $result);
+        $this->assertSame([], $result['PC-MARIO']);
+    }
+
+    public function test_find_idle_intervals_returns_empty_when_zabbix_is_not_configured(): void
+    {
+        $site = CustomerSite::factory()->create(['zabbix_url' => null, 'zabbix_host_group' => null]);
+
+        $result = $this->service()->findIdleIntervalsForGroup($site, Carbon::parse('2026-09-01'), Carbon::parse('2026-09-30'));
+
+        $this->assertSame([], $result);
+        Http::assertNothingSent();
+    }
+}

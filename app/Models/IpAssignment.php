@@ -1,0 +1,44 @@
+<?php
+
+namespace App\Models;
+
+use Database\Factories\IpAssignmentFactory;
+use Illuminate\Database\Eloquent\Factories\HasFactory;
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
+
+class IpAssignment extends Model
+{
+    /** @use HasFactory<IpAssignmentFactory> */
+    use HasFactory;
+
+    protected $fillable = [
+        'customer_site_id',
+        'ip_address_id',
+        'connection_type',
+        'pppoe_username',
+        'pppoe_password',
+        'status',
+        'assigned_at',
+    ];
+
+    protected function casts(): array
+    {
+        return [
+            // La password PPPoE non è mai salvata né letta in chiaro: il cast
+            // 'encrypted' di Laravel la cifra con APP_KEY a livello di modello.
+            'pppoe_password' => 'encrypted',
+            'assigned_at' => 'datetime',
+        ];
+    }
+
+    public function site(): BelongsTo
+    {
+        return $this->belongsTo(CustomerSite::class, 'customer_site_id');
+    }
+
+    public function ipAddress(): BelongsTo
+    {
+        return $this->belongsTo(IpAddress::class);
+    }
+}

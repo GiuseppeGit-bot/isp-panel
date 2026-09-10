@@ -1,0 +1,88 @@
+# Configurazione dei clienti da controllare.
+# Copia in "clients.yaml" e personalizza.
+#
+# IMPORTANTE - chi decide cosa eseguire per ogni cliente:
+#   Se il cliente ha "laravel_client_id" e il gestionale Laravel è
+#   raggiungibile, sono i parametri impostati LÌ a decidere TUTTO: se
+#   eseguire Zabbix e/o OSINT, e per Zabbix anche l'URL/token/gruppo host
+#   di OGNI SEDE del cliente (scheda cliente -> tab "Sedi e servizi" ->
+#   bottone "Zabbix/RADIUS" per ogni sede - un cliente con più sedi ha PC
+#   diversi in luoghi diversi, ognuno col suo gruppo host). In questo caso
+#   "zabbix_host_group" qui sotto viene IGNORATO.
+#   Se Laravel non è raggiungibile o il cliente non ha un laravel_client_id,
+#   il bot ripiega sul comportamento storico: esegue tutto quello che trova
+#   configurato qui sotto per quel cliente (domini/IP presenti = li
+#   controlla; zabbix_host_group, se presente, viene interrogato usando lo
+#   Zabbix "di riserva" configurato nel .env del bot).
+#
+# - zabbix_host_group: SOLO per il fallback (cliente non ancora collegato
+#     al gestionale) - nome del gruppo host su Zabbix associato al cliente.
+# - domains: domini da controllare con i moduli OSINT (SSL, DNS/SPF/DKIM/DMARC)
+# - public_ips: IP pubblici da controllare (reverse DNS, presenza in blocklist DNSBL)
+# - recipients: destinatari email del report - usati SOLO come fallback
+#     "storico" (vedi sopra): se il cliente ha un laravel_client_id mappato
+#     e il gestionale è raggiungibile, questa lista viene IGNORATA anche se
+#     presente qui - decide sempre e solo la scheda cliente su Laravel
+#     ("Invio report via email": disattivato o niente destinatari lì
+#     significa NIENTE email, punto, non un ripiego su questa lista.
+
+clients:
+  - name: "Cliente Esempio SRL"
+    laravel_client_id: 42        # id del cliente nella tabella "customers" del gestionale Laravel
+    zabbix_host_group: "Cliente-Esempio"
+    domains:
+      - "clienteesempio.it"
+    public_ips:
+      - "203.0.113.10"
+    recipients:
+      - "it-manager@clienteesempio.it"
+      - "noc@tuaazienda.it"
+
+  - name: "Altro Cliente SPA"
+    zabbix_host_group: "Altro-Cliente"
+    domains:
+      - "altrocliente.com"
+      - "mail.altrocliente.com"
+    public_ips: []
+    recipients:
+      - "noc@tuaazienda.it"
+
+# Opzioni globali di controllo
+options:
+  ssl_expiry_warning_days: 30      # sotto questa soglia, il certificato viene segnalato come "in scadenza"
+  # Quanti giorni indietro guardare per la tabella "Accensioni e spegnimenti"
+  # (letta dal registro eventi di Windows raccolto dall'agente Zabbix già
+  # presente sui PC - nessuna installazione aggiuntiva richiesta). Se un
+  # host non ha l'item eventlog sul log "System", semplicemente non compare
+  # in tabella.
+  #
+  # DI DEFAULT NON SERVE IMPOSTARLO: senza questa riga il bot copre da solo
+  # il mese calendaristico corretto (28/29/30/31 giorni, calcolato in base
+  # al mese reale) - pensato per lo schema "controllo ogni giorno, invio il
+  # 1° del mese" (vedi README, sezione "Automazione"). Imposta un numero
+  # fisso qui SOLO se non usi quello schema (es. un cron settimanale) e
+  # vuoi un numero di giorni indietro fisso invece che calendaristico.
+  # power_events_lookback_days: 7
+
+  # Controllo dei registri eventi Windows già raccolti dagli agenti Zabbix.
+  # Sono inclusi soltanto warning/errori/critici; il registro Security resta
+  # escluso di default perché può contenere dati sensibili. Gli item devono
+  # esistere in Zabbix come controlli attivi di tipo Log, ad esempio:
+  #   eventlog[System,,"Warning|Error|Critical",,,,skip]
+  #   eventlog[Application,,"Warning|Error|Critical",,,,skip]
+  windows_event_logs_enabled: true
+  windows_event_log_names:
+    - "System"
+    - "Application"
+  windows_event_log_severities:
+    - "Warning"
+    - "Error"
+    - "Critical"
+  windows_event_log_limit: 200
+  windows_event_message_max_length: 300
+  # Senza questa opzione usa il mese calendaristico del report.
+  # windows_event_logs_lookback_days: 7
+
+  dnsbl_zones:                     # blocklist DNS da interrogare per gli IP pubblici
+    - "zen.spamhaus.org"
+    - "bl.spamcop.net"

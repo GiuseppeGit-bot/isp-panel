@@ -1,0 +1,86 @@
+@extends('layouts.app')
+
+@section('title', 'Dashboard')
+
+@section('content')
+
+    @php
+        $tourSteps = [
+            ['selector' => '[data-tour="sidebar-nav"]', 'title' => 'Il menu laterale', 'text' => 'Da qui raggiungi tutte le sezioni del gestionale: Clienti, Ordini di lavoro, Network Status e, se sei root, Impostazioni e gestione utenti. Le voci che vedi dipendono dai permessi del tuo account.'],
+            ['selector' => '[data-tour="dashboard-stats"]', 'title' => 'Statistiche a colpo d’occhio', 'text' => 'Un riepilogo generale, sempre aggiornato: clienti attivi, sedi in provisioning, sedi attive, ordini di lavoro aperti.'],
+            ['selector' => '[data-tour="dashboard-provisioning"]', 'title' => 'Ultimi siti provisionati', 'text' => 'Lo stato più recente della state machine di provisioning delle sedi. Il bottone "Aggiorna" ricarica i dati.'],
+            ['selector' => '[data-tour="topbar-tutorial"]', 'title' => 'Puoi rifarlo quando vuoi', 'text' => 'Ogni pagina ha il suo tour: clicca di nuovo su "Tutorial" in qualsiasi momento per rivedere le spiegazioni di quella pagina.'],
+        ];
+    @endphp
+    <x-tour-steps :steps="$tourSteps" />
+
+    {{-- Stat cards: numeri reali, non un esempio - vedi DashboardController --}}
+    <div data-tour="dashboard-stats" class="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
+        <x-stat-card label="Clienti attivi" :value="number_format($activeCustomersCount, 0, ',', '.')" icon="users" accent="brand" />
+        <x-stat-card label="Sedi in provisioning" :value="number_format($provisioningSitesCount, 0, ',', '.')" icon="bolt" accent="amber" />
+        <x-stat-card label="Sedi attive" :value="number_format($activeSitesCount, 0, ',', '.')" icon="signal" accent="emerald" />
+        <x-stat-card
+            label="Ordini di lavoro aperti"
+            :value="number_format($openWorkOrdersCount, 0, ',', '.')"
+            :trend="$overdueWorkOrdersCount > 0 ? '-'.$overdueWorkOrdersCount.' in ritardo' : null"
+            icon="document"
+            accent="rose"
+        />
+    </div>
+
+    <div
+        data-tour="dashboard-provisioning"
+        class="mt-6 overflow-hidden rounded-2xl border border-ink-100 bg-white shadow-sm shadow-ink-900/5"
+    >
+        <div class="flex items-center justify-between gap-4 border-b border-ink-100 px-5 py-4">
+            <div>
+                <h2 class="text-sm font-semibold text-ink-900">Sedi in provisioning</h2>
+                <p class="text-xs text-ink-500">Le ultime 5 sedi con stato "in provisioning", aggiornate più di recente</p>
+            </div>
+            @can('clients.create')
+                <a
+                    href="{{ route('clients.create') }}"
+                    class="inline-flex items-center gap-1.5 rounded-lg bg-brand-600 px-3 py-1.5 text-xs font-semibold text-white shadow-sm transition hover:bg-brand-500"
+                >
+                    <x-icon name="plus" class="h-4 w-4" />
+                    Nuovo cliente
+                </a>
+            @endcan
+        </div>
+
+        <div class="divide-y divide-ink-100">
+            @forelse ($recentProvisioningSites as $site)
+                <a
+                    href="{{ route('clients.show', $site->customer_id) }}"
+                    class="flex items-center gap-4 px-5 py-4 transition hover:bg-ink-50/60"
+                >
+                    <div class="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-brand-50 text-brand-600">
+                        <x-icon name="map-pin" class="h-5 w-5" />
+                    </div>
+
+                    <div class="min-w-0 flex-1">
+                        <p class="truncate text-sm font-medium text-ink-900">{{ $site->customer?->name ?? 'Cliente non disponibile' }}</p>
+                        <p class="truncate text-xs text-ink-500">{{ $site->name }}{{ $site->city ? " · {$site->city}" : '' }}</p>
+                    </div>
+
+                    @if ($site->bandwidth_down_mbps || $site->bandwidth_up_mbps)
+                        <span class="hidden shrink-0 text-xs text-ink-500 sm:block">
+                            {{ $site->bandwidth_down_mbps ?? '?' }}/{{ $site->bandwidth_up_mbps ?? '?' }} Mbps
+                        </span>
+                    @endif
+
+                    <span class="wf-badge shrink-0 bg-warning-50 text-warning-700">
+                        Provisioning
+                    </span>
+                </a>
+            @empty
+                <p class="px-5 py-10 text-center text-sm text-ink-400">Nessuna sede in provisioning al momento.</p>
+            @endforelse
+        </div>
+    </div>
+
+    @can('alerts.view')
+        <x-system-alert-list :alerts="$openAlerts" />
+    @endcan
+
+@endsection

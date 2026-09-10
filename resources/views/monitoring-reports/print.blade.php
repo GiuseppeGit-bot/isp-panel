@@ -1,0 +1,549 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+    <meta charset="utf-8">
+    <title>Report di monitoraggio - {{ $report->customer->name }}</title>
+    <style>
+        /* Branding Manager (piano "Business Insight Engine", 10/09/2026):
+           colore identitario del cliente al posto del blu Wi-Fire fisso -
+           SOLO per gli usi "di identità" (intestazione, link, pulsanti,
+           titoli di sezione), MAI per i colori di stato (verde/giallo/
+           rosso/grigio dei tier ok/medium/critical/nd, definiti sotto con
+           valori fissi) - quelli devono restare uguali per ogni cliente,
+           altrimenti "critico" potrebbe diventare dello stesso colore del
+           brand e sparire visivamente. ?? qui: report vecchi/chiamate
+           dirette alla vista senza $branding (alcuni test) restano
+           identici a prima, stesso blu di sempre. */
+        :root {
+            --brand-primary: {{ ($branding['primary_color'] ?? null) ?: '#113ea8' }};
+            --brand-secondary: {{ ($branding['secondary_color'] ?? null) ?: '#eef5ff' }};
+        }
+        /* Documento HTML ottimizzato sia per lo schermo sia per la stampa
+           A4 eseguita direttamente dal browser. */
+        @page {
+            size: A4;
+            margin: 24px 0 30px;
+        }
+        @page:first {
+            margin-top: 0;
+        }
+        * { box-sizing: border-box; }
+        body {
+            background: #ffffff;
+            color: #171a2b;
+            font-family: DejaVu Sans, sans-serif;
+            font-size: 10pt;
+            line-height: 1.6;
+        }
+        h1 { font-size: 20pt; margin: 0; color: #ffffff; }
+        h2 {
+            color: var(--brand-primary);
+            font-size: 13pt;
+            margin: 26px 0 10px;
+            padding-bottom: 6px;
+            border-bottom: 2px solid var(--brand-secondary);
+        }
+        h3 { color: #383d59; font-size: 11pt; margin: 18px 0 7px; }
+        p { margin: 7px 0; }
+        ul, ol { margin: 6px 0; padding-left: 18px; }
+        blockquote { border-left: 3px solid #85b8ff; color: #4b5170; margin: 10px 0; padding-left: 12px; }
+
+        table { border-collapse: collapse; margin: 10px 0 16px; width: 100%; font-size: 8.3pt; }
+        thead { display: table-header-group; } /* ripete l'intestazione ad ogni pagina se la tabella si spezza */
+        th, td { border: 1px solid #d9dce7; padding: 6px 7px; text-align: left; vertical-align: top; }
+        th { background: var(--brand-primary); color: #ffffff; font-size: 7.6pt; font-weight: 700; letter-spacing: 0.03em; text-transform: uppercase; }
+        tbody tr:nth-child(even) td { background: #f6f7fb; }
+
+        /* "Salute PC" (8 colonne, "Ultimo aggiornamento Windows" tolta su
+           richiesta esplicita per lasciare più spazio alle altre): senza
+           larghezze dedicate "Descrizione stato" (l'unico testo lungo)
+           resta stretta e va a capo su tante righe - la tabella sembra
+           "compressa" (segnalato dall'utente). Nome/IP-DNS abbastanza
+           larghe da non aver mai bisogno di andare a capo (richiesto
+           esplicitamente) - non è il testo ad essere stato accorciato,
+           resta quello di sempre, solo lo spazio ridistribuito. */
+        table.health-table th:nth-child(1), table.health-table td:nth-child(1) { width: auto; }
+        table.health-table th:nth-child(2), table.health-table td:nth-child(2) { width: auto; }
+        table.health-table th:nth-child(3), table.health-table td:nth-child(3) { width: auto; }
+        table.health-table th:nth-child(4), table.health-table td:nth-child(4) { width: auto; }
+        table.health-table th:nth-child(5), table.health-table td:nth-child(5) { width: auto; }
+        table.health-table th:nth-child(6), table.health-table td:nth-child(6) { width: auto; }
+        table.health-table th:nth-child(7), table.health-table td:nth-child(7) { width: auto; }
+        table.health-table th:nth-child(8), table.health-table td:nth-child(8) { width: auto; }
+        /* "STATO" (5 lettere, maiuscolo, senza spazi) non ci stava nella
+           colonna da 5% di prima e sconfinava dentro l'intestazione della
+           colonna accanto (segnalato con screenshot: "STATO" sovrapposto a
+           "DISCO LIBERO") - allargata la colonna sopra, e in più
+           un'intestazione senza spazi può sempre andare a capo come
+           ultima risorsa invece di uscire dalla cella. */
+        table.health-table th { overflow-wrap: break-word; }
+
+        /* Fascia di apertura del documento ufficiale. */
+        header {
+            background: var(--brand-primary);
+            color: #ffffff;
+            margin: 0 0 22px;
+            padding: 22px 40px;
+        }
+        .document-content { margin: 0 auto; max-width: 1120px; padding: 0 40px; }
+        .header-table { width: 100%; margin: 0; border: none; }
+        .header-table td { border: none; padding: 0; vertical-align: middle; line-height: 1; }
+        .header-table .header-logo { width: 260px; text-align: right; }
+        header img { display: inline-block; height: 130px; width: 220px; object-fit: contain; }
+        header .kicker { display: block; font-size: 8pt; line-height: 1; letter-spacing: 0.12em; text-transform: uppercase; color: #b7d6ff; margin: 0 0 6px; }
+        header h1 { display: block; margin: 0; line-height: 1; }
+        header .meta { display: block; line-height: 1; margin: 9px 0 0; font-size: 9.5pt; color: var(--brand-secondary); }
+
+        footer { border-top: 1px solid #d9dce7; color: #8a90ab; font-size: 7.6pt; margin-top: 30px; padding-top: 8px; }
+        footer .confidential { float: right; }
+
+        /* Riepilogo numerico formale del parco PC. */
+        .glance-table { border: none; margin: 4px 0 22px; }
+        .glance-table td { border: none; padding: 3px; vertical-align: top; }
+        .glance-card { border-radius: 8px; padding: 12px 10px; text-align: center; }
+        .glance-card .num { display: block; font-size: 19pt; font-weight: 700; line-height: 1.1; }
+        .glance-card .lbl { display: block; margin-top: 4px; font-size: 7.3pt; font-weight: 700; letter-spacing: 0.05em; text-transform: uppercase; }
+        .glance-total { background: var(--brand-secondary); color: var(--brand-primary); }
+        .glance-total .lbl { color: #144fd1; }
+        .glance-ok { background: #e9f8ef; color: #0e5c36; }
+        .glance-ok .lbl { color: #137a47; }
+        .glance-medium { background: #fff4d9; color: #7a4d00; }
+        .glance-medium .lbl { color: #9b6200; }
+        .glance-critical { background: #ffe8e6; color: #8f1b12; }
+        .glance-critical .lbl { color: #b42318; }
+        .glance-nd { background: #eceef4; color: #383d59; }
+        .glance-nd .lbl { color: #4b5170; }
+
+        /* Fase 1 "Wi-Fire Business Insight": copertina direzionale.
+           Nuovo colore "info" (blu, richiesto esplicitamente): dato
+           disponibile e neutro, non un giudizio positivo/negativo -
+           diverso da "nd" (dato davvero mancante). */
+        .glance-info { background: var(--brand-secondary); color: var(--brand-primary); }
+        .glance-info .lbl { color: #1d4fc4; }
+
+        .exec-kpi-table { border-collapse: separate; border-spacing: 6px; margin: 10px 0 16px; }
+        .exec-kpi-table td { border: none; padding: 0; }
+        .exec-trend { display: block; margin-top: 5px; font-size: 6.6pt; font-weight: 600; opacity: 0.85; }
+
+        /* Digital Health Score - primo elemento della pagina. */
+        .health-score { text-align: center; padding: 18px 10px 14px; margin: 6px 0 18px; border-radius: 10px; }
+        .health-score-ok { background: #e9f8ef; }
+        .health-score-medium { background: #fff4d9; }
+        .health-score-critical { background: #ffe8e6; }
+        .health-score-number { font-size: 34pt; font-weight: 700; line-height: 1; }
+        .health-score-ok .health-score-number { color: #0e5c36; }
+        .health-score-medium .health-score-number { color: #7a4d00; }
+        .health-score-critical .health-score-number { color: #8f1b12; }
+        .health-score-max { font-size: 13pt; font-weight: 600; opacity: 0.6; }
+        .health-score-label { font-size: 9pt; font-weight: 700; text-transform: uppercase; letter-spacing: 0.06em; margin-top: 2px; }
+        .health-score-trend { margin-top: 8px; font-size: 8.3pt; font-weight: 600; }
+        .health-score-formula { margin: 8px auto 0; max-width: 420px; font-size: 6.6pt; color: #6b7385; font-style: italic; }
+
+        /* Executive Scorecard - card vere, non etichette. */
+        .exec-scorecard { border-collapse: separate; border-spacing: 6px; margin: 8px 0 16px; }
+        .exec-scorecard td { border: none; padding: 0; vertical-align: top; }
+        .exec-card { border-radius: 8px; padding: 12px 10px; text-align: center; min-height: 108px; }
+        .exec-card-icon { display: block; font-size: 15pt; font-weight: 700; line-height: 1; }
+        .exec-card-title { display: block; margin-top: 6px; font-size: 7pt; font-weight: 700; text-transform: uppercase; letter-spacing: 0.04em; }
+        .exec-card-status { display: block; margin-top: 4px; font-size: 9.5pt; font-weight: 700; }
+        .exec-card-description { display: block; margin-top: 5px; font-size: 6.6pt; line-height: 1.4; }
+        .exec-card-ok { background: #e9f8ef; color: #0e5c36; }
+        .exec-card-medium { background: #fff4d9; color: #7a4d00; }
+        .exec-card-critical { background: #ffe8e6; color: #8f1b12; }
+        .exec-card-nd { background: #eceef4; color: #383d59; }
+
+        .exec-actions-list, .exec-attention-list, .exec-changed-list { list-style: none; padding-left: 0; margin: 6px 0 16px; }
+        .exec-actions-list li { padding: 7px 10px; margin-bottom: 5px; background: var(--brand-secondary); border-left: 3px solid var(--brand-primary); border-radius: 4px; }
+        .exec-attention-list li { padding: 7px 10px; margin-bottom: 5px; background: #fff4d9; border-left: 3px solid #e8a800; border-radius: 4px; }
+        .exec-changed-list li { padding: 5px 0; }
+        .exec-arrow-up { color: #0e5c36; font-weight: 700; }
+        .exec-arrow-down { color: #b42318; font-weight: 700; }
+        .exec-arrow-flat { color: #6b7385; font-weight: 700; }
+        .exec-disclaimer { margin-top: 20px; font-size: 6.8pt; color: #6b7385; font-style: italic; }
+
+        .chart-block { margin: 4px 0 20px; }
+
+        /* Torta e media ore affiancate nel documento. */
+        table.chart-row { border: none; margin: 4px 0 18px; table-layout: fixed; }
+        table.chart-row tr, table.chart-row td { border: none; background: none; }
+        table.chart-row td { width: 50%; vertical-align: top; padding: 0 14px 0 0; }
+        table.chart-row td:last-child { padding-right: 0; }
+        table.chart-row h2 { margin-top: 0; }
+
+        /* Legenda orizzontale sopra la torta (_status-legend.blade.php):
+           elementi inline-block dentro un blocco vanno a
+           capo da soli in una colonna stretta, come le parole di un
+           paragrafo. */
+        .status-legend { margin: 2px 0 8px; }
+        .status-legend-item { display: inline-block; margin: 0 8px 3px 0; font-size: 7.6pt; white-space: nowrap; }
+        .status-legend-dot { display: inline-block; width: 8px; height: 8px; margin-right: 3px; }
+        .status-legend-total { display: inline-block; font-size: 7.6pt; color: #64748b; }
+
+        /* Badge di rating (WindowsHostReportRenderer) - stessi colori del PDF ADMonitorPro. */
+        .rating-ok { color: #0e5c36; background: #e9f8ef; padding: 3px 10px; border-radius: 10px; }
+        .rating-medium { color: #7a4d00; background: #fff4d9; padding: 3px 10px; border-radius: 10px; }
+        .rating-critical { color: #8f1b12; background: #ffe8e6; padding: 3px 10px; border-radius: 10px; }
+        .rating-unknown { color: #4b5170; background: #eceef4; padding: 3px 10px; border-radius: 10px; }
+        /* Cella "Stato" PIENA col voto dentro (1 rosso forte ... 5 verde),
+           colore a tutta cella (classe sul <td> stesso) - stesse regole di
+           resources/css/app.css. */
+        .status-square-1, .status-square-2, .status-square-3, .status-square-4, .status-square-5 {
+            border-radius: 0; font-weight: 700; color: #ffffff; text-align: center; font-size: 10.5pt;
+        }
+        /* La regola zebra `tbody tr:nth-child(even) td` è più specifica
+           di una singola classe. Questi selettori includono volutamente la
+           riga pari, così lo stato resta colorato su tutte le righe. */
+        tbody tr:nth-child(even) td.status-square-1, td.status-square-1 { background: #6c140d; }
+        tbody tr:nth-child(even) td.status-square-2, td.status-square-2 { background: #b42318; }
+        tbody tr:nth-child(even) td.status-square-3, td.status-square-3 { background: #c9860a; }
+        tbody tr:nth-child(even) td.status-square-4, td.status-square-4 { background: #f0a521; }
+        tbody tr:nth-child(even) td.status-square-5, td.status-square-5 { background: #137a47; }
+
+        /* Colonna "Descrizione stato": carattere più piccolo, e a schermo
+           troncata su una riga (richiesto esplicitamente: la riga della
+           tabella deve restare corta come "Password in scadenza", non
+           alta quanto il testo più lungo) - si espande al passaggio del
+           mouse per leggerla tutta, senza spostare le righe sotto
+           (position:absolute). In stampa/PDF il testo torna SEMPRE intero
+           (vedi @media print sotto): al passaggio del mouse non serve a
+           niente su carta, e non deve sparire nulla di scritto. */
+        table.health-table { table-layout: auto; }
+        td.status-description {
+            font-size: 7.6pt; line-height: 1.5;
+            max-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+        }
+        td.status-description:hover, td.status-description:focus {
+            position: absolute; z-index: 5; max-width: 420px;
+            overflow: visible; text-overflow: clip; white-space: normal;
+            background: #ffffff; box-shadow: 0 2px 10px rgba(23, 26, 43, 0.18);
+        }
+        @media print {
+            td.status-description {
+                max-width: none; overflow: visible; text-overflow: clip; white-space: normal;
+            }
+        }
+        tbody tr:nth-child(even) td.password-expiry-critical, td.password-expiry-critical { background: #b42318; color: #ffffff; font-weight: 700; }
+        tbody tr:nth-child(even) td.password-expiry-warning, td.password-expiry-warning { background: #e07b0e; color: #ffffff; font-weight: 700; }
+        tbody tr:nth-child(even) td.password-expiry-caution, td.password-expiry-caution { background: #facc15; color: #422006; font-weight: 700; }
+        tbody tr:nth-child(even) td.password-expiry-ok, td.password-expiry-ok { background: #16a34a; color: #ffffff; font-weight: 700; }
+
+        /* Colonne "a colpo d'occhio" della tabella PC e degli apparati di
+           rete - stessi 4 colori del riepilogo qui sopra (.glance-*). */
+        tbody tr:nth-child(even) td.metric-ok, td.metric-ok { background: #e9f8ef; color: #0e5c36; font-weight: 700; }
+        tbody tr:nth-child(even) td.metric-medium, td.metric-medium { background: #fff4d9; color: #7a4d00; font-weight: 700; }
+        tbody tr:nth-child(even) td.metric-critical, td.metric-critical { background: #ffe8e6; color: #8f1b12; font-weight: 700; }
+        tbody tr:nth-child(even) td.metric-nd, td.metric-nd { background: #eceef4; color: #383d59; font-weight: 700; }
+
+        /* Dettaglio completo "Presenze per PC" (WindowsHostReportRenderer::
+           presenceByUser()): <details> nativo, nessun JavaScript - unico
+           modo per un blocco richiudibile che sopravvive anche dentro un
+           client di posta e non passa mai da Tiptap (non è dentro
+           $report->html, vedi il commento nel partial). Integrato dentro
+           la riga stessa del PC (una <tr> a piena larghezza subito sotto),
+           non come elenco separato dopo la tabella - così è chiaro a
+           quale PC appartiene ogni dettaglio. */
+        details { border: 1px solid #aab2c5; border-radius: 0; margin: 0; padding: 10px 14px; font: inherit; }
+        details table { margin: 10px 0 2px; font: inherit; }
+        details th, details td { border-color: #aab2c5; }
+        summary { color: var(--brand-primary); cursor: pointer; font: inherit; font-weight: 700; }
+        .pc-print-button {
+            background: #ffffff; border: 1px solid #aab2c5; border-radius: 0; color: var(--brand-primary);
+            cursor: pointer; font: inherit; font-size: 8pt; font-weight: 700; margin: 8px 0 0; padding: 5px 10px;
+        }
+        /* L'apertura vera di ogni <details> per la stampa (non un trucco
+           CSS) è nello script in fondo alla pagina - vedi il commento lì
+           per il perché: Chrome nasconde il contenuto di <details> chiusa
+           con un meccanismo interno che "display: block !important" sul
+           figlio non riesce a scavalcare (verificato per davvero: il
+           contenuto restava invisibile anche forzando quella regola). */
+        /* Zebra manuale per PC (non nth-child): ogni PC occupa 2 <tr> qui
+           (riga riassuntiva + riga dettaglio), quindi l'alternanza
+           automatica pari/dispari colorerebbe sempre e solo le righe
+           dettaglio, mai quelle riassuntive - vedi .alt-row sotto. */
+        table.presence-table tbody tr:nth-child(even) td { background: inherit; }
+        table.presence-table tr.alt-row td { background: #f6f7fb; }
+        tr.presence-detail-row td { background: #ffffff; border: none; padding: 0 0 10px; }
+        /* Stampando TUTTO il report (pulsante "Stampa tutto", non quello
+           principale), ogni <details> chiusa deve uscire comunque per
+           intero - altrimenti in PDF resterebbe solo la riga "Vedi il
+           dettaglio completo", senza la tabella sotto. Mira solo alla
+           <table> (non anche al <button>, come farebbe un generico
+           ":not(summary)"): il bottone "Stampa questo PC" deve restare
+           nascosto qui, lo nasconde già .no-print.
+
+           Con il pulsante PRINCIPALE ("Stampa/Salva come PDF", nessuna
+           delle due classi sotto) invece la riga "Vedi il dettaglio
+           completo di X" NON deve comparire affatto - richiesto
+           esplicitamente: un link cliccabile che in stampa non porta a
+           nulla non ha senso lì, meglio nasconderlo del tutto invece di
+           lasciarlo come testo morto. */
+        @media print {
+            body.printing-full-detail details:not([open]) > table { display: block !important; }
+            body:not(.printing-full-detail):not(.printing-single-pc) tr.presence-detail-row { display: none !important; }
+        }
+
+        /* "Stampa questo PC" (pulsante dentro ogni <details>, vedi lo
+           script in fondo alla pagina): niente link/PDF generato sul
+           server, richiesto esplicitamente - solo la stampa del browser
+           (la stessa di "Stampa/Salva come PDF" già in fondo alla pagina)
+           ristretta a una sola tabella. #single-pc-print-area è un
+           contenitore vuoto, figlio diretto di <body>, riempito al volo
+           con una copia della tabella cliccata - nascondere "body > *"
+           tranne lui evita il problema di nascondere un antenato del
+           blocco originale (che nasconderebbe anche lui). */
+        #single-pc-print-area { display: none; }
+        @media print {
+            body.printing-single-pc > *:not(#single-pc-print-area) { display: none !important; }
+            body.printing-single-pc #single-pc-print-area { display: block !important; }
+        }
+
+        .print-actions { margin: 28px auto 0; text-align: center; }
+        .print-button {
+            background: var(--brand-primary); border: 0; border-radius: 8px; color: #ffffff;
+            cursor: pointer; font: inherit; font-weight: 700; padding: 11px 22px;
+        }
+        .print-help { color: #64748b; font-size: 8pt; margin-top: 7px; }
+
+        /* Business Insight V2: web experience offline, senza dipendenze
+           esterne. Le regole print sotto mantengono invariata la stampa A4. */
+        :root { --v2-surface: #ffffff; --v2-muted: #64748b; --v2-line: #e2e8f0; }
+        body { background: #f8fafc; }
+        .v2-app-shell { max-width: 1180px; margin: 0 auto; padding: 24px 28px 56px; }
+        .v2-nav { position: sticky; top: 16px; z-index: 5; display: flex; align-items: center; gap: 8px; margin-bottom: 18px; padding: 8px 10px; border: 1px solid var(--v2-line); border-radius: 14px; background: rgba(255,255,255,.92); box-shadow: 0 8px 28px rgba(15,42,94,.08); backdrop-filter: blur(12px); }
+        .v2-nav a { color: var(--v2-muted); text-decoration: none; font-size: 9pt; font-weight: 600; padding: 7px 10px; border-radius: 8px; transition: background .2s ease, color .2s ease; }
+        .v2-nav a:hover { color: var(--brand-primary); background: var(--brand-secondary); }
+        .v2-hero { display: grid; grid-template-columns: 1fr auto; gap: 18px; align-items: center; margin-bottom: 22px; padding: 26px 28px; border-radius: 18px; color: #fff; background: linear-gradient(135deg, var(--brand-primary), #1f66f2); box-shadow: 0 14px 34px rgba(17,62,168,.2); }
+        .v2-hero-kicker { margin: 0 0 5px; font-size: 8pt; font-weight: 700; letter-spacing: .14em; text-transform: uppercase; opacity: .75; }
+        .v2-hero h1 { font-size: 25pt; margin: 0; }
+        .v2-hero-meta { margin: 5px 0 0; font-size: 10pt; opacity: .82; }
+        .v2-score { display: grid; width: 112px; height: 112px; place-items: center; border: 7px solid rgba(255,255,255,.35); border-top-color: #fff; border-radius: 50%; font-size: 25pt; font-weight: 800; animation: v2-score-in .8s ease both; }
+        .v2-section { scroll-margin-top: 86px; }
+        .v2-executive { padding: 24px 26px; border: 1px solid var(--v2-line); border-radius: 18px; background: var(--v2-surface); box-shadow: 0 8px 26px rgba(15,42,94,.06); }
+        .v2-eyebrow { margin: 0 0 5px; color: var(--brand-primary); font-size: 8pt; font-weight: 800; letter-spacing: .12em; text-transform: uppercase; }
+        .v2-lead { max-width: 680px; margin: 4px 0 18px; color: var(--v2-muted); font-size: 10.5pt; }
+        .v2-kpi-heading, .v2-block-heading { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; margin: 20px 0 6px; }
+        .v2-kpi-heading h3, .v2-block-heading h3 { margin: 0; }
+        .v2-kpi-heading span, .v2-block-heading span { color: var(--v2-muted); font-size: 8pt; }
+        .v2-health-score { max-width: 520px; margin-left: auto; margin-right: auto; }
+        .v2-kpi-grid { margin-top: 5px; }
+        .v2-kpi-grid .glance-card { min-height: 78px; transition: transform .2s ease, box-shadow .2s ease; }
+        .v2-kpi-grid .glance-card:hover { transform: translateY(-2px); box-shadow: 0 6px 14px rgba(15,42,94,.1); }
+        .v2-reveal { opacity: 0; transform: translateY(12px); transition: opacity .55s ease, transform .55s ease; }
+        .v2-reveal.is-visible { opacity: 1; transform: none; }
+        @keyframes v2-score-in { from { transform: scale(.82) rotate(-30deg); opacity: .2; } to { transform: scale(1) rotate(0); opacity: 1; } }
+        .v2-splash { position: fixed; inset: 0; z-index: 20; display: grid; place-items: center; background: #fff; animation: v2-splash-out .65s 1.1s ease forwards; pointer-events: none; }
+        .v2-splash-inner { text-align: center; color: var(--brand-primary); animation: v2-splash-in .6s ease both; }
+        .v2-splash-logo { width: 64px; height: 64px; object-fit: contain; margin-bottom: 12px; }
+        .v2-splash-title { font-size: 18pt; font-weight: 800; }
+        .v2-splash-period { margin-top: 4px; color: var(--v2-muted); font-size: 10pt; }
+        @keyframes v2-splash-in { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
+        @keyframes v2-splash-out { to { opacity: 0; visibility: hidden; } }
+        @media (max-width: 700px) { .v2-app-shell { padding: 14px 12px 40px; } .v2-hero { grid-template-columns: 1fr; } .v2-score { width: 88px; height: 88px; font-size: 20pt; } .v2-nav { overflow-x: auto; white-space: nowrap; } }
+        @media print { .v2-splash, .v2-nav { display: none !important; } .v2-app-shell { max-width: none; padding: 0; } .v2-hero, .v2-executive { box-shadow: none; } .v2-reveal { opacity: 1; transform: none; } }
+
+        @media screen {
+            body { margin: 0; padding: 0 0 40px; }
+        }
+        @media print {
+            * { -webkit-print-color-adjust: exact !important; print-color-adjust: exact !important; }
+            body { margin: 0; padding: 0; }
+            .no-print { display: none !important; }
+            h2, h3 { break-after: avoid-page; }
+            table, .chart-block { break-inside: avoid; }
+        }
+    </style>
+</head>
+<body>
+    <div class="v2-splash no-print" aria-hidden="true">
+        <div class="v2-splash-inner">
+            <img class="v2-splash-logo" src="{{ $branding['logo_data_uri'] ?? asset('images/wifire-logo.png') }}" alt="">
+            <div class="v2-splash-title">Business Insight</div>
+            <div class="v2-splash-period">{{ ucfirst($report->period_start->translatedFormat('F Y')) }}</div>
+        </div>
+    </div>
+    <div class="v2-app-shell">
+        <nav class="v2-nav no-print" aria-label="Navigazione Business Insight">
+            <a href="#overview">Panoramica</a><a href="#comparison">Confronto</a><a href="#trend">Trend</a><a href="#details">Dettagli</a>
+        </nav>
+    <header>
+        <table class="header-table">
+            <tr>
+                <td>
+                    {{-- Fase 1 "Wi-Fire Business Insight", revisione
+                         10/09/2026: intestazione più formale (richiesto
+                         esplicitamente, "dare immediatamente la sensazione
+                         di un documento professionale") - eyebrow/sottotitolo
+                         configurabili dal gestionale come tutto il resto. --}}
+                    <p class="kicker">{{ ($text ?? null)?->resolve('header.eyebrow') ?? 'Wi-Fire Business Insight' }}</p>
+                    <h1>{{ ($branding['display_name'] ?? null) ?: $report->customer->name }}</h1>
+                    <p class="meta">
+                        {{ ($text ?? null)?->resolve('header.subtitle') ?? 'Report Direzionale' }}
+                        · Periodo: {{ ucfirst($report->period_start->translatedFormat('F Y')) }}
+                        · Generato il {{ now()->translatedFormat('d/m/Y H:i') }}
+                        · v{{ ($text ?? null)?->resolve('header.version') ?? '1.0' }}
+                    </p>
+                </td>
+                {{-- Branding Manager: il logo del cliente se caricato,
+                     altrimenti quello di Wi-Fire - sempre incorporato come
+                     data URI (base64), mai un file esterno referenziato:
+                     il documento deve restare autonomo anche aperto senza
+                     connessione al gestionale (richiesto esplicitamente,
+                     "non devono esistere allegati esterni come logo.png"). --}}
+                <td class="header-logo"><img src="{{ $branding['logo_data_uri'] ?? asset('images/wifire-logo.png') }}" alt="{{ ($branding['display_name'] ?? null) ?: $report->customer->name }}"></td>
+            </tr>
+        </table>
+    </header>
+
+    <main class="document-content">
+        @php
+            $v2HealthScore = data_get($dashboard ?? [], 'health_score', data_get($executiveSummary ?? [], 'health_score'));
+        @endphp
+        <section id="overview" class="v2-hero v2-section v2-reveal">
+            <div><p class="v2-hero-kicker">Business Insight</p><h1>{{ ($branding['display_name'] ?? null) ?: $report->customer->name }}</h1><p class="v2-hero-meta">Periodo: {{ ucfirst($report->period_start->translatedFormat('F Y')) }}</p></div>
+            @if (is_numeric($v2HealthScore))
+                <div class="v2-score" aria-label="Digital Health Score {{ $v2HealthScore }}">{{ round($v2HealthScore) }}</div>
+            @endif
+        </section>
+        @include('monitoring-reports.partials.executive-dashboard', ['dashboard' => $dashboard ?? null, 'executiveSummary' => $executiveSummary ?? [], 'text' => $text ?? null])
+
+        @php
+            $glance = $report->pc_status_summary ?? ['total' => 0, 'ok' => 0, 'medium' => 0, 'critical' => 0, 'nd' => 0];
+        @endphp
+        @if (($glance['total'] ?? 0) > 0)
+            <h2>Riepilogo</h2>
+            <table class="glance-table">
+                <tr>
+                    <td style="width:20%"><div class="glance-card glance-total"><span class="num">{{ $glance['total'] }}</span><span class="lbl">PC monitorati</span></div></td>
+                    <td style="width:20%"><div class="glance-card glance-ok"><span class="num">{{ $glance['ok'] }}</span><span class="lbl">Perfetto</span></div></td>
+                    <td style="width:20%"><div class="glance-card glance-medium"><span class="num">{{ $glance['medium'] }}</span><span class="lbl">Buono</span></div></td>
+                    <td style="width:20%"><div class="glance-card glance-critical"><span class="num">{{ $glance['critical'] }}</span><span class="lbl">Critico</span></div></td>
+                    <td style="width:20%"><div class="glance-card glance-nd"><span class="num">{{ $glance['nd'] }}</span><span class="lbl">N/D</span></div></td>
+                </tr>
+            </table>
+        @endif
+
+        <div class="chart-block">
+            <table class="chart-row">
+                <tr>
+                    <td>@include('monitoring-reports.partials.status-pie-chart', ['summary' => $report->pc_status_summary])</td>
+                    <td>@include('monitoring-reports.partials.activity-histogram-chart', ['summary' => $report->activity_summary])</td>
+                </tr>
+            </table>
+        </div>
+
+        @include('monitoring-reports.partials.presence-by-user', ['presence' => $report->presence_summary ?? []])
+
+        @include('monitoring-reports.partials.security-scan-summary', ['days' => $report->security_scan_summary ?? []])
+
+        <div id="comparison" class="v2-section v2-reveal">
+            @include('monitoring-reports.partials.monthly-comparison', ['comparison' => $analyticsSections['monthly_comparison'] ?? null])
+        </div>
+
+        <div id="trend" class="v2-section v2-reveal">
+            @include('monitoring-reports.partials.historical-trend', ['trend' => $analyticsSections['historical_trend'] ?? null])
+        </div>
+
+        <div id="details" class="v2-section v2-reveal">
+            {!! $documentHtml ?? $report->html !!}
+        </div>
+
+        <footer>
+            Wi-Fire Panel · Report di monitoraggio per {{ ($branding['display_name'] ?? null) ?: $report->customer->name }}
+            <span class="confidential">{{ $branding['footer_text'] ?? 'Documento riservato, uso esclusivo del destinatario' }}</span>
+            {{-- Contatti/sito e un eventuale disclaimer aggiuntivo del
+                 cliente (diverso dal disclaimer generale sull'attività
+                 digitale, quello resta nell'Executive Dashboard - questo è
+                 specifico dell'identità aziendale, es. una nota legale
+                 propria) - entrambi facoltativi, niente riga vuota se non
+                 configurati. --}}
+            @if (($branding['contact_phone'] ?? null) || ($branding['contact_email'] ?? null) || ($branding['website'] ?? null))
+                <div style="margin-top: 4px;">
+                    {{ collect([$branding['contact_phone'] ?? null, $branding['contact_email'] ?? null, $branding['website'] ?? null])->filter()->implode(' · ') }}
+                </div>
+            @endif
+            @if ($branding['disclaimer_text'] ?? null)
+                <div style="margin-top: 4px;">{{ $branding['disclaimer_text'] }}</div>
+            @endif
+        </footer>
+    </main>
+
+    <div class="print-actions no-print">
+        <button type="button" class="print-button" onclick="window.print()">Stampa / Salva come PDF</button>
+        {{-- Stampa solo quello che si vede (righe riassuntive, dettagli
+             chiusi) - richiesto esplicitamente: il pulsante principale non
+             deve più aprire per forza tutti i dettagli di ogni utente in
+             "Presenze per utente" (report enorme). Chi vuole davvero tutto
+             (incluse le tabelle di dettaglio) usa questo, a parte. --}}
+        <button type="button" class="print-button" onclick="printFullReport()">Stampa tutto (con i dettagli)</button>
+        <p class="print-help">Attiva “Grafica di sfondo” e disattiva “Intestazioni e piè di pagina”.</p>
+    </div>
+    </div>
+
+    <div id="single-pc-print-area"></div>
+    <script>
+        // "Stampa questo PC" (bottone dentro ogni <details> di
+        // partials/presence-by-user.blade.php): copia SOLO la tabella di
+        // quel PC in #single-pc-print-area (figlio diretto di <body>,
+        // altrimenti vuoto) e stampa - vedi il CSS "body.printing-single-
+        // pc" più sopra per il perché non si nasconde direttamente
+        // l'antenato del blocco originale. Nessun link, nessun file
+        // generato sul server: solo la stampa del browser, ristretta.
+        function printPresencePc(button) {
+            var details = button.closest('details');
+            var table = details.querySelector('table');
+            var pcName = details.dataset.user || details.dataset.pc || '';
+            var area = document.getElementById('single-pc-print-area');
+            area.innerHTML = '<h2>' + pcName.replace(/&/g, '&amp;').replace(/</g, '&lt;') + ' — dettaglio presenze</h2>' + table.outerHTML;
+            document.body.classList.add('printing-single-pc');
+            window.print();
+        }
+        window.addEventListener('afterprint', function () {
+            document.body.classList.remove('printing-single-pc');
+        });
+
+        (function () {
+            var elements = document.querySelectorAll('.v2-reveal');
+            if (!('IntersectionObserver' in window)) { elements.forEach(function (element) { element.classList.add('is-visible'); }); return; }
+            var observer = new IntersectionObserver(function (entries) { entries.forEach(function (entry) { if (entry.isIntersecting) { entry.target.classList.add('is-visible'); observer.unobserve(entry.target); } }); }, { threshold: .08 });
+            elements.forEach(function (element) { observer.observe(element); });
+        }());
+
+        // "Stampa tutto" (bottone a parte, richiesto esplicitamente): ogni
+        // <details> chiusa deve uscire per intero, non solo la riga "Vedi
+        // il dettaglio completo" - altrimenti in PDF sembra vuota
+        // (segnalato). Un CSS "display: block !important" sul figlio NON
+        // basta: Chrome nasconde il contenuto di <details> chiusa con un
+        // meccanismo interno che quella regola non scavalca (verificato
+        // per davvero). Unico modo affidabile: aprirle sul serio prima di
+        // stampare, e richiuderle esattamente come erano dopo.
+        //
+        // Il pulsante PRINCIPALE ("Stampa / Salva come PDF") NON fa più
+        // questo - stampa solo quello che si vede a schermo (righe
+        // riassuntive, dettagli chiusi): un report con decine di utenti
+        // apriva TUTTI i dettagli anche quando serviva solo il riepilogo,
+        // richiesto esplicitamente di separare le due cose.
+        var detailsOpenBeforeFullPrint = null;
+        function printFullReport() {
+            document.body.classList.add('printing-full-detail');
+            window.print();
+        }
+        window.addEventListener('beforeprint', function () {
+            if (!document.body.classList.contains('printing-full-detail')) {
+                return;
+            }
+            var all = document.querySelectorAll('details');
+            detailsOpenBeforeFullPrint = Array.prototype.map.call(all, function (d) { return d.open; });
+            Array.prototype.forEach.call(all, function (d) { d.open = true; });
+        });
+        window.addEventListener('afterprint', function () {
+            document.body.classList.remove('printing-full-detail');
+            if (detailsOpenBeforeFullPrint === null) {
+                return;
+            }
+            var all = document.querySelectorAll('details');
+            Array.prototype.forEach.call(all, function (d, i) { d.open = detailsOpenBeforeFullPrint[i] ?? false; });
+            detailsOpenBeforeFullPrint = null;
+        });
+    </script>
+</body>
+</html>

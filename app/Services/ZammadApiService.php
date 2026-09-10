@@ -1,0 +1,219 @@
+<?php
+
+namespace App\Services;
+
+use App\Models\Customer;
+use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Log;
+use Throwable;
+
+/**
+ * Wrapper per l'integrazione con Zammad (ticketing già in uso da Wi-Fire -
+ * non ne creiamo uno nuovo). Prima cosa da sincronizzare: ogni Cliente del
+ * gestionale deve avere la sua Organizzazione su Zammad.
+ *
+ * Stessa regola di ZabbixApiService: mai un'eccezione che risale fino alla
+ * pagina. Se Zammad non è configurato o è irraggiungibile, la sincronizzazione
+ * fallisce in silenzio (con un log) - creare/modificare un cliente nel
+ * gestionale non deve MAI dipendere dalla disponibilità di Zammad.
+ */
+class ZammadApiService
+{
+    public function isConfigured(): bool
+    {
+        return filled(config('services.zammad.url')) && filled(config('services.zammad.token'));
+    }
+
+    /**
+     * Crea o aggiorna l'Organizzazione Zammad del cliente e salva il suo id
+     * su Customer::zammad_organization_id. Non lancia mai eccezioni: se
+     * fallisce, il cliente resta salvato lo stesso, semplicemente senza
+     * sincronizzazione (riprovata al prossimo salvataggio).
+     */
+    public function syncOrganization(Customer $customer): void
+    {
+        if (! $this->isConfigured()) {
+            return;
+        }
+
+        $payload = [
+            'name' => $customer->name,
+            'note' => $this->buildNote($customer),
+            // Campi custom creati a mano su Zammad (Admin -> Object Manager
+            // -> Organization) - i nomi interni degli attributi, non le
+            // etichette mostrate nel form.
+            'wi_danea_code' => $customer->danea_code,
+            // Sede operativa: se il cliente non ne ha ancora una
+            // configurata, operationalSite() ripiega da sola sulla sede
+            // legale - mai un campo vuoto quando esiste almeno un indirizzo.
+            'wi_sede_legale' => $customer->legalSite()?->fullAddress(),
+            'wi_sede_operativa' => $customer->operationalSite()?->fullAddress(),
+        ];
+
+        try {
+            $response = $customer->zammad_organization_id
+                ? $this->call('put', "organizations/{$customer->zammad_organization_id}", $payload)
+                : $this->call('post', 'organizations', $payload);
+
+            if ($response === null) {
+                return;
+            }
+
+            $customer->forceFill([
+                'zammad_organization_id' => $response['id'] ?? $customer->zammad_organization_id,
+                'zammad_synced_at' => now(),
+            ])->saveQuietly();
+        } catch (Throwable $exception) {
+            Log::warning('Sincronizzazione organizzazione Zammad fallita.', [
+                'customer_id' => $customer->id,
+                'error' => $exception->getMessage(),
+            ]);
+        }
+    }
+
+    /**
+     * L'endpoint semplice "GET /tickets" NON va usato per un elenco vero:
+     * la documentazione ufficiale di Zammad lo definisce esplicitamente
+     * "solo per una panoramica veloce", senza un ordinamento affidabile né
+     * una vera copertura di tutti i ticket - con centinaia/migliaia di
+     * ticket nel sistema (verificato con dati reali: un'istanza con 1687
+     * ticket annullati + 889 conclusi), la prima pagina poteva restituire
+     * un lotto arbitrario di ticket vecchissimi, mai quelli davvero
+     * recenti (bug reale, segnalato: l'elenco mostrava solo email di
+     * backup automatiche di 9 mesi prima, mentre la coda vera di lavoro
+     * aveva decine di ticket recenti). L'endpoint di ricerca (usato da
+     * Zammad stesso per le sue viste) permette un ordinamento vero lato
+     * server - "query=*" = tutti i ticket, non un testo da cercare.
+     *
+     * @return list<array<string, mixed>>
+     */
+    public function tickets(int $page = 1): array
+    {
+        return $this->call('get', 'tickets/search', [
+            'query' => '*',
+            'sort_by' => 'updated_at',
+            'order_by' => 'desc',
+            'limit' => 100,
+            'offset' => (max(1, $page) - 1) * 100,
+        ]) ?? [];
+    }
+
+    /** @return array<string, mixed>|null */
+    public function ticket(int $ticketId): ?array
+    {
+        return $this->call('get', "tickets/{$ticketId}", []);
+    }
+
+    /** @return array<string, mixed>|null */
+    public function user(int $userId): ?array
+    {
+        return $this->call('get', "users/{$userId}", []);
+    }
+
+    /** @param  array<string, mixed>  $payload
+     * @return array<string, mixed>|null
+     */
+    public function createUser(array $payload): ?array
+    {
+        return $this->call('post', 'users', $payload);
+    }
+
+    /** @return list<array<string, mixed>> */
+    public function articles(int $ticketId): array
+    {
+        return $this->call('get', "ticket_articles/by_ticket/{$ticketId}", []) ?? [];
+    }
+
+    /** @return array{groups: list<array<string, mixed>>, states: list<array<string, mixed>>, priorities: list<array<string, mixed>>, users: list<array<string, mixed>>} */
+    public function metadata(): array
+    {
+        return [
+            'groups' => $this->call('get', 'groups', []) ?? [],
+            'states' => $this->call('get', 'ticket_states', []) ?? [],
+            'priorities' => $this->call('get', 'ticket_priorities', []) ?? [],
+            'users' => $this->call('get', 'users', ['per_page' => 100]) ?? [],
+        ];
+    }
+
+    /** @param array<string, mixed> $payload
+     * @return array<string, mixed>|null
+     */
+    public function createTicket(array $payload): ?array
+    {
+        return $this->call('post', 'tickets', $payload);
+    }
+
+    /** @param array<string, mixed> $payload
+     * @return array<string, mixed>|null
+     */
+    public function updateTicket(int $ticketId, array $payload): ?array
+    {
+        return $this->call('put', "tickets/{$ticketId}", $payload);
+    }
+
+    /** @param array<string, mixed> $payload
+     * @return array<string, mixed>|null
+     */
+    public function createArticle(int $ticketId, array $payload): ?array
+    {
+        return $this->call('post', 'ticket_articles', ['ticket_id' => $ticketId, ...$payload]);
+    }
+
+    /**
+     * Numero, email, partita IVA/codice fiscale: quello che serve a un
+     * operatore Zammad per riconoscere/contattare il cliente senza dover
+     * aprire il gestionale.
+     */
+    private function buildNote(Customer $customer): string
+    {
+        $lines = array_filter([
+            $customer->vat_number ? "P.IVA/CF: {$customer->vat_number}" : null,
+            $customer->email ? "Email: {$customer->email}" : null,
+            $customer->phone ? "Telefono: {$customer->phone}" : null,
+        ]);
+
+        return implode("\n", $lines);
+    }
+
+    /** @param  array<string, mixed>  $payload */
+    private function call(string $method, string $path, array $payload): ?array
+    {
+        if (! $this->isConfigured()) {
+            return null;
+        }
+
+        $url = rtrim((string) config('services.zammad.url'), '/').'/api/v1/'.$path;
+
+        // Zammad vuole l'header "Authorization: Token token=XXXX" (senza
+        // spazio dopo "token="): withToken() di Laravel scriverebbe invece
+        // "{$type} {$token}", con uno spazio di troppo.
+        //
+        // withoutVerifying(): Zammad qui è su un IP privato della rete
+        // interna (non internet pubblico) con un certificato firmato da una
+        // CA interna ("Wi-Fire Internal CA") che il container non ha nel
+        // proprio truststore - senza questo, ogni chiamata falliva con un
+        // errore SSL ("unable to get local issuer certificate", verificato
+        // con curl), mostrato all'utente come "Zammad non è raggiungibile".
+        // Scelta consapevole: se in futuro si preferisce non disattivare la
+        // verifica, l'alternativa è installare il certificato della CA
+        // interna nel truststore del container.
+        $response = Http::withHeaders(['Authorization' => 'Token token='.config('services.zammad.token')])
+            ->acceptJson()
+            ->withoutVerifying()
+            ->connectTimeout(5)
+            ->timeout(15)
+            ->{$method}($url, $payload);
+
+        if ($response->failed()) {
+            Log::warning('Zammad ha risposto con un errore.', [
+                'url' => $url,
+                'status' => $response->status(),
+                'body' => $response->body(),
+            ]);
+
+            return null;
+        }
+
+        return $response->json();
+    }
+}

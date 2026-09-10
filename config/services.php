@@ -1,0 +1,69 @@
+<?php
+
+return [
+
+    /*
+    |--------------------------------------------------------------------------
+    | Third Party Services
+    |--------------------------------------------------------------------------
+    |
+    | This file is for storing the credentials for third party services such
+    | as Resend, Postmark, AWS, and more. This file provides the de facto
+    | location for this type of information, allowing packages to have
+    | a conventional file to locate the various service credentials.
+    |
+    */
+
+    'postmark' => [
+        'key' => env('POSTMARK_API_KEY'),
+    ],
+
+    'resend' => [
+        'key' => env('RESEND_API_KEY'),
+    ],
+
+    'ses' => [
+        'key' => env('AWS_ACCESS_KEY_ID'),
+        'secret' => env('AWS_SECRET_ACCESS_KEY'),
+        'region' => env('AWS_DEFAULT_REGION', 'us-east-1'),
+    ],
+
+    'slack' => [
+        'notifications' => [
+            'bot_user_oauth_token' => env('SLACK_BOT_USER_OAUTH_TOKEN'),
+            'channel' => env('SLACK_BOT_USER_DEFAULT_CHANNEL'),
+        ],
+    ],
+
+    // Token bearer statico per l'endpoint /api/danea/sync, consumato dallo
+    // script Python esterno di importazione anagrafiche Danea (integrazione
+    // Firebird vera e propria ancora in pausa, vedi CLAUDE.md).
+    'danea' => [
+        'sync_token' => env('DANEA_SYNC_TOKEN'),
+    ],
+
+    // Token bearer statico per gli endpoint /api/audit/*, consumato dal bot
+    // Python "audit-centralizzato" (Zabbix + OSINT). Segreto indipendente
+    // da DANEA_SYNC_TOKEN: i due script non condividono credenziali.
+    'audit_ingest' => [
+        'token' => env('AUDIT_INGEST_TOKEN'),
+    ],
+
+    // Integrazione col ticketing Zammad già in uso (non ne creiamo uno
+    // nuovo): ogni Cliente diventa un'Organizzazione su Zammad. Token da
+    // Admin -> Il mio profilo -> Token API su un utente con permessi
+    // sulle Organizzazioni.
+    'zammad' => [
+        'url' => env('ZAMMAD_URL'),
+        'token' => env('ZAMMAD_API_TOKEN'),
+    ],
+
+    'relay' => [
+        'url' => env('RELAY_URL'),
+        'control_token' => env('RELAY_CONTROL_TOKEN'),
+        'public_key_path' => env('RELAY_PUBLIC_KEY_PATH'),
+        'private_key_path' => env('RELAY_PRIVATE_KEY_PATH'),
+        'private_key_passphrase' => env('RELAY_PRIVATE_KEY_PASSPHRASE'),
+    ],
+
+];

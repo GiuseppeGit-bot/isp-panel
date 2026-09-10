@@ -1,0 +1,243 @@
+<?php
+
+namespace App\Actions;
+
+use App\Models\Customer;
+use App\Models\DaneaSyncCommand;
+use App\Models\DaneaSyncRun;
+use App\Support\CustomerFolder;
+use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
+
+class SyncDaneaCustomers
+{
+    public function __construct(private readonly CustomerFolder $folder) {}
+
+    /**
+     * @param  array<int, array{danea_code: string, danea_internal_id: int, profile: array<string, mixed>, sites?: array<int, array<string, mixed>>, contacts?: array<int, array<string, mixed>>}>  $rows
+     * @param  array<int, string>  $excludedDaneaCodes
+     * @return array{created: int, updated: int, excluded: int, archived: int, total: int}
+     */
+    public function execute(
+        array $rows,
+        array $excludedDaneaCodes,
+        string $sourceChecksum,
+        ?int $syncCommandId = null,
+    ): array {
+        return DB::transaction(function () use ($rows, $excludedDaneaCodes, $sourceChecksum, $syncCommandId): array {
+            $created = 0;
+            $updated = 0;
+            $syncedAt = now();
+
+            foreach ($rows as $row) {
+                $profile = $row['profile'];
+                $daneaCode = trim($row['danea_code']);
+                $extra1 = $this->nullableString($profile['extra1'] ?? null);
+
+                $customer = Customer::query()->firstOrNew(['danea_code' => $daneaCode]);
+                $wasExisting = $customer->exists;
+                $wasExcludedByDanea = $customer->danea_excluded_at !== null;
+                $email = $this->validEmailOrNull($profile['email'] ?? null);
+
+                $customer->fill([
+                    'name' => trim($profile['name']),
+                    'vat_number' => $this->nullableString($profile['vat_number'] ?? null)
+                        ?? $this->nullableString($profile['fiscal_code'] ?? null),
+                    'email' => $email ?? ($wasExisting ? $customer->email : null),
+                    'phone' => $this->nullableString($profile['phone'] ?? null)
+                        ?? $this->nullableString($profile['mobile'] ?? null),
+                    'danea_internal_id' => $row['danea_internal_id'],
+                    'danea_extra1' => $extra1,
+                    'has_connectivity_services' => Str::upper($extra1 ?? '') === 'WIFIRE',
+                    'danea_synced_at' => $syncedAt,
+                    'danea_excluded_at' => null,
+                ]);
+
+                if (! $wasExisting || $wasExcludedByDanea) {
+                    $customer->status = 'active';
+                }
+
+                $customer->save();
+
+                $customer->daneaProfile()->updateOrCreate([], [
+                    ...$profile,
+                    'danea_internal_id' => $row['danea_internal_id'],
+                    'danea_code' => $daneaCode,
+                    'source_synced_at' => $syncedAt,
+                ]);
+
+                if (array_key_exists('sites', $row)) {
+                    $this->syncSites($customer, $row['sites'], $syncedAt);
+                }
+
+                if (array_key_exists('contacts', $row)) {
+                    $this->syncContacts($customer, $row['contacts'], $syncedAt);
+                }
+
+                $wasExisting ? $updated++ : $created++;
+            }
+
+            $normalizedExcludedCodes = collect($excludedDaneaCodes)
+                ->map(fn (string $code): string => trim($code))
+                ->filter()
+                ->unique()
+                ->values();
+
+            $customersToArchive = Customer::query()
+                ->whereIn('danea_code', $normalizedExcludedCodes)
+                ->get();
+
+            foreach ($customersToArchive as $customer) {
+                $customer->daneaProfile()->delete();
+                $customer->daneaContacts()->delete();
+                $customer->sites()
+                    ->whereNotNull('danea_site_key')
+                    ->update([
+                        'status' => 'released',
+                        'danea_excluded_at' => $syncedAt,
+                    ]);
+                $customer->update([
+                    'status' => 'archived',
+                    'has_connectivity_services' => false,
+                    'danea_extra1' => null,
+                    'danea_excluded_at' => $syncedAt,
+                ]);
+
+                // Non una cancellazione del cliente (resta archiviato, con
+                // tutto il suo storico) - solo della cartella su disco, e
+                // solo se non contiene nulla: documenti caricati a mano non
+                // vanno persi solo perché il cliente è uscito da Danea.
+                $this->folder->deleteIfEmpty($customer);
+            }
+
+            $result = [
+                'created' => $created,
+                'updated' => $updated,
+                'excluded' => $normalizedExcludedCodes->count(),
+                'archived' => $customersToArchive->count(),
+                'total' => $created + $updated,
+            ];
+
+            $syncRun = DaneaSyncRun::create([
+                'status' => 'completed',
+                'source_checksum' => $sourceChecksum,
+                'received_count' => count($rows) + $normalizedExcludedCodes->count(),
+                'created_count' => $created,
+                'updated_count' => $updated,
+                'excluded_count' => $normalizedExcludedCodes->count(),
+                'archived_count' => $customersToArchive->count(),
+                'completed_at' => $syncedAt,
+            ]);
+
+            if ($syncCommandId !== null) {
+                DaneaSyncCommand::query()
+                    ->whereKey($syncCommandId)
+                    ->where('status', 'pending')
+                    ->update([
+                        'danea_sync_run_id' => $syncRun->id,
+                        'status' => 'completed',
+                        'completed_at' => $syncedAt,
+                    ]);
+            }
+
+            return $result;
+        });
+    }
+
+    /**
+     * @param  array<int, array<string, mixed>>  $sites
+     */
+    private function syncSites(Customer $customer, array $sites, Carbon $syncedAt): void
+    {
+        $legalSite = null;
+        $receivedKeys = collect($sites)->pluck('danea_site_key');
+        $orderedSites = collect($sites)->sortBy(fn (array $site): int => $site['type'] === 'legal' ? 0 : 1);
+
+        foreach ($orderedSites as $siteData) {
+            $site = $customer->sites()->firstOrNew([
+                'danea_site_key' => $siteData['danea_site_key'],
+            ]);
+            $wasExcludedByDanea = $site->danea_excluded_at !== null;
+
+            $site->fill([
+                'site_type' => $siteData['type'],
+                'danea_destination_id' => $this->nullableString($siteData['danea_destination_id'] ?? null),
+                'danea_data' => $siteData['data'],
+                'name' => trim($siteData['name']),
+                'address' => $this->nullableString($siteData['address'] ?? null),
+                'postal_code' => $this->nullableString($siteData['postal_code'] ?? null),
+                'city' => $this->nullableString($siteData['city'] ?? null),
+                'province' => $this->nullableString($siteData['province'] ?? null),
+                'country' => $this->nullableString($siteData['country'] ?? null),
+                'parent_id' => $siteData['type'] === 'legal' ? null : $legalSite?->id,
+                'danea_synced_at' => $syncedAt,
+                'danea_excluded_at' => null,
+            ]);
+
+            if (! $site->exists || $wasExcludedByDanea) {
+                $site->status = 'active';
+            }
+
+            $site->save();
+
+            if ($siteData['type'] === 'legal') {
+                $legalSite = $site;
+            }
+        }
+
+        $customer->sites()
+            ->whereNotNull('danea_site_key')
+            ->whereNotIn('danea_site_key', $receivedKeys)
+            ->update([
+                'status' => 'released',
+                'danea_excluded_at' => $syncedAt,
+            ]);
+    }
+
+    /**
+     * @param  array<int, array<string, mixed>>  $contacts
+     */
+    private function syncContacts(Customer $customer, array $contacts, Carbon $syncedAt): void
+    {
+        $receivedKeys = collect($contacts)->pluck('danea_contact_key');
+
+        foreach ($contacts as $contactData) {
+            $customer->daneaContacts()->updateOrCreate(
+                ['danea_contact_key' => $contactData['danea_contact_key']],
+                [
+                    'name' => $this->nullableString($contactData['name'] ?? null),
+                    'is_admin_reference' => $contactData['is_admin_reference'],
+                    'phone' => $this->nullableString($contactData['phone'] ?? null),
+                    'mobile' => $this->nullableString($contactData['mobile'] ?? null),
+                    'fax' => $this->nullableString($contactData['fax'] ?? null),
+                    'email' => $this->nullableString($contactData['email'] ?? null),
+                    'pec' => $this->nullableString($contactData['pec'] ?? null),
+                    'notes' => $this->nullableString($contactData['notes'] ?? null),
+                    'danea_data' => $contactData['data'],
+                    'source_synced_at' => $syncedAt,
+                ],
+            );
+        }
+
+        $customer->daneaContacts()
+            ->whereNotIn('danea_contact_key', $receivedKeys)
+            ->delete();
+    }
+
+    private function nullableString(mixed $value): ?string
+    {
+        $normalized = trim((string) ($value ?? ''));
+
+        return $normalized !== '' ? $normalized : null;
+    }
+
+    private function validEmailOrNull(mixed $value): ?string
+    {
+        $email = $this->nullableString($value);
+
+        return $email !== null && filter_var($email, FILTER_VALIDATE_EMAIL) !== false
+            ? $email
+            : null;
+    }
+}

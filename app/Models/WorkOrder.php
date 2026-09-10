@@ -1,0 +1,91 @@
+<?php
+
+namespace App\Models;
+
+use Database\Factories\WorkOrderFactory;
+use Illuminate\Database\Eloquent\Factories\HasFactory;
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasOne;
+use Illuminate\Database\Eloquent\Relations\HasOneThrough;
+
+class WorkOrder extends Model
+{
+    /** @use HasFactory<WorkOrderFactory> */
+    use HasFactory;
+
+    protected $fillable = [
+        'customer_site_id',
+        'title',
+        'description',
+        'scheduled_start',
+        'scheduled_end',
+        'status',
+        'priority',
+        'technician_name',
+        'technician_id',
+        'assigned_by_id',
+    ];
+
+    protected function casts(): array
+    {
+        return [
+            'scheduled_start' => 'datetime',
+            'scheduled_end' => 'datetime',
+        ];
+    }
+
+    public function site(): BelongsTo
+    {
+        return $this->belongsTo(CustomerSite::class, 'customer_site_id');
+    }
+
+    public function customer(): HasOneThrough
+    {
+        return $this->hasOneThrough(
+            Customer::class,
+            CustomerSite::class,
+            'id', // FK su customer_sites
+            'id', // FK su customers
+            'customer_site_id', // FK locale su work_orders
+            'customer_id' // FK locale su customer_sites
+        );
+    }
+
+    public function interventionReport(): HasOne
+    {
+        return $this->hasOne(InterventionReport::class);
+    }
+
+    /**
+     * L'utente reale assegnato, se l'ordine è stato creato/riassegnato dal
+     * nuovo flusso (vedi migration add_assignment_fields_to_work_orders_table)
+     * - null per gli ordini più vecchi che hanno solo "technician_name" come
+     * testo libero.
+     */
+    public function technician(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'technician_id');
+    }
+
+    /**
+     * Chi ha assegnato/riassegnato questo ordine per ultimo - la base della
+     * visibilità a cascata (vedi WorkOrdersController::visibleTo()): un
+     * coordinatore vede solo ciò che ha assegnato lui stesso, non l'intero
+     * portafoglio aziendale.
+     */
+    public function assignedBy(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'assigned_by_id');
+    }
+
+    /**
+     * Nome da mostrare per il tecnico: preferisce sempre l'account reale
+     * collegato (technician_id) - il testo libero "technician_name" resta
+     * solo come fallback per gli ordini creati prima di questa funzionalità.
+     */
+    public function technicianDisplayName(): ?string
+    {
+        return $this->technician?->name ?? $this->technician_name;
+    }
+}

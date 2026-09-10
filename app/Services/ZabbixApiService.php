@@ -1,0 +1,856 @@
+<?php
+
+namespace App\Services;
+
+use App\Models\CustomerSite;
+use Carbon\Carbon;
+use Carbon\CarbonInterface;
+use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Log;
+use Throwable;
+
+/**
+ * Wrapper per l'integrazione Zabbix (monitoraggio apparati di rete).
+ *
+ * REGOLA ASSOLUTA: questo servizio è interamente opzionale. Una sede
+ * "base" (solo indirizzo, senza alcun parametro di rete configurato)
+ * deve poter passare per questo service senza mai generare un'eccezione:
+ * ogni metodo comincia con una guard clause che intercetta questo caso e
+ * restituisce un array/null neutro con 'is_configured' => false. Stesso
+ * principio per un Zabbix configurato ma irraggiungibile o che risponde
+ * con errore: mai un'eccezione che risale fino alla pagina, solo un log
+ * e un risultato vuoto - un cliente senza Zabbix (o con Zabbix giù) deve
+ * comunque vedere il resto del report/della diagnostica.
+ *
+ * Stessa identica logica JSON-RPC del client Python
+ * (audit-centralizzato/src/zabbix_client.py), riscritta in PHP perché qui
+ * serve lato gestionale, non nel bot esterno.
+ */
+class ZabbixApiService
+{
+    /**
+     * Stato "NOC" del gruppo host Zabbix di questa sede: online/offline,
+     * uptime, carico, traffico in/out. Non lancia mai eccezioni.
+     */
+    public function getHostStatus(?CustomerSite $site): array
+    {
+        if (! $site?->zabbix_url || ! $site->zabbix_host_group) {
+            return $this->notConfigured();
+        }
+
+        try {
+            $groupId = $this->findGroupId($site, $site->zabbix_host_group);
+            if ($groupId === null) {
+                return $this->notConfigured();
+            }
+
+            $hosts = $this->call($site, 'host.get', [
+                'output' => ['hostid', 'status'],
+                'groupids' => [$groupId],
+            ]);
+            if ($hosts === [] || $hosts === null) {
+                return $this->notConfigured();
+            }
+
+            $hostIds = array_column($hosts, 'hostid');
+            $anyDown = collect($hosts)->contains(fn (array $host): bool => (string) $host['status'] === '1');
+
+            $metricsPerHost = array_filter(array_map(
+                fn (string $hostId): ?array => $this->findMetricsForHostId($site, $hostId),
+                $hostIds,
+            ));
+
+            $cpuLoads = array_column($metricsPerHost, 'cpu_used_percent');
+
+            return [
+                'is_configured' => true,
+                'status' => $anyDown ? 'offline' : 'online',
+                'uptime_percent' => null,
+                'cpu_load' => $cpuLoads === [] ? null : round(array_sum($cpuLoads) / count($cpuLoads), 1),
+                'traffic_in_mbps' => null,
+                'traffic_out_mbps' => null,
+                'last_check' => now()->toDateTimeString(),
+            ];
+        } catch (Throwable $exception) {
+            Log::warning('Zabbix non raggiungibile per la diagnostica di sede.', [
+                'customer_site_id' => $site->id,
+                'error' => $exception->getMessage(),
+            ]);
+
+            return $this->notConfigured();
+        }
+    }
+
+    /**
+     * Host Zabbix + metriche (CPU/RAM/disco/rete) per una macchina precisa,
+     * cercata per hostname all'interno del gruppo host della sede. Ritorna
+     * null (mai un'eccezione) se il Zabbix non è configurato, irraggiungibile,
+     * o l'host non esiste in quel gruppo - il chiamante deve limitarsi a
+     * ripiegare sui dati locali dell'agente in quel caso.
+     *
+     * @return array<string, mixed>|null forma compatibile con l'elemento
+     *                                   "zabbix_hosts" che il proxy/agente
+     *                                   avrebbe prodotto se avesse potuto
+     *                                   interrogare Zabbix da solo - vedi
+     *                                   WindowsHostReportRenderer.
+     */
+    public function findHostForMachine(CustomerSite $site, string $hostname): ?array
+    {
+        if (! $site->zabbix_url || ! $site->zabbix_host_group || $hostname === '') {
+            return null;
+        }
+
+        try {
+            $groupId = $this->findGroupId($site, $site->zabbix_host_group);
+            if ($groupId === null) {
+                return null;
+            }
+
+            $hosts = $this->call($site, 'host.get', [
+                'output' => ['hostid', 'host', 'name', 'status'],
+                'groupids' => [$groupId],
+                'selectInterfaces' => ['ip', 'dns'],
+                'selectGroups' => ['name'],
+                'selectInventory' => ['software', 'software_app_a', 'software_app_b', 'software_app_c'],
+                'selectMacros' => ['macro', 'value'],
+                'search' => ['host' => $hostname],
+                'searchWildcardsEnabled' => true,
+            ]);
+
+            $host = collect($hosts)->first(
+                fn (array $h): bool => strcasecmp((string) $h['host'], $hostname) === 0
+                    || strcasecmp((string) $h['name'], $hostname) === 0,
+            ) ?? ($hosts[0] ?? null);
+
+            if ($host === null) {
+                return null;
+            }
+
+            $metrics = $this->findMetricsForHostId(
+                $site,
+                (string) $host['hostid'],
+                $host['inventory'] ?? [],
+                $host['macros'] ?? [],
+            ) ?? [];
+
+            return [
+                'hostid' => $host['hostid'],
+                'host' => $host['host'],
+                'name' => $host['name'],
+                'status' => (string) $host['status'],
+                'interfaces' => $host['interfaces'] ?? [],
+                'groups' => $host['groups'] ?? [],
+                'metrics' => $metrics,
+            ];
+        } catch (Throwable $exception) {
+            Log::warning('Zabbix non raggiungibile per le metriche macchina.', [
+                'customer_site_id' => $site->id,
+                'hostname' => $hostname,
+                'error' => $exception->getMessage(),
+            ]);
+
+            return null;
+        }
+    }
+
+    /**
+     * TUTTI gli host del gruppo Zabbix della sede, ciascuno con le proprie
+     * metriche (CPU/RAM/disco/rete) - non solo quello che corrisponde
+     * all'agente locale. Il report mensile ne fa una tabella per host: un
+     * cliente con 30 PC monitorati su Zabbix vede 30 valutazioni separate,
+     * non solo quella del PC su cui gira l'agente ADMonitorPro (che da solo
+     * raccoglie il proprio disco, ma non CPU/RAM/rete di computer che non è
+     * lui). Mai un'eccezione: array vuoto se non configurato/irraggiungibile.
+     *
+     * @return list<array<string, mixed>>
+     */
+    public function findAllHostsInGroup(CustomerSite $site): array
+    {
+        if (! $site->zabbix_url || ! $site->zabbix_host_group) {
+            return [];
+        }
+
+        try {
+            $groupId = $this->findGroupId($site, $site->zabbix_host_group);
+            if ($groupId === null) {
+                return [];
+            }
+
+            $hosts = $this->call($site, 'host.get', [
+                'output' => ['hostid', 'host', 'name', 'status'],
+                'groupids' => [$groupId],
+                'selectInterfaces' => ['ip', 'dns', 'type'],
+                'selectGroups' => ['name'],
+                'selectInventory' => ['software', 'software_app_a', 'software_app_b', 'software_app_c'],
+                'selectMacros' => ['macro', 'value'],
+            ]) ?? [];
+
+            return collect($hosts)->map(fn (array $host): array => [
+                'hostid' => $host['hostid'],
+                'host' => $host['host'],
+                'name' => $host['name'],
+                'status' => (string) $host['status'],
+                'interfaces' => $host['interfaces'] ?? [],
+                'groups' => $host['groups'] ?? [],
+                // Interfaccia Zabbix di tipo 1 = Agente (quello che usano i PC
+                // Windows), tipo 2 = SNMP (quasi sempre switch/AP/firewall/
+                // router). Un host con almeno un'interfaccia agente è un PC;
+                // uno con SOLO interfacce SNMP (o simili) non lo è mai, a
+                // prescindere da come si chiama - non affidabile dedurlo dal
+                // nome ("Switch PoE UBNT" potrebbe chiamarsi "Ufficio-3").
+                // Serve a WindowsHostReportRenderer per non mettere apparati
+                // di rete nella tabella PC ("N/D" perenne, dato che non hanno
+                // mai CPU/RAM/disco stile Windows).
+                'is_network_device' => $host['interfaces'] !== []
+                    && ! collect($host['interfaces'])->contains(fn (array $interface): bool => (string) ($interface['type'] ?? '') === '1'),
+                'metrics' => $this->findMetricsForHostId(
+                    $site,
+                    (string) $host['hostid'],
+                    $host['inventory'] ?? [],
+                    $host['macros'] ?? [],
+                ) ?? [],
+            ])->all();
+        } catch (Throwable $exception) {
+            Log::warning('Zabbix non raggiungibile per l\'elenco host del gruppo.', [
+                'customer_site_id' => $site->id,
+                'error' => $exception->getMessage(),
+            ]);
+
+            return [];
+        }
+    }
+
+    /**
+     * Problemi/allarmi attivi di TUTTO il gruppo host della sede, nella
+     * stessa forma che WindowsHostReportRenderer si aspetta (name, clock,
+     * hosts[].hostid) - una sola chiamata invece di una per host.
+     *
+     * @return list<array<string, mixed>>
+     */
+    public function findActiveProblemsForGroup(CustomerSite $site): array
+    {
+        if (! $site->zabbix_url || ! $site->zabbix_host_group) {
+            return [];
+        }
+
+        try {
+            $groupId = $this->findGroupId($site, $site->zabbix_host_group);
+            if ($groupId === null) {
+                return [];
+            }
+
+            return $this->call($site, 'problem.get', [
+                'output' => ['name', 'clock'],
+                'groupids' => [$groupId],
+                'selectHosts' => ['hostid'],
+                'acknowledged' => false,
+                'sortfield' => ['eventid'],
+                'sortorder' => 'DESC',
+            ]) ?? [];
+        } catch (Throwable $exception) {
+            Log::warning('Zabbix non raggiungibile per i problemi attivi del gruppo.', [
+                'customer_site_id' => $site->id,
+                'error' => $exception->getMessage(),
+            ]);
+
+            return [];
+        }
+    }
+
+    /**
+     * Ore di attività stimate per PC nel periodo, ricostruite dagli eventi
+     * del trigger "agente non disponibile" (ogni PC Windows monitorato ne
+     * ha uno, è quello che genera problemi tipo "Windows: Zabbix agent is
+     * not available" - li abbiamo già visti nella diagnostica reale). Ogni
+     * transizione PROBLEM→OK di quel trigger è un ciclo spegnimento/
+     * riaccensione (o sospensione): il tempo FUORI da questi intervalli
+     * nel periodo è il tempo stimato di attività. Non è un dato perfetto
+     * (un PC acceso ma inattivo conta come "attivo" comunque), solo una
+     * stima best-effort - non lancia mai eccezioni, un cliente senza
+     * questo trigger configurato semplicemente non ha questo dato.
+     *
+     * @return array<string, array{hours: float, daily_average: float, cycles: int, anomalous: bool}>
+     */
+    public function findActivityHoursForGroup(CustomerSite $site, CarbonInterface $from, CarbonInterface $to): array
+    {
+        if (! $site->zabbix_url || ! $site->zabbix_host_group) {
+            return [];
+        }
+
+        try {
+            $groupId = $this->findGroupId($site, $site->zabbix_host_group);
+            if ($groupId === null) {
+                return [];
+            }
+
+            $triggers = $this->call($site, 'trigger.get', [
+                'output' => ['triggerid'],
+                'groupids' => [$groupId],
+                'search' => ['description' => 'not available'],
+                'selectHosts' => ['hostid'],
+            ]) ?? [];
+            if ($triggers === []) {
+                return [];
+            }
+
+            // Un trigger per host: mappa hostid -> triggerid per raggruppare
+            // gli eventi (di TUTTI i trigger insieme, una sola chiamata) per
+            // host dopo averli ricevuti.
+            $hostIdByTriggerId = [];
+            foreach ($triggers as $trigger) {
+                $hostId = $trigger['hosts'][0]['hostid'] ?? null;
+                if ($hostId !== null) {
+                    $hostIdByTriggerId[$trigger['triggerid']] = $hostId;
+                }
+            }
+
+            $events = $this->call($site, 'event.get', [
+                'output' => ['clock', 'value', 'objectid'],
+                'objectids' => array_keys($hostIdByTriggerId),
+                'time_from' => $from->clone()->startOfDay()->timestamp,
+                'time_till' => $to->clone()->endOfDay()->timestamp,
+                'sortfield' => ['clock'],
+                'sortorder' => 'ASC',
+            ]) ?? [];
+
+            $eventsByHost = [];
+            foreach ($events as $event) {
+                $hostId = $hostIdByTriggerId[$event['objectid']] ?? null;
+                if ($hostId !== null) {
+                    $eventsByHost[$hostId][] = $event;
+                }
+            }
+
+            $periodEnd = min($to, now());
+            $periodSeconds = max(0, $periodEnd->timestamp - $from->timestamp);
+            $days = max(1, $from->diffInDays($periodEnd) + 1);
+
+            // Su TUTTI gli host che hanno il trigger, non solo quelli con
+            // eventi: un host mai andato giù nel periodo non ha eventi
+            // affatto, ma è comunque "100% attivo" - va calcolato lo
+            // stesso, non saltato.
+            $result = [];
+            foreach (array_unique($hostIdByTriggerId) as $hostId) {
+                $result[$hostId] = $this->activityFromEvents($eventsByHost[$hostId] ?? [], $from, $periodEnd, $periodSeconds, $days);
+            }
+
+            return $result;
+        } catch (Throwable $exception) {
+            Log::warning('Zabbix non raggiungibile per il calcolo delle ore di attività.', [
+                'customer_site_id' => $site->id,
+                'error' => $exception->getMessage(),
+            ]);
+
+            return [];
+        }
+    }
+
+    /**
+     * @param  array<int, array{clock: string, value: string}>  $events  ordinati per clock crescente
+     * @return array{hours: float, daily_average: float, cycles: int, anomalous: bool, intervals: list<array{started_at: string, minutes: int}>}
+     */
+    private function activityFromEvents(array $events, CarbonInterface $from, CarbonInterface $periodEnd, int $periodSeconds, int $days): array
+    {
+        $downtimeSeconds = 0;
+        $cycles = 0;
+        $problemStartedAt = null;
+        // Ogni periodo di inattività (data/ora di inizio + durata), non
+        // solo il totale - richiesto esplicitamente per il report: "il
+        // giorno tot a questa ora tot il PC è stato inattivo per tot
+        // minuti", non solo un numero aggregato di ore.
+        $intervals = [];
+
+        foreach ($events as $event) {
+            $clock = (int) $event['clock'];
+            $isProblem = (string) $event['value'] === '1';
+
+            if ($isProblem) {
+                $problemStartedAt = $clock;
+                $cycles++;
+            } elseif ($problemStartedAt !== null) {
+                $duration = max(0, $clock - $problemStartedAt);
+                $downtimeSeconds += $duration;
+                $intervals[] = ['started_at' => $problemStartedAt, 'minutes' => (int) round($duration / 60)];
+                $problemStartedAt = null;
+            }
+        }
+
+        // Il PC è ancora "giù" alla fine del periodo esaminato (l'ultimo
+        // evento è un PROBLEM senza un OK a chiuderlo): conta il downtime
+        // fino alla fine del periodo, non oltre.
+        if ($problemStartedAt !== null) {
+            $duration = max(0, $periodEnd->timestamp - $problemStartedAt);
+            $downtimeSeconds += $duration;
+            $intervals[] = ['started_at' => $problemStartedAt, 'minutes' => (int) round($duration / 60)];
+        }
+
+        $activeSeconds = max(0, $periodSeconds - $downtimeSeconds);
+        $hours = round($activeSeconds / 3600, 1);
+        $dailyAverage = round($hours / $days, 1);
+
+        return [
+            'hours' => $hours,
+            'daily_average' => $dailyAverage,
+            'cycles' => $cycles,
+            // Totale minuti di inattività nel periodo, per la colonna
+            // "Inattività" della tabella - preciso, a differenza della
+            // somma dei soli 20 intervalli più recenti mostrati sotto
+            // (intervals), che potrebbe non coprire tutto il periodo su
+            // un host con molti cicli.
+            'downtime_minutes' => (int) round($downtimeSeconds / 60),
+            // Più di 2 spegnimenti/sospensioni al giorno in media: soglia
+            // decisa insieme all'utente, facile da cambiare se in pratica
+            // segnala troppo/troppo poco.
+            'anomalous' => $cycles > (2 * $days),
+            // I più recenti prima, e limitati a 20: un host con centinaia
+            // di cicli (es. un problema di configurazione che lo fa
+            // sembrare giù/su in continuazione) non deve gonfiare il
+            // report con centinaia di righe - i più recenti sono quelli
+            // utili da controllare.
+            'intervals' => collect($intervals)
+                ->sortByDesc('started_at')
+                ->take(20)
+                ->map(fn (array $interval): array => [
+                    'started_at' => Carbon::createFromTimestamp($interval['started_at'])->toIso8601String(),
+                    'minutes' => $interval['minutes'],
+                ])
+                ->values()
+                ->all(),
+        ];
+    }
+
+    /**
+     * Periodi di inattività REALE (mouse/tastiera fermi) per ogni host del
+     * gruppo, dal trigger Zabbix "Inattività prolungata" (item
+     * wifire.idle.seconds, script get-idle-seconds.ps1 via UserParameter -
+     * va configurato sul template/host Zabbix, non da qui: un trigger con
+     * espressione tipo `last(/Host/wifire.idle.seconds)>=300` e quella
+     * descrizione esatta). Stessa tecnica già rodata di
+     * findActivityHoursForGroup() per "not available" - un trigger Zabbix
+     * che sale/scende è già la cronologia degli intervalli, non serve
+     * ricostruirla noi da campioni grezzi.
+     *
+     * Prima di questo metodo il dato veniva raccolto (se il polling era
+     * configurato) ma non letto da nessuna parte - un sensore orfano,
+     * segnalato esplicitamente ("così non è fatto bene"). Un cliente senza
+     * questo trigger configurato ottiene semplicemente un array vuoto: chi
+     * chiama resta libero di ripiegare sulla stima dai buchi tra sessioni
+     * (WindowsHostReportRenderer::presenceSummaryForUser()).
+     *
+     * @return array<string, list<array{started_at: string, minutes: int}>> nome host Zabbix (di solito uguale a Computer nelle sessioni Windows) => intervalli, ordinati dal più recente
+     */
+    public function findIdleIntervalsForGroup(CustomerSite $site, CarbonInterface $from, CarbonInterface $to): array
+    {
+        if (! $site->zabbix_url || ! $site->zabbix_host_group) {
+            return [];
+        }
+
+        try {
+            $groupId = $this->findGroupId($site, $site->zabbix_host_group);
+            if ($groupId === null) {
+                return [];
+            }
+
+            $triggers = $this->call($site, 'trigger.get', [
+                'output' => ['triggerid'],
+                'groupids' => [$groupId],
+                'search' => ['description' => 'Inattività prolungata'],
+                'selectHosts' => ['hostid', 'host'],
+            ]) ?? [];
+            if ($triggers === []) {
+                return [];
+            }
+
+            // Nome host, non hostid: è così che le sessioni Windows
+            // identificano il PC (campo 'Computer'), niente da risolvere
+            // ulteriormente con una seconda chiamata a chi consuma questo
+            // risultato.
+            $hostNameByTriggerId = [];
+            foreach ($triggers as $trigger) {
+                $hostName = $trigger['hosts'][0]['host'] ?? null;
+                if ($hostName !== null) {
+                    $hostNameByTriggerId[$trigger['triggerid']] = $hostName;
+                }
+            }
+
+            $events = $this->call($site, 'event.get', [
+                'output' => ['clock', 'value', 'objectid'],
+                'objectids' => array_keys($hostNameByTriggerId),
+                'time_from' => $from->clone()->startOfDay()->timestamp,
+                'time_till' => $to->clone()->endOfDay()->timestamp,
+                'sortfield' => ['clock'],
+                'sortorder' => 'ASC',
+            ]) ?? [];
+
+            $eventsByHost = [];
+            foreach ($events as $event) {
+                $hostName = $hostNameByTriggerId[$event['objectid']] ?? null;
+                if ($hostName !== null) {
+                    $eventsByHost[$hostName][] = $event;
+                }
+            }
+
+            $periodEnd = min($to, now());
+            // Su TUTTI gli host che hanno il trigger, non solo quelli con
+            // eventi: un host mai stato inattivo abbastanza a lungo nel
+            // periodo non ha eventi affatto, ma il dato reale "zero
+            // inattività" è comunque disponibile - va distinto da "il
+            // trigger non è nemmeno configurato per questo PC" (assente
+            // dal risultato), altrimenti chi consuma questo array non può
+            // sapere se ripiegare sulla stima o no.
+            $result = [];
+            foreach (array_unique($hostNameByTriggerId) as $hostName) {
+                $result[$hostName] = $this->idleIntervalsFromEvents($eventsByHost[$hostName] ?? [], $periodEnd);
+            }
+
+            return $result;
+        } catch (Throwable $exception) {
+            Log::warning('Zabbix non raggiungibile per gli intervalli di inattività reale.', [
+                'customer_site_id' => $site->id,
+                'error' => $exception->getMessage(),
+            ]);
+
+            return [];
+        }
+    }
+
+    /**
+     * @param  array<int, array{clock: string, value: string}>  $events  ordinati per clock crescente
+     * @return list<array{started_at: string, minutes: int}>
+     */
+    private function idleIntervalsFromEvents(array $events, CarbonInterface $periodEnd): array
+    {
+        $intervals = [];
+        $problemStartedAt = null;
+
+        foreach ($events as $event) {
+            $clock = (int) $event['clock'];
+            $isProblem = (string) $event['value'] === '1';
+
+            if ($isProblem) {
+                $problemStartedAt = $clock;
+            } elseif ($problemStartedAt !== null) {
+                $intervals[] = ['started_at' => $problemStartedAt, 'minutes' => (int) round(max(0, $clock - $problemStartedAt) / 60)];
+                $problemStartedAt = null;
+            }
+        }
+
+        // Ancora inattivo alla fine del periodo esaminato (un PROBLEM senza
+        // un OK a chiuderlo): conta fino alla fine del periodo, non oltre.
+        if ($problemStartedAt !== null) {
+            $intervals[] = ['started_at' => $problemStartedAt, 'minutes' => (int) round(max(0, $periodEnd->timestamp - $problemStartedAt) / 60)];
+        }
+
+        return collect($intervals)
+            ->sortByDesc('started_at')
+            ->map(fn (array $interval): array => [
+                'started_at' => Carbon::createFromTimestamp($interval['started_at'])->toIso8601String(),
+                'minutes' => $interval['minutes'],
+            ])
+            ->values()
+            ->all();
+    }
+
+    /**
+     * Problemi/allarmi attivi per un host Zabbix, nella stessa forma che
+     * WindowsHostReportRenderer si aspetta (name, clock, hosts[].hostid).
+     *
+     * @return list<array<string, mixed>>
+     */
+    public function findActiveProblems(CustomerSite $site, string $hostId): array
+    {
+        if (! $site->zabbix_url) {
+            return [];
+        }
+
+        try {
+            return $this->call($site, 'problem.get', [
+                'output' => ['name', 'clock'],
+                'hostids' => [$hostId],
+                'selectHosts' => ['hostid'],
+                'acknowledged' => false,
+                'sortfield' => ['eventid'],
+                'sortorder' => 'DESC',
+            ]) ?? [];
+        } catch (Throwable $exception) {
+            Log::warning('Zabbix non raggiungibile per i problemi attivi.', [
+                'customer_site_id' => $site->id,
+                'host_id' => $hostId,
+                'error' => $exception->getMessage(),
+            ]);
+
+            return [];
+        }
+    }
+
+    private function findMetricsForHostId(CustomerSite $site, string $hostId, array $inventory = [], array $macros = []): ?array
+    {
+        $items = $this->call($site, 'item.get', [
+            'output' => ['name', 'key_', 'lastvalue'],
+            'hostids' => [$hostId],
+            'monitored' => true,
+        ]);
+        if ($items === [] || $items === null) {
+            return null;
+        }
+
+        $values = [];
+        foreach ($items as $item) {
+            if (filled($item['key_'] ?? null)) {
+                $values[$item['key_']] = $item['lastvalue'] ?? null;
+            }
+        }
+
+        $find = function (string ...$needles) use ($values): ?string {
+            foreach ($values as $key => $value) {
+                $normalized = strtolower(str_replace('"', '', $key));
+                $matchesAll = true;
+                foreach ($needles as $needle) {
+                    if (! str_contains($normalized, strtolower($needle))) {
+                        $matchesAll = false;
+                        break;
+                    }
+                }
+                if ($matchesAll) {
+                    return $value;
+                }
+            }
+
+            return null;
+        };
+        $findExact = function (string $wanted) use ($values): ?string {
+            foreach ($values as $key => $value) {
+                if (strtolower(str_replace('"', '', $key)) === strtolower($wanted)) {
+                    return $value;
+                }
+            }
+
+            return null;
+        };
+        $number = fn (?string $value): ?float => is_numeric($value) ? (float) $value : null;
+
+        $firmwareCurrent = $this->firmwareValue($items, false)
+            ?? $this->inventoryFirmwareValue($inventory);
+        $firmwareLatest = $this->firmwareMacroValue($macros) ?? $this->firmwareValue($items, true);
+        $firmwareUpdateStatus = match (true) {
+            filled($firmwareCurrent) && filled($firmwareLatest) && version_compare($this->normalizedVersion($firmwareCurrent), $this->normalizedVersion($firmwareLatest), '<') => 'update_available',
+            filled($firmwareCurrent) && filled($firmwareLatest) => 'up_to_date',
+            default => 'unknown',
+        };
+
+        // Le stesse metriche sono esposte con chiavi diverse a seconda del
+        // template Zabbix in uso dal cliente: i template "classic" (Zabbix
+        // agent) usano vm.memory.size[available]/vfs.fs.size[c:,pfree]/
+        // system.cpu.util[,idle], mentre i template più recenti "Windows by
+        // Zabbix agent 2 active" espongono già la percentuale pronta
+        // (vm.memory.util, system.cpu.util senza parametri) e usano
+        // vfs.fs.dependent.size[C:,...] con "pused" (usato) invece di
+        // "pfree" (libero). Proviamo prima la versione diretta/più recente,
+        // poi ripieghiamo su quella calcolata a mano per non perdere i
+        // clienti sul template più vecchio.
+        $totalRam = $number($find('vm.memory.size[total'));
+        $availableRam = $number($find('vm.memory.size[available'));
+        $usedRamRaw = $number($find('vm.memory.size[used'));
+        $usedRamPercent = $number($findExact('vm.memory.util')) ?? $number($find('vm.memory.size[pused'));
+        if ($usedRamPercent === null && $totalRam && $usedRamRaw !== null) {
+            $usedRamPercent = ($usedRamRaw / $totalRam) * 100;
+        } elseif ($usedRamPercent === null && $totalRam && $availableRam !== null) {
+            $usedRamPercent = (($totalRam - $availableRam) / $totalRam) * 100;
+        }
+        if ($availableRam === null && $totalRam !== null && $usedRamRaw !== null) {
+            $availableRam = $totalRam - $usedRamRaw;
+        }
+
+        $diskTotal = $number($find('vfs.fs.', 'c:', 'total'));
+        $diskFree = $number($find('vfs.fs.', 'c:', 'free'));
+        $diskUsedPercent = $number($find('vfs.fs.', 'c:', 'pused'));
+        $diskFreePercent = $number($find('vfs.fs.', 'c:', 'pfree'));
+        if ($diskFreePercent === null && $diskUsedPercent !== null) {
+            $diskFreePercent = 100 - $diskUsedPercent;
+        }
+        if ($diskFreePercent === null && $diskTotal && $diskFree !== null) {
+            $diskFreePercent = ($diskFree / $diskTotal) * 100;
+        }
+
+        $cpuUsed = $number($findExact('system.cpu.util'));
+        if ($cpuUsed === null) {
+            $idleCpu = $number($find('system.cpu.util[', 'idle'));
+            $cpuUsed = $idleCpu !== null ? 100 - $idleCpu : $number($find('system.cpu.util['));
+        }
+
+        $networkSpeeds = [];
+        foreach ($values as $key => $value) {
+            if (str_starts_with(strtolower($key), 'net.if.speed[') && is_numeric($value)) {
+                $networkSpeeds[] = (float) $value;
+            }
+        }
+        $networkSpeed = $networkSpeeds === [] ? null : max($networkSpeeds);
+
+        $hostname = $find('system.hostname');
+        $os = $findExact('system.sw.os') ?? $find('system.sw.os[') ?? $find('system.uname');
+
+        // Un agente Zabbix che comunica davvero riporta SEMPRE il proprio
+        // hostname e sistema operativo - sono tra i pochi item che Zabbix
+        // stesso considera obbligatori per un host Windows attivo. Se
+        // entrambi sono vuoti e non c'e' neanche un totale RAM/disco (>0),
+        // l'host esiste nella configurazione Zabbix ma non ha MAI inviato
+        // un dato vero: e' diverso da "il PC sta bene" (0% di CPU/RAM
+        // usata, disco 100% libero), che e' invece quello che il resto di
+        // questo metodo calcolerebbe leggendo un "0" letterale come se
+        // fosse una misura reale. Meglio dirlo chiaramente (nessuna
+        // metrica) che mostrare un Rating 5/5 falso su un PC mai monitorato
+        // per davvero.
+        $hasRealTelemetry = filled($hostname) || filled($os) || filled($firmwareCurrent) || ($totalRam !== null && $totalRam > 0) || ($diskTotal !== null && $diskTotal > 0);
+        if (! $hasRealTelemetry) {
+            return [
+                'os' => null,
+                'architecture' => null,
+                'computer_name' => null,
+                'cpu_cores' => null,
+                'process_count' => null,
+                'network_speed' => null,
+                'network_errors' => null,
+                'disk_free_gb' => null,
+                'disk_total_gb' => null,
+                'disk_free_percent' => null,
+                'ram_total_gb' => null,
+                'ram_used_gb' => null,
+                'ram_free_gb' => null,
+                'ram_used_percent' => null,
+                'cpu_used_percent' => null,
+                'firmware_current' => null,
+                'firmware_latest' => null,
+                'firmware_update_status' => 'unknown',
+                'no_telemetry' => true,
+            ];
+        }
+
+        return [
+            'os' => $os,
+            'architecture' => $find('system.sw.arch'),
+            'computer_name' => $hostname,
+            'cpu_cores' => $number($findExact('system.cpu.num')) ?? $number($find('numberoflogicalprocessors')),
+            'process_count' => $number($find('proc.num[')),
+            'network_speed' => $networkSpeed ? number_format($networkSpeed / 1_000_000_000, 1).' Gbps' : null,
+            'network_errors' => 0,
+            'disk_free_gb' => $diskFree !== null ? $diskFree / 1073741824 : null,
+            'disk_total_gb' => $diskTotal !== null ? $diskTotal / 1073741824 : null,
+            'disk_free_percent' => $diskFreePercent,
+            'ram_total_gb' => $totalRam !== null ? $totalRam / 1073741824 : null,
+            'ram_used_gb' => ($totalRam !== null && $availableRam !== null) ? ($totalRam - $availableRam) / 1073741824 : null,
+            'ram_free_gb' => $availableRam !== null ? $availableRam / 1073741824 : null,
+            'ram_used_percent' => $usedRamPercent,
+            'cpu_used_percent' => $cpuUsed,
+            'firmware_current' => $firmwareCurrent,
+            'firmware_latest' => $firmwareLatest,
+            'firmware_update_status' => $firmwareUpdateStatus,
+        ];
+    }
+
+    /** @param list<array<string, mixed>> $items */
+    private function firmwareValue(array $items, bool $latest): ?string
+    {
+        $qualifiers = $latest ? ['latest', 'available', 'target', 'expected'] : ['current', 'installed', 'version'];
+
+        foreach ($items as $item) {
+            $label = strtolower(($item['key_'] ?? '').' '.($item['name'] ?? ''));
+            if (! str_contains($label, 'firmware')) {
+                continue;
+            }
+
+            $isLatest = collect(['latest', 'available', 'target', 'expected'])->contains(fn (string $word): bool => str_contains($label, $word));
+            if ($isLatest !== $latest || ! collect($qualifiers)->contains(fn (string $word): bool => str_contains($label, $word))) {
+                continue;
+            }
+
+            $value = trim((string) ($item['lastvalue'] ?? ''));
+            if ($value !== '') {
+                return $value;
+            }
+        }
+
+        return null;
+    }
+
+    /** @param array<string, mixed> $inventory */
+    private function inventoryFirmwareValue(array $inventory): ?string
+    {
+        foreach (['software_app_a', 'software_app_b', 'software_app_c', 'software'] as $field) {
+            $value = trim((string) ($inventory[$field] ?? ''));
+            if ($value !== '' && str_contains(strtolower($value), 'firmware')) {
+                return trim((string) preg_replace('/^.*?firmware\s*[:=-]?\s*/i', '', $value));
+            }
+        }
+
+        return null;
+    }
+
+    private function normalizedVersion(string $version): string
+    {
+        if (preg_match('/\d+(?:\.\d+)+/', $version, $matches) === 1) {
+            return $matches[0];
+        }
+
+        return $version;
+    }
+
+    /** @param list<array<string, mixed>> $macros */
+    private function firmwareMacroValue(array $macros): ?string
+    {
+        foreach ($macros as $macro) {
+            $name = strtoupper((string) ($macro['macro'] ?? ''));
+            if (! in_array($name, ['{$FIRMWARE.LATEST}', '{$FIRMWARE.TARGET}'], true)) {
+                continue;
+            }
+
+            $value = trim((string) ($macro['value'] ?? ''));
+            if ($value !== '') {
+                return $value;
+            }
+        }
+
+        return null;
+    }
+
+    private function findGroupId(CustomerSite $site, string $groupName): ?string
+    {
+        $groups = $this->call($site, 'hostgroup.get', [
+            'output' => ['groupid', 'name'],
+            'filter' => ['name' => [$groupName]],
+        ]);
+
+        return $groups[0]['groupid'] ?? null;
+    }
+
+    /** @param  array<string, mixed>  $params */
+    private function call(CustomerSite $site, string $method, array $params): mixed
+    {
+        $response = Http::acceptJson()
+            ->withHeaders(['Content-Type' => 'application/json-rpc'])
+            ->when($site->zabbix_auth_token, fn ($http) => $http->withToken($site->zabbix_auth_token))
+            ->connectTimeout(5)
+            ->timeout(15)
+            ->post($site->zabbix_url, [
+                'jsonrpc' => '2.0',
+                'method' => $method,
+                'params' => $params,
+                'id' => 1,
+            ])
+            ->throw()
+            ->json();
+
+        if (isset($response['error'])) {
+            throw new \RuntimeException("Zabbix API error [{$method}]: ".($response['error']['data'] ?? $response['error']['message'] ?? 'errore sconosciuto'));
+        }
+
+        return $response['result'] ?? null;
+    }
+
+    private function notConfigured(): array
+    {
+        return [
+            'is_configured' => false,
+            'message' => 'Nessun apparato o parametro di rete configurato.',
+        ];
+    }
+}

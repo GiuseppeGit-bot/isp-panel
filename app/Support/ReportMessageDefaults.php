@@ -1,0 +1,128 @@
+<?php
+
+namespace App\Support;
+
+/**
+ * Testo di partenza per ogni chiave configurabile dal gestionale (vedi
+ * ReportTextResolver) - usato SOLO finché nessuno ha ancora scritto una
+ * riga in report_message_templates per quella chiave/lingua: un
+ * ambiente nuovo, senza nessuna personalizzazione, deve comunque produrre
+ * un report completo e leggibile. Un root che vuole cambiare il tono o
+ * tradurre non tocca questo file - scrive nella tabella dal gestionale
+ * (Admin → Testi report); questo file resta il "di serie" di riferimento.
+ *
+ * Segnaposto tra {graffe}: sostituiti da ReportTextResolver::resolve() con
+ * le variabili passate dal chiamante - il codice decide SOLO quale chiave
+ * mostrare e quali variabili passare, mai il testo stesso (richiesto
+ * esplicitamente, "Wi-Fire Business Insight" sezione 8).
+ */
+class ReportMessageDefaults
+{
+    /**
+     * @return array<string, string>
+     */
+    public static function all(): array
+    {
+        return [
+            // --- Executive Summary (paragrafi indipendenti) ---
+            'executive_summary.general_status' => 'Nel periodo analizzato il sistema ha monitorato {total} postazioni, delle quali {communicating} hanno fornito dati completi.',
+            'executive_summary.general_status_nd_one' => ' 1 computer non risulta attualmente correttamente monitorato.',
+            'executive_summary.general_status_nd_many' => ' {nd} computer non risultano attualmente correttamente monitorati.',
+            'executive_summary.operations' => "L'attività digitale media rilevata è di {activity} al giorno.",
+            'executive_summary.operations_with_inactivity' => "L'attività digitale media rilevata è di {activity} al giorno, con un'inattività stimata pari al {inactivity} del tempo osservato.",
+            'executive_summary.pc_health_ok' => 'Non sono state rilevate criticità tecniche significative sulle postazioni monitorate.',
+            'executive_summary.pc_health_one' => 'Una postazione presenta una criticità tecnica che richiede verifica.',
+            'executive_summary.pc_health_many' => '{critical} postazioni presentano criticità tecniche che richiedono verifica.',
+            'executive_summary.security_ok' => 'Il controllo di sicurezza (Safety Scanner) non ha rilevato minacce nel periodo.',
+            'executive_summary.security_warning' => 'Il controllo di sicurezza (Safety Scanner) ha rilevato una o più minacce, già risolte nel periodo.',
+            'executive_summary.security_critical' => 'Il controllo di sicurezza (Safety Scanner) ha rilevato minacce non ancora risolte: si consiglia verifica prioritaria.',
+            'executive_summary.trend' => 'Rispetto al periodo precedente, {parts}.',
+            'executive_summary.trend_activity_part' => "l'attività digitale media è variata di {delta}",
+            'executive_summary.trend_anomalies_part' => 'gli utenti con anomalie sono variati di {delta}',
+            'executive_summary.recommended_actions' => 'Si consiglia di: {actions}.',
+            'executive_summary.action_verify_no_data' => "verificare le postazioni che non stanno inviando dati (alimentazione, connettività, stato dell'agente)",
+            'executive_summary.action_check_critical' => 'controllare le postazioni segnalate come critiche',
+            'executive_summary.action_resolve_security' => 'risolvere le minacce di sicurezza ancora aperte',
+
+            // --- Trend dei singoli KPI ---
+            'trend.unchanged' => 'invariato rispetto al periodo precedente',
+            'trend.changed' => '{delta}{percent} rispetto al periodo precedente',
+
+            // --- Digital Health Score: trend complessivo ---
+            'health_score.trend_up' => 'La situazione digitale generale è migliorata rispetto al mese precedente.',
+            'health_score.trend_down' => 'La situazione digitale generale è peggiorata rispetto al mese precedente.',
+            'health_score.trend_stable' => 'La situazione digitale generale è stabile rispetto al mese precedente.',
+
+            // --- Executive Scorecard: titolo/descrizione per stato ---
+            // "Livello di Attività Digitale", non "Operatività" (richiesto
+            // esplicitamente: il Business Insight misura l'utilizzo delle
+            // postazioni, mai la produttività o il rendimento delle persone).
+            'scorecard.operations.title' => 'Livello di Attività Digitale',
+            'scorecard.operations.ok.value' => 'REGOLARE',
+            'scorecard.operations.ok.description' => "Nessuna anomalia rilevata nell'attività digitale.",
+            'scorecard.operations.medium.value' => 'DA VERIFICARE',
+            'scorecard.operations.medium.description' => "Alcuni utenti mostrano un'attività digitale da verificare.",
+            'scorecard.operations.critical.value' => 'CRITICA',
+            'scorecard.operations.critical.description' => 'Numerosi utenti mostrano un\'attività digitale anomala.',
+
+            'scorecard.health.title' => 'Salute infrastruttura PC',
+            'scorecard.health.nd.value' => 'N/D',
+            'scorecard.health.nd.description' => 'Nessuna postazione monitorata nel periodo.',
+            'scorecard.health.ok.value' => 'BUONA',
+            'scorecard.health.ok.description' => 'Nessuna postazione presenta criticità tecniche.',
+            'scorecard.health.medium.value' => 'DA VERIFICARE',
+            'scorecard.health.medium.description' => 'Una parte limitata delle postazioni richiede un controllo.',
+            'scorecard.health.critical.value' => 'CRITICA',
+            'scorecard.health.critical.description' => 'Una quota significativa delle postazioni richiede intervento.',
+
+            'scorecard.coverage.title' => 'Copertura monitoraggio',
+            'scorecard.coverage.ok.value' => 'BUONA',
+            'scorecard.coverage.ok.description' => 'La quasi totalità delle postazioni comunica correttamente.',
+            'scorecard.coverage.medium.value' => 'DA MIGLIORARE',
+            'scorecard.coverage.medium.description' => 'Una parte delle postazioni non sta comunicando: verifica consigliata.',
+            'scorecard.coverage.critical.value' => 'INSUFFICIENTE',
+            'scorecard.coverage.critical.description' => 'Molte postazioni non stanno comunicando: verifica necessaria.',
+            'scorecard.coverage.nd.value' => 'N/D',
+            'scorecard.coverage.nd.description' => 'Copertura non disponibile.',
+
+            'scorecard.security.title' => 'Sicurezza endpoint',
+            'scorecard.security.ok.value' => 'REGOLARE',
+            'scorecard.security.ok.description' => 'Nessuna minaccia rilevata dal Safety Scanner nel periodo.',
+            'scorecard.security.medium.value' => 'DA VERIFICARE',
+            'scorecard.security.medium.description' => 'Minacce rilevate, già risolte nel periodo.',
+            'scorecard.security.critical.value' => 'CRITICA',
+            'scorecard.security.critical.description' => 'Minacce rilevate non ancora risolte.',
+            'scorecard.security.nd.value' => 'N/D',
+            'scorecard.security.nd.description' => 'Safety Scanner non ancora configurato per questo cliente.',
+
+            'scorecard.anomalies.title' => 'Anomalie operative',
+            'scorecard.anomalies.ok.value' => 'NESSUNA',
+            'scorecard.anomalies.ok.description' => 'Nessuna anomalia operativa rilevata nel periodo.',
+            'scorecard.anomalies.medium.value' => '{count} DA VERIFICARE',
+            'scorecard.anomalies.medium.description' => 'Alcuni utenti mostrano un comportamento digitale da verificare.',
+
+            // --- Cosa richiede attenzione / Azioni consigliate ---
+            'needs_attention.no_data_one' => '1 postazione non sta inviando dati',
+            'needs_attention.no_data_many' => '{nd} postazioni non stanno inviando dati',
+            'needs_attention.critical_one' => '1 PC presenta una criticità tecnica',
+            'needs_attention.critical_many' => '{critical} PC presentano criticità tecniche',
+            'needs_attention.anomalies_one' => "1 utente mostra un'attività digitale da verificare",
+            'needs_attention.anomalies_many' => "{count} utenti mostrano un'attività digitale da verificare",
+            'needs_attention.security_critical' => 'Safety Scanner ha rilevato minacce non ancora risolte',
+
+            'recommended_action.no_data' => "Verificare le postazioni che non stanno inviando dati (alimentazione, connettività, stato dell'agente).",
+            'recommended_action.critical_one' => 'Controllare la postazione segnalata come critica.',
+            'recommended_action.critical_many' => 'Controllare le postazioni segnalate come critiche.',
+            'recommended_action.security' => 'Risolvere le minacce di sicurezza rilevate dal Safety Scanner, ancora aperte.',
+            'recommended_action.anomalies' => 'Verificare gli utenti con attività digitale significativamente diversa dal solito.',
+
+            // --- Header report ---
+            'header.eyebrow' => 'Wi-Fire Business Insight',
+            'header.subtitle' => 'Report Direzionale',
+            'header.version' => '1.0',
+
+            // --- Disclaimer ---
+            'disclaimer.activity' => "I dati relativi all'attività digitale rappresentano esclusivamente informazioni tecniche rilevate attraverso le postazioni monitorate. Non costituiscono, isolatamente, una misura della produttività, della qualità o dell'effettiva durata della prestazione lavorativa: attività svolte telefonicamente, in riunione, presso clienti o su apparecchiature esterne potrebbero non essere rappresentate.",
+        ];
+    }
+}

@@ -1,0 +1,15 @@
+.env
+config/clients.yaml
+reports/
+venv/
+build/
+dist/
+build-debug/
+dist-debug/
+*.spec
+__pycache__/
+*.pyc
+*.pyo
+.DS_Store
+*.egg-info/
+*.egg

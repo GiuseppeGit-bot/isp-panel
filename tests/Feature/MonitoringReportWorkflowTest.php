@@ -1,0 +1,1215 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\Actions\UpdateMonthlyMonitoringReport;
+use App\Models\AuditReport;
+use App\Models\Customer;
+use App\Models\CustomerSite;
+use App\Models\Machine;
+use App\Models\MachineReport;
+use App\Models\MonitoringReport;
+use App\Models\SystemAlert;
+use App\Models\User;
+use App\Support\BusinessInsightArchiver;
+use App\Support\CustomerFolderManager;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Mail\Message;
+use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\File;
+use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Mail;
+use Illuminate\Support\Str;
+use Tests\TestCase;
+
+class MonitoringReportWorkflowTest extends TestCase
+{
+    use RefreshDatabase;
+
+    /**
+     * Non genera più un SystemAlert (richiesto esplicitamente: troppi
+     * alert Zabbix minori poco utili) - il report mensile si aggiorna
+     * comunque, è solo l'alert separato ad essere stato tolto.
+     */
+    public function test_a_source_report_updates_one_monthly_report_without_creating_an_alert(): void
+    {
+        $customer = Customer::factory()->create();
+        $source = AuditReport::factory()->create([
+            'customer_id' => $customer->id,
+            'active_problems_count' => 2,
+            'generated_at' => now(),
+        ]);
+
+        $report = MonitoringReport::query()->where('customer_id', $customer->id)->sole();
+
+        $this->assertSame('draft', $report->status);
+        $this->assertArrayHasKey($source->getMorphClass().':'.$source->id, $report->source_data['sources']);
+        $this->assertDatabaseCount('system_alerts', 0);
+    }
+
+    public function test_an_audit_report_fills_the_fixed_security_summary_instead_of_appending_text(): void
+    {
+        $customer = Customer::factory()->create();
+        AuditReport::factory()->create([
+            'customer_id' => $customer->id,
+            'active_problems_count' => 5,
+            'ssl_warning_count' => 2,
+            'ssl_error_count' => 1,
+            'generated_at' => now(),
+        ]);
+
+        $report = MonitoringReport::query()->where('customer_id', $customer->id)->sole();
+
+        $this->assertSame(['problems' => 5, 'ssl_warnings' => 2, 'ssl_errors' => 1], $report->security_summary);
+        // Il testo "Controllo sicurezza e rete" non viene più aggiunto al
+        // corpo modificabile del report - lo mostra solo il grafico fisso.
+        $documentHtml = app(BusinessInsightArchiver::class)->readArchivedHtml($report) ?? '';
+        $this->assertStringNotContainsString('Controllo sicurezza e rete', $documentHtml);
+        $this->assertStringNotContainsString('problemi attivi', $documentHtml);
+    }
+
+    public function test_a_machine_report_with_windows_monitoring_data_gets_the_detailed_template(): void
+    {
+        $customer = Customer::factory()->create();
+        $machine = Machine::query()->create([
+            'customer_id' => $customer->id,
+            'machine_id' => 'win-prod-rdp',
+            'hostname' => 'WIN-PROD-RDP',
+            'platform' => 'windows',
+        ]);
+
+        MachineReport::query()->create([
+            'customer_id' => $customer->id,
+            'machine_id' => $machine->id,
+            'payload' => [
+                'hostname' => 'WIN-PROD-RDP',
+                'data' => [
+                    'zabbix_hosts' => [[
+                        'hostid' => '1',
+                        'host' => 'WIN-PROD-RDP',
+                        'interfaces' => [['ip' => '192.168.16.106', 'type' => '1']],
+                        'metrics' => ['disk_free_percent' => 88.0, 'ram_used_percent' => 77.4, 'cpu_used_percent' => 6.0],
+                    ]],
+                    'zabbix_problems' => [],
+                ],
+            ],
+            'generated_at' => now(),
+        ]);
+
+        $report = MonitoringReport::query()->where('customer_id', $customer->id)->sole();
+
+        $documentHtml = app(BusinessInsightArchiver::class)->readArchivedHtml($report) ?? '';
+        $this->assertStringContainsString('WIN-PROD-RDP', $documentHtml);
+        $this->assertStringContainsString('192.168.16.106', $documentHtml);
+        $this->assertStringContainsString('class="status-square-5">5</td>', $documentHtml);
+    }
+
+    /**
+     * Bug reale segnalato dall'utente ("perché c'è solo mario.guerra?"):
+     * con l'agente per-PC, ogni report porta solo le sessioni del PROPRIO
+     * PC - se "presence_summary" prendesse solo l'ultima sorgente arrivata,
+     * ogni nuovo PC che manda dati cancellerebbe gli utenti già visti da
+     * quelli precedenti. Deve unirli tutti.
+     */
+    public function test_presence_summary_merges_users_from_every_machine_not_just_the_latest(): void
+    {
+        $customer = Customer::factory()->create();
+        $pc1 = Machine::query()->create(['customer_id' => $customer->id, 'machine_id' => 'pc-1', 'hostname' => 'PC-1', 'platform' => 'windows']);
+        $pc2 = Machine::query()->create(['customer_id' => $customer->id, 'machine_id' => 'pc-2', 'hostname' => 'PC-2', 'platform' => 'windows']);
+
+        MachineReport::query()->create([
+            'customer_id' => $customer->id,
+            'machine_id' => $pc1->id,
+            'payload' => ['data' => ['user_activity' => ['status' => 'available', 'sessions' => [[
+                'User' => 'DEVIVO\\mario', 'Computer' => 'PC-1',
+                'Start' => '2026-09-01T07:00:00Z', 'End' => '2026-09-01T15:00:00Z', 'Minutes' => 480, 'Complete' => true,
+            ]]]]],
+            'generated_at' => now(),
+        ]);
+
+        // Il secondo PC manda il proprio report DOPO - non deve far
+        // sparire l'utente del primo PC.
+        MachineReport::query()->create([
+            'customer_id' => $customer->id,
+            'machine_id' => $pc2->id,
+            'payload' => ['data' => ['user_activity' => ['status' => 'available', 'sessions' => [[
+                'User' => 'DEVIVO\\luigi', 'Computer' => 'PC-2',
+                'Start' => '2026-09-01T08:00:00Z', 'End' => '2026-09-01T16:00:00Z', 'Minutes' => 480, 'Complete' => true,
+            ]]]]],
+            'generated_at' => now(),
+        ]);
+
+        $report = MonitoringReport::query()->where('customer_id', $customer->id)->sole();
+        $users = collect($report->presence_summary)->pluck('user');
+
+        $this->assertContains('DEVIVO\\mario', $users);
+        $this->assertContains('DEVIVO\\luigi', $users);
+    }
+
+    public function test_presence_summary_uses_real_zabbix_idle_data_when_configured(): void
+    {
+        $customer = Customer::factory()->create();
+        CustomerSite::factory()->for($customer)->create([
+            'zabbix_url' => 'http://zabbix.internal/api_jsonrpc.php',
+            'zabbix_host_group' => 'De Vivo s.r.l.',
+        ]);
+        $machine = Machine::query()->create(['customer_id' => $customer->id, 'machine_id' => 'pc-mario', 'hostname' => 'PC-MARIO', 'platform' => 'windows']);
+
+        Http::fake(fn ($request) => match (true) {
+            str_contains($request->body(), '"hostgroup.get"') => Http::response(['jsonrpc' => '2.0', 'result' => [['groupid' => '31']], 'id' => 1]),
+            str_contains($request->body(), '"trigger.get"') => Http::response(['jsonrpc' => '2.0', 'result' => [
+                ['triggerid' => '7001', 'hosts' => [['hostid' => '101', 'host' => 'PC-MARIO']]],
+            ], 'id' => 1]),
+            // Mouse/tastiera fermi 30 minuti alle 11:00 - non le 2 ore che
+            // la stima dai buchi tra sessioni calcolerebbe.
+            str_contains($request->body(), '"event.get"') => Http::response(['jsonrpc' => '2.0', 'result' => [
+                ['clock' => (string) Carbon::parse('2026-09-01 11:00:00')->timestamp, 'value' => '1', 'objectid' => '7001'],
+                ['clock' => (string) Carbon::parse('2026-09-01 11:30:00')->timestamp, 'value' => '0', 'objectid' => '7001'],
+            ], 'id' => 1]),
+            default => Http::response(['jsonrpc' => '2.0', 'result' => [], 'id' => 1]),
+        });
+
+        MachineReport::query()->create([
+            'customer_id' => $customer->id,
+            'machine_id' => $machine->id,
+            'payload' => ['data' => ['user_activity' => ['status' => 'available', 'sessions' => [
+                ['User' => 'DEVIVO\\mario', 'Computer' => 'PC-MARIO', 'Start' => '2026-09-01T07:00:00Z', 'End' => '2026-09-01T11:00:00Z', 'Minutes' => 240, 'Complete' => true],
+                ['User' => 'DEVIVO\\mario', 'Computer' => 'PC-MARIO', 'Start' => '2026-09-01T13:00:00Z', 'End' => '2026-09-01T17:00:00Z', 'Minutes' => 240, 'Complete' => true],
+            ]]]],
+            'generated_at' => now(),
+        ]);
+
+        $report = MonitoringReport::query()->where('customer_id', $customer->id)->sole();
+        $mario = collect($report->presence_summary)->firstWhere('user', 'DEVIVO\\mario');
+
+        $this->assertSame('zabbix', $mario['days'][0]['inactivity_source']);
+        $this->assertSame('30m', $mario['days'][0]['inactivity']);
+    }
+
+    public function test_activity_summary_averages_sessions_from_every_machine_not_just_the_latest(): void
+    {
+        $customer = Customer::factory()->create();
+        $pc1 = Machine::query()->create(['customer_id' => $customer->id, 'machine_id' => 'pc-1', 'hostname' => 'PC-1', 'platform' => 'windows']);
+        $pc2 = Machine::query()->create(['customer_id' => $customer->id, 'machine_id' => 'pc-2', 'hostname' => 'PC-2', 'platform' => 'windows']);
+
+        MachineReport::query()->create([
+            'customer_id' => $customer->id,
+            'machine_id' => $pc1->id,
+            'payload' => ['data' => ['user_activity' => ['status' => 'available', 'sessions' => [[
+                'User' => 'DEVIVO\\mario', 'Computer' => 'PC-1',
+                'Start' => '2026-09-01T07:00:00Z', 'End' => '2026-09-01T15:00:00Z', 'Minutes' => 480, 'Complete' => true,
+            ]]]]],
+            'generated_at' => now(),
+        ]);
+
+        // Il secondo PC manda una sessione minuscola (2 minuti) DOPO -
+        // prima del fix, la media veniva presa SOLO da questo report
+        // (l'ultima sorgente ad aver innescato l'aggiornamento), risultando
+        // vicina a zero nonostante le 8 ore reali del primo PC.
+        MachineReport::query()->create([
+            'customer_id' => $customer->id,
+            'machine_id' => $pc2->id,
+            'payload' => ['data' => ['user_activity' => ['status' => 'available', 'sessions' => [[
+                'User' => 'DEVIVO\\luigi', 'Computer' => 'PC-2',
+                'Start' => '2026-09-01T08:00:00Z', 'End' => '2026-09-01T08:02:00Z', 'Minutes' => 2, 'Complete' => true,
+            ]]]]],
+            'generated_at' => now(),
+        ]);
+
+        $report = MonitoringReport::query()->where('customer_id', $customer->id)->sole();
+
+        $this->assertSame('windows_sessions', $report->activity_summary['source']);
+        // Media dei due utenti (8h e 2m), non solo la sessione dell'ultimo
+        // report arrivato.
+        $this->assertGreaterThan(0.0, $report->activity_summary['average']);
+    }
+
+    public function test_security_scan_summary_shows_the_daily_safety_scanner_calendar_for_the_period(): void
+    {
+        $customer = Customer::factory()->create();
+        $machine = Machine::query()->create(['customer_id' => $customer->id, 'machine_id' => 'pc-1', 'hostname' => 'PC-1', 'platform' => 'windows']);
+
+        $report = MachineReport::query()->create([
+            'customer_id' => $customer->id,
+            'machine_id' => $machine->id,
+            'payload' => ['data' => ['security_scan_status' => [[
+                'hostname' => 'PC-1', 'result' => 'clean', 'last_run_at' => now()->toIso8601String(),
+            ]]]],
+            'generated_at' => now(),
+        ]);
+
+        // Nell'observer, execute() gira PRIMA di storeSecurityScanStatus()
+        // (stesso ordine di sempre) - il giorno appena salvato compare solo
+        // rieseguendo l'aggiornamento, come succederebbe al report/alla
+        // rigenerazione successiva.
+        app(UpdateMonthlyMonitoringReport::class)->execute($customer, $report->fresh());
+
+        $monitoringReport = MonitoringReport::query()->where('customer_id', $customer->id)->sole();
+
+        $this->assertNotNull($monitoringReport->security_scan_summary);
+        $this->assertTrue($monitoringReport->security_scan_summary[0]['all_clean']);
+    }
+
+    public function test_a_new_detailed_scan_replaces_the_previous_automatic_block_instead_of_duplicating_it(): void
+    {
+        $customer = Customer::factory()->create();
+        $machine = Machine::query()->create([
+            'customer_id' => $customer->id,
+            'machine_id' => 'dc-01',
+            'hostname' => 'DC-01',
+            'platform' => 'windows',
+        ]);
+        $payload = [
+            'hostname' => 'DC-01',
+            'data' => [
+                'zabbix_hosts' => [[
+                    'hostid' => '1', 'host' => 'PC-MARIO',
+                    'metrics' => ['disk_free_percent' => 80, 'ram_used_percent' => 30, 'cpu_used_percent' => 10],
+                ]],
+                'zabbix_problems' => [],
+            ],
+        ];
+
+        MachineReport::query()->create([
+            'customer_id' => $customer->id,
+            'machine_id' => $machine->id,
+            'payload' => $payload,
+            'generated_at' => now()->startOfMonth()->addDay(),
+        ]);
+        MachineReport::query()->create([
+            'customer_id' => $customer->id,
+            'machine_id' => $machine->id,
+            'payload' => $payload,
+            'generated_at' => now()->startOfMonth()->addDays(2),
+        ]);
+
+        $report = MonitoringReport::query()->where('customer_id', $customer->id)->sole();
+
+        $documentHtml = app(BusinessInsightArchiver::class)->readArchivedHtml($report) ?? '';
+        $this->assertSame(1, substr_count($documentHtml, '<td>PC-MARIO</td>'));
+        $this->assertStringNotContainsString('Rilevazione del', $documentHtml);
+    }
+
+    public function test_a_machine_report_enriches_its_detailed_block_with_real_zabbix_metrics(): void
+    {
+        $customer = Customer::factory()->create();
+        CustomerSite::factory()->for($customer)->create([
+            'zabbix_url' => 'http://zabbix.internal/api_jsonrpc.php',
+            'zabbix_host_group' => 'De Vivo s.r.l.',
+        ]);
+        $machine = Machine::query()->create([
+            'customer_id' => $customer->id,
+            'machine_id' => 'win-prod-rdp',
+            'hostname' => 'WIN-PROD-RDP',
+            'platform' => 'windows',
+        ]);
+
+        Http::fake(fn ($request) => match (true) {
+            str_contains($request->body(), '"hostgroup.get"') => Http::response(['jsonrpc' => '2.0', 'result' => [['groupid' => '31']], 'id' => 1]),
+            str_contains($request->body(), '"host.get"') => Http::response(['jsonrpc' => '2.0', 'result' => [[
+                'hostid' => '101', 'host' => 'WIN-PROD-RDP', 'name' => 'WIN-PROD-RDP', 'status' => '0',
+                'interfaces' => [['ip' => '192.168.16.106', 'type' => '1']], 'groups' => [],
+            ]], 'id' => 1]),
+            str_contains($request->body(), '"item.get"') => Http::response(['jsonrpc' => '2.0', 'result' => [
+                ['key_' => 'system.cpu.util[,idle]', 'lastvalue' => '90'],
+                ['key_' => 'system.hostname', 'lastvalue' => 'WIN-PROD-RDP'],
+            ], 'id' => 1]),
+            str_contains($request->body(), '"problem.get"') => Http::response(['jsonrpc' => '2.0', 'result' => [], 'id' => 1]),
+            default => Http::response(['jsonrpc' => '2.0', 'result' => [], 'id' => 1]),
+        });
+
+        // Il payload dell'agente locale non porta CPU/rete/IP (solo il
+        // disco): quei campi devono arrivare da Zabbix, interrogato qui.
+        MachineReport::query()->create([
+            'customer_id' => $customer->id,
+            'machine_id' => $machine->id,
+            'payload' => [
+                'hostname' => 'WIN-PROD-RDP',
+                'data' => ['zabbix_hosts' => [], 'zabbix_problems' => []],
+            ],
+            'generated_at' => now(),
+        ]);
+
+        $report = MonitoringReport::query()->where('customer_id', $customer->id)->sole();
+
+        $documentHtml = app(BusinessInsightArchiver::class)->readArchivedHtml($report) ?? '';
+        $this->assertStringContainsString('192.168.16.106', $documentHtml);
+        // CPU (10.0%, usata comunque per il rating) ha una colonna propria
+        // in tabella, vedi WindowsHostReportRendererTest.
+        $this->assertStringContainsString('<td class="metric-ok">10.0%</td>', $documentHtml);
+    }
+
+    public function test_a_machine_report_still_computes_the_activity_summary_for_the_fixed_chart(): void
+    {
+        // "Media ore" non è più una colonna della tabella PC (tolta su
+        // richiesta esplicita, vedi WindowsHostReportRendererTest), ma il
+        // calcolo Zabbix sottostante (PC raggiungibile/acceso, dal primo
+        // del mese al giorno della scansione) deve continuare ad
+        // alimentare il grafico fisso a barre (MonitoringReport::
+        // activity_summary), che non dipende da quella colonna.
+        $this->travelTo('2026-09-03 12:00:00');
+
+        $customer = Customer::factory()->create();
+        CustomerSite::factory()->for($customer)->create([
+            'zabbix_url' => 'http://zabbix.internal/api_jsonrpc.php',
+            'zabbix_host_group' => 'De Vivo s.r.l.',
+        ]);
+        $machine = Machine::query()->create([
+            'customer_id' => $customer->id,
+            'machine_id' => 'win-prod-rdp',
+            'hostname' => 'WIN-PROD-RDP',
+            'platform' => 'windows',
+        ]);
+
+        Http::fake(fn ($request) => match (true) {
+            str_contains($request->body(), '"hostgroup.get"') => Http::response(['jsonrpc' => '2.0', 'result' => [['groupid' => '31']], 'id' => 1]),
+            str_contains($request->body(), '"host.get"') => Http::response(['jsonrpc' => '2.0', 'result' => [[
+                'hostid' => '101', 'host' => 'WIN-PROD-RDP', 'name' => 'WIN-PROD-RDP', 'status' => '0',
+                'interfaces' => [['ip' => '192.168.16.106', 'type' => '1']], 'groups' => [],
+            ]], 'id' => 1]),
+            str_contains($request->body(), '"item.get"') => Http::response(['jsonrpc' => '2.0', 'result' => [], 'id' => 1]),
+            str_contains($request->body(), '"problem.get"') => Http::response(['jsonrpc' => '2.0', 'result' => [], 'id' => 1]),
+            str_contains($request->body(), '"trigger.get"') => Http::response(['jsonrpc' => '2.0', 'result' => [
+                ['triggerid' => '5001', 'hosts' => [['hostid' => '101']]],
+            ], 'id' => 1]),
+            // Nessun evento nel periodo (mai spento): tutte le ore contano come attività.
+            str_contains($request->body(), '"event.get"') => Http::response(['jsonrpc' => '2.0', 'result' => [], 'id' => 1]),
+            default => Http::response(['jsonrpc' => '2.0', 'result' => [], 'id' => 1]),
+        });
+
+        MachineReport::query()->create([
+            'customer_id' => $customer->id,
+            'machine_id' => $machine->id,
+            'payload' => [
+                'hostname' => 'WIN-PROD-RDP',
+                'data' => [
+                    'remote_metrics' => [[
+                        'Count' => 1,
+                        'value' => [[
+                            'Host' => 'WIN-PROD-RDP', 'Name' => 'WIN-PROD-RDP', 'Reachable' => true,
+                            'DiskFreePercent' => 60.0, 'RamUsedPercent' => 40.0, 'CpuUsedPercent' => 10.0,
+                        ]],
+                    ]],
+                    'zabbix_hosts' => [],
+                    'zabbix_problems' => [],
+                ],
+            ],
+            'generated_at' => now(),
+        ]);
+
+        $report = MonitoringReport::query()->where('customer_id', $customer->id)->sole();
+
+        // Il grafico a torta fisso legge questo campo separato - deve
+        // essere davvero salvato, non solo calcolato (bug reale trovato:
+        // create()/update() lo scartavano perché non era in $fillable).
+        $this->assertSame(1, $report->pc_status_summary['total']);
+        $this->assertSame(1, $report->pc_status_summary['ok']);
+        // Stesso principio per il grafico a barre delle ore.
+        $this->assertIsArray($report->activity_summary);
+        $this->assertGreaterThan(0, array_sum($report->activity_summary['buckets']));
+    }
+
+    public function test_a_machine_report_without_monitoring_data_falls_back_to_a_summary_line(): void
+    {
+        $customer = Customer::factory()->create();
+        $machine = Machine::query()->create([
+            'customer_id' => $customer->id,
+            'machine_id' => 'srv-legacy',
+            'hostname' => 'SRV-LEGACY',
+            'platform' => 'linux',
+        ]);
+
+        MachineReport::query()->create([
+            'customer_id' => $customer->id,
+            'machine_id' => $machine->id,
+            'payload' => ['disk_percent' => 40],
+            'status' => 'ok',
+            'generated_at' => now(),
+        ]);
+
+        $report = MonitoringReport::query()->where('customer_id', $customer->id)->sole();
+
+        $documentHtml = app(BusinessInsightArchiver::class)->readArchivedHtml($report) ?? '';
+        $this->assertStringContainsString('Controllo macchina: SRV-LEGACY', $documentHtml);
+    }
+
+    /**
+     * Prima il corpo dell'email ERA l'intero report (grafici, tabelle
+     * Salute PC, Presenze per utente...) - il cliente si trovava un muro
+     * di HTML grezzo nella posta invece di un messaggio leggibile
+     * (segnalato esplicitamente: "si è inviato html nel report"). Ora il
+     * corpo è solo una breve descrizione, il report completo va allegato
+     * come file HTML scaricabile.
+     */
+    public function test_the_email_body_is_a_short_description_and_the_full_report_is_attached(): void
+    {
+        // L'archiviazione automatica nelle Cartelle scrive su un disco
+        // reale (Storage::build() con root assoluto, non intercettato da
+        // Storage::fake) - stesso pattern di CustomerFolderControllerTest,
+        // per non scrivere nello storage vero durante i test.
+        $driveRoot = sys_get_temp_dir().DIRECTORY_SEPARATOR.'wifire-send-report-archive-'.Str::uuid();
+        config(['filesystems.customer_drive_root' => $driveRoot]);
+
+        $sender = User::factory()->create(['role' => 'user']);
+        $sender->givePermissionTo('monitoring_reports.send');
+        $customer = Customer::factory()->create(['name' => 'De Vivo S.R.L.', 'email' => 'cliente@devivo.it']);
+        $report = MonitoringReport::factory()->for($customer)->create([
+            'status' => 'approved',
+            'pc_status_summary' => ['total' => 28, 'ok' => 21, 'medium' => 1, 'critical' => 0, 'nd' => 6],
+            'html' => '<h3>Controllo macchina: PC-MARIO</h3><p>Stato nel periodo: <strong>ok</strong>.</p>',
+        ]);
+
+        $capturedBody = null;
+        $capturedAttachmentName = null;
+        $capturedZip = null;
+        Mail::shouldReceive('html')->once()->andReturnUsing(function ($body, $callback) use (&$capturedBody, &$capturedAttachmentName, &$capturedZip) {
+            $capturedBody = $body;
+            $message = \Mockery::mock(Message::class);
+            $message->shouldReceive('to')->once()->andReturnSelf();
+            $message->shouldReceive('subject')->once()->andReturnSelf();
+            $message->shouldReceive('attachData')->once()->andReturnUsing(function ($data, $name) use (&$capturedAttachmentName, &$capturedZip, $message) {
+                $capturedAttachmentName = $name;
+                $capturedZip = $data;
+
+                return $message;
+            });
+            $callback($message);
+        });
+
+        $this->actingAs($sender)->post(route('monitoring-reports.workflow', [$report, 'send']))->assertRedirect();
+
+        // Il corpo dell'email NON è più il report intero - solo la
+        // descrizione breve, il nome cliente e i numeri di riepilogo.
+        $this->assertStringNotContainsString('Controllo macchina: PC-MARIO', $capturedBody);
+        $this->assertStringContainsString('De Vivo S.R.L.', $capturedBody);
+        $this->assertStringContainsString('allegat', $capturedBody);
+        // Molti sistemi di posta bloccano gli allegati .html - il report
+        // completo viaggia dentro uno ZIP, ma il documento al suo interno
+        // resta l'HTML vero, coi dati del cliente.
+        $this->assertStringContainsString('.zip', $capturedAttachmentName);
+        $zipPath = tempnam(sys_get_temp_dir(), 'test-zip-');
+        file_put_contents($zipPath, $capturedZip);
+        $zip = new \ZipArchive;
+        $zip->open($zipPath);
+        $this->assertSame(1, $zip->numFiles);
+        $htmlInsideZip = $zip->getFromIndex(0);
+        $zip->close();
+        unlink($zipPath);
+        $this->assertStringContainsString('Controllo macchina: PC-MARIO', $htmlInsideZip);
+
+        // Al termine del workflow il documento viene archiviato nelle
+        // Cartelle del cliente - repository documentale unico, nessuna
+        // copia duplicata.
+        $this->assertDatabaseHas('customer_folder_items', [
+            'customer_id' => $customer->id,
+            'type' => 'file',
+            'name' => 'BusinessInsight-'.$report->period_start->format('Y-m').'.html',
+        ]);
+        // Archiviazione riuscita: nessuna segnalazione per l'operatore.
+        $this->assertNull($report->fresh()->archive_error);
+
+        File::deleteDirectory($driveRoot);
+    }
+
+    /**
+     * Richiesto esplicitamente (10/09/2026): invio e archiviazione sono due
+     * eventi DISTINTI. Se l'email è stata consegnata con successo, il
+     * report deve restare "Inviato" anche se l'archiviazione nelle
+     * Cartelle fallisce dopo - l'errore va solo registrato separatamente
+     * (archive_error), mai in last_send_error, e non deve mai far tornare
+     * lo stato indietro. Il fallimento è innescato con lo stesso scenario
+     * reale del bug corretto durante il collaudo (un FILE che occupa già
+     * il nome "Report" nella root del cliente).
+     */
+    public function test_a_successful_send_stays_sent_even_if_archiving_fails_afterwards(): void
+    {
+        $driveRoot = sys_get_temp_dir().DIRECTORY_SEPARATOR.'wifire-send-report-archive-fail-'.Str::uuid();
+        config(['filesystems.customer_drive_root' => $driveRoot]);
+
+        $sender = User::factory()->create(['role' => 'user']);
+        $sender->givePermissionTo('monitoring_reports.send');
+        $customer = Customer::factory()->create(['email' => 'cliente@esempio.it']);
+        $report = MonitoringReport::factory()->for($customer)->create(['status' => 'approved']);
+
+        $manager = app(CustomerFolderManager::class);
+        $root = $manager->rootFor($customer);
+        $manager->createFile($customer, $root, 'Report', ['disk_filename' => (string) Str::uuid(), 'mime_type' => 'text/plain', 'size_bytes' => 1, 'extension' => 'txt'], null);
+
+        Mail::shouldReceive('html')->once()->andReturnUsing(function ($body, $callback) {
+            $message = \Mockery::mock(Message::class);
+            $message->shouldReceive('to')->once()->andReturnSelf();
+            $message->shouldReceive('subject')->once()->andReturnSelf();
+            $message->shouldReceive('attachData')->once()->andReturnSelf();
+            $callback($message);
+
+            return true;
+        });
+
+        $this->actingAs($sender)->post(route('monitoring-reports.workflow', [$report, 'send']))->assertRedirect();
+
+        $fresh = $report->fresh();
+        $this->assertSame('sent', $fresh->status);
+        $this->assertNull($fresh->last_send_error);
+        $this->assertNotNull($fresh->archive_error);
+        $this->assertStringContainsString('esiste già un file', $fresh->archive_error);
+
+        File::deleteDirectory($driveRoot);
+    }
+
+    public function test_prepare_approve_and_send_are_separate_permissions(): void
+    {
+        Mail::shouldReceive('html')->once();
+        $editor = User::factory()->create(['role' => 'user']);
+        $approver = User::factory()->create(['role' => 'user']);
+        $sender = User::factory()->create(['role' => 'user']);
+        $editor->givePermissionTo('monitoring_reports.edit');
+        $approver->givePermissionTo('monitoring_reports.approve');
+        $sender->givePermissionTo('monitoring_reports.send');
+        $report = MonitoringReport::factory()->create();
+
+        $this->actingAs($editor)->post(route('monitoring-reports.workflow', [$report, 'prepare']))->assertRedirect();
+        $this->actingAs($editor)->post(route('monitoring-reports.workflow', [$report, 'approve']))->assertForbidden();
+        $this->actingAs($approver)->post(route('monitoring-reports.workflow', [$report, 'approve']))->assertRedirect();
+        $this->actingAs($approver)->post(route('monitoring-reports.workflow', [$report, 'send']))->assertForbidden();
+        $this->actingAs($sender)->post(route('monitoring-reports.workflow', [$report, 'send']))->assertRedirect();
+
+        $this->assertSame('sent', $report->fresh()->status);
+    }
+
+    /**
+     * "essendo che adesso ho mandato il report... magari con un tasto
+     * specifico se mi dai la possibilità di riportarlo come bozza"
+     * (richiesto esplicitamente): un report già inviato torna in bozza
+     * senza perdere il contenuto (`html` intatto). Significato aggiornato
+     * con la separazione dall'Editor Documentale (10/09/2026): non serve
+     * più a "sbloccare per modificare a mano" - serve ad annullare il
+     * workflow prima di un'eventuale "Rigenera dai dati più recenti"
+     * (che invece riscrive tutto da zero) e una nuova approvazione.
+     */
+    public function test_a_sent_report_can_be_reverted_to_draft_keeping_its_content(): void
+    {
+        $approver = User::factory()->create(['role' => 'user']);
+        $approver->givePermissionTo('monitoring_reports.approve');
+        $report = MonitoringReport::factory()->create([
+            'status' => 'sent',
+            'html' => '<p>Contenuto generato dal motore.</p>',
+            'prepared_by' => $approver->id, 'prepared_at' => now(),
+            'approved_by' => $approver->id, 'approved_at' => now(),
+            'sent_by' => $approver->id, 'sent_at' => now(),
+        ]);
+
+        $this->actingAs($approver)
+            ->post(route('monitoring-reports.workflow', [$report, 'revert-to-draft']))
+            ->assertRedirect();
+
+        $fresh = $report->fresh();
+        $this->assertSame('draft', $fresh->status);
+        $documentHtml = app(BusinessInsightArchiver::class)->readArchivedHtml($fresh) ?? $fresh->html;
+        $this->assertStringContainsString('Contenuto generato dal motore.', $documentHtml);
+        $this->assertNull($fresh->prepared_at);
+        $this->assertNull($fresh->approved_at);
+        $this->assertNull($fresh->sent_at);
+    }
+
+    public function test_reverting_to_draft_requires_the_approve_permission(): void
+    {
+        $user = User::factory()->create(['role' => 'user']);
+        $report = MonitoringReport::factory()->create(['status' => 'sent']);
+
+        $this->actingAs($user)
+            ->post(route('monitoring-reports.workflow', [$report, 'revert-to-draft']))
+            ->assertForbidden();
+    }
+
+    public function test_reverting_to_draft_is_rejected_when_already_a_draft(): void
+    {
+        $approver = User::factory()->create(['role' => 'user']);
+        $approver->givePermissionTo('monitoring_reports.approve');
+        $report = MonitoringReport::factory()->create(['status' => 'draft']);
+
+        $this->actingAs($approver)
+            ->post(route('monitoring-reports.workflow', [$report, 'revert-to-draft']))
+            ->assertStatus(409);
+    }
+
+    /**
+     * Richiesto esplicitamente: la scelta di CHI riceve un invio specifico
+     * si fa al momento dell'invio (spunte tra le email già in "magazzino"
+     * sulla scheda cliente), non è più fissa - qui il cliente ne ha due
+     * disponibili ma se ne sceglie solo una.
+     */
+    public function test_sending_can_select_only_some_of_the_available_recipients(): void
+    {
+        $sender = User::factory()->create(['role' => 'user']);
+        $sender->givePermissionTo('monitoring_reports.send');
+        $customer = Customer::factory()->create(['email' => 'principale@cliente.it', 'audit_recipients' => 'extra@cliente.it']);
+        $report = MonitoringReport::factory()->for($customer)->create(['status' => 'approved']);
+
+        $capturedTo = null;
+        Mail::shouldReceive('html')->once()->andReturnUsing(function ($body, $callback) use (&$capturedTo) {
+            $message = \Mockery::mock(Message::class);
+            $message->shouldReceive('to')->once()->with(\Mockery::on(function ($to) use (&$capturedTo) {
+                $capturedTo = $to;
+
+                return true;
+            }))->andReturnSelf();
+            $message->shouldReceive('subject')->once()->andReturnSelf();
+            $message->shouldReceive('attachData')->once()->andReturnSelf();
+            $callback($message);
+        });
+
+        $this->actingAs($sender)->post(route('monitoring-reports.workflow', [$report, 'send']), [
+            'recipients' => ['extra@cliente.it'],
+        ])->assertRedirect();
+
+        $this->assertSame(['extra@cliente.it'], $capturedTo);
+        $this->assertSame('sent', $report->fresh()->status);
+    }
+
+    /**
+     * "Aggiungi email" si salva anche sulla scheda cliente per i prossimi
+     * invii - a differenza di "solo per questo invio" (test successivo).
+     */
+    public function test_sending_with_a_new_email_persists_it_on_the_customer_for_future_sends(): void
+    {
+        $sender = User::factory()->create(['role' => 'user']);
+        $sender->givePermissionTo('monitoring_reports.send');
+        $customer = Customer::factory()->create(['email' => 'principale@cliente.it', 'audit_recipients' => null]);
+        $report = MonitoringReport::factory()->for($customer)->create(['status' => 'approved']);
+
+        Mail::shouldReceive('html')->once()->andReturnUsing(function ($body, $callback) {
+            $message = \Mockery::mock(Message::class);
+            $message->shouldReceive('to')->once()->andReturnSelf();
+            $message->shouldReceive('subject')->once()->andReturnSelf();
+            $message->shouldReceive('attachData')->once()->andReturnSelf();
+            $callback($message);
+        });
+
+        $this->actingAs($sender)->post(route('monitoring-reports.workflow', [$report, 'send']), [
+            'recipients' => ['principale@cliente.it'],
+            'new_email' => 'nuova@cliente.it',
+        ])->assertRedirect();
+
+        $this->assertStringContainsString('nuova@cliente.it', $customer->fresh()->audit_recipients);
+        $this->assertContains('nuova@cliente.it', $customer->fresh()->reportRecipientsList());
+    }
+
+    /**
+     * "Solo per questo invio" NON deve comparire nel magazzino del
+     * cliente dopo l'invio.
+     */
+    public function test_a_one_time_email_is_not_saved_on_the_customer(): void
+    {
+        $sender = User::factory()->create(['role' => 'user']);
+        $sender->givePermissionTo('monitoring_reports.send');
+        $customer = Customer::factory()->create(['email' => 'principale@cliente.it', 'audit_recipients' => null]);
+        $report = MonitoringReport::factory()->for($customer)->create(['status' => 'approved']);
+
+        $capturedTo = null;
+        Mail::shouldReceive('html')->once()->andReturnUsing(function ($body, $callback) use (&$capturedTo) {
+            $message = \Mockery::mock(Message::class);
+            $message->shouldReceive('to')->once()->with(\Mockery::on(function ($to) use (&$capturedTo) {
+                $capturedTo = $to;
+
+                return true;
+            }))->andReturnSelf();
+            $message->shouldReceive('subject')->once()->andReturnSelf();
+            $message->shouldReceive('attachData')->once()->andReturnSelf();
+            $callback($message);
+        });
+
+        $this->actingAs($sender)->post(route('monitoring-reports.workflow', [$report, 'send']), [
+            'recipients' => ['principale@cliente.it'],
+            'one_time_email' => 'temporanea@cliente.it',
+        ])->assertRedirect();
+
+        $this->assertContains('temporanea@cliente.it', $capturedTo);
+        $this->assertNull($customer->fresh()->audit_recipients);
+    }
+
+    /**
+     * Prima l'unico modo per sbloccare un report già inviato era
+     * rigenerarlo da zero (perdendo le modifiche a mano) - richiesto
+     * esplicitamente un modo per rimandarlo così com'è.
+     */
+    public function test_an_already_sent_report_can_be_sent_again(): void
+    {
+        $sender = User::factory()->create(['role' => 'user']);
+        $sender->givePermissionTo('monitoring_reports.send');
+        $customer = Customer::factory()->create(['email' => 'principale@cliente.it']);
+        $report = MonitoringReport::factory()->for($customer)->create(['status' => 'sent', 'sent_at' => now()->subDay()]);
+
+        Mail::shouldReceive('html')->once()->andReturnUsing(function ($body, $callback) {
+            $message = \Mockery::mock(Message::class);
+            $message->shouldReceive('to')->once()->andReturnSelf();
+            $message->shouldReceive('subject')->once()->andReturnSelf();
+            $message->shouldReceive('attachData')->once()->andReturnSelf();
+            $callback($message);
+        });
+
+        $this->actingAs($sender)
+            ->post(route('monitoring-reports.workflow', [$report, 'send']), ['recipients' => ['principale@cliente.it']])
+            ->assertRedirect();
+
+        $this->assertSame('sent', $report->fresh()->status);
+    }
+
+    public function test_sending_without_any_recipient_selected_is_rejected(): void
+    {
+        $sender = User::factory()->create(['role' => 'user']);
+        $sender->givePermissionTo('monitoring_reports.send');
+        $customer = Customer::factory()->create(['email' => 'principale@cliente.it']);
+        $report = MonitoringReport::factory()->for($customer)->create(['status' => 'approved']);
+
+        $this->actingAs($sender)->post(route('monitoring-reports.workflow', [$report, 'send']), [
+            'recipients' => [],
+        ])->assertStatus(422);
+
+        $this->assertSame('approved', $report->fresh()->status);
+    }
+
+    public function test_an_alert_becomes_a_work_order_only_after_confirmed_request(): void
+    {
+        $user = User::factory()->create(['role' => 'user']);
+        $user->givePermissionTo('alerts.create_work_order');
+        $customer = Customer::factory()->create();
+        $site = CustomerSite::factory()->for($customer)->create();
+        $alert = SystemAlert::factory()->for($customer)->create();
+
+        $this->assertDatabaseCount('work_orders', 0);
+
+        $this->actingAs($user)->post(route('system-alerts.work-order', $alert), [
+            'customer_site_id' => $site->id,
+            'title' => 'Controllare il server',
+            'description' => 'Verificare il problema segnalato.',
+        ])->assertRedirect(route('clients.show', $customer));
+
+        $this->assertDatabaseHas('work_orders', ['customer_site_id' => $site->id, 'title' => 'Controllare il server']);
+        $this->assertSame('converted', $alert->fresh()->status);
+        $this->assertNotNull($alert->fresh()->work_order_id);
+    }
+
+    public function test_an_approver_can_authorize_a_future_automatic_send_without_send_permission(): void
+    {
+        $this->travelTo('2026-09-10 10:00:00');
+        $approver = User::factory()->create(['role' => 'user']);
+        $approver->givePermissionTo('monitoring_reports.approve');
+        $report = MonitoringReport::factory()->create(['status' => 'prepared']);
+
+        $this->actingAs($approver)->post(route('monitoring-reports.workflow', [$report, 'approve']), [
+            'auto_send' => '1',
+            'auto_send_day' => 15,
+        ])->assertRedirect();
+
+        $fresh = $report->fresh();
+        $this->assertSame('approved', $fresh->status);
+        $this->assertSame('2026-09-15 00:00:00', $fresh->scheduled_send_at->format('Y-m-d H:i:s'));
+        $this->assertSame('html', $fresh->scheduled_send_format);
+        $this->assertSame($approver->id, $fresh->auto_send_authorized_by);
+
+        Mail::shouldReceive('html')->once();
+        $this->travelTo('2026-09-15 00:05:00');
+        $this->artisan('monitoring-reports:send-scheduled')->assertSuccessful();
+
+        $fresh = $report->fresh();
+        $this->assertSame('sent', $fresh->status);
+        $this->assertSame($approver->id, $fresh->sent_by);
+        $this->assertNull($fresh->scheduled_send_at);
+    }
+
+    /**
+     * Il guard su locked_by/locked_until resta nel codice (SendMonitoring
+     * Report, SendScheduledMonitoringReports) anche dopo la separazione
+     * dall'Editor Documentale (10/09/2026) - questi campi non vengono più
+     * scritti da nessuna route (l'unica che lo faceva, l'edit del report,
+     * non esiste più), ma il guard stesso resta valido difensivamente:
+     * questo test lo verifica impostando il lock direttamente, non più
+     * passando dall'editor.
+     */
+    public function test_a_scheduled_report_is_not_sent_while_locked(): void
+    {
+        Mail::shouldReceive('html')->never();
+        $report = MonitoringReport::factory()->create([
+            'status' => 'approved',
+            'scheduled_send_at' => now()->subMinute(),
+            'scheduled_send_format' => 'html',
+            'auto_send_authorized_by' => User::factory(),
+            'auto_send_authorized_at' => now()->subDay(),
+            'locked_by' => User::factory(),
+            'locked_until' => now()->addMinutes(5),
+        ]);
+
+        $this->artisan('monitoring-reports:send-scheduled')->assertSuccessful();
+
+        $this->assertSame('approved', $report->fresh()->status);
+        $this->assertNotNull($report->fresh()->scheduled_send_at);
+    }
+
+    public function test_a_user_with_delete_permission_can_delete_a_draft_report(): void
+    {
+        $user = User::factory()->create(['role' => 'user']);
+        $user->givePermissionTo('monitoring_reports.delete');
+        $customer = Customer::factory()->create();
+        $report = MonitoringReport::factory()->create(['customer_id' => $customer->id]);
+
+        $response = $this->actingAs($user)->delete(route('monitoring-reports.destroy', $report));
+
+        $response->assertRedirect(route('clients.show', $customer));
+        $this->assertDatabaseMissing('monitoring_reports', ['id' => $report->id]);
+    }
+
+    public function test_a_sent_report_cannot_be_deleted(): void
+    {
+        $user = User::factory()->create(['role' => 'user']);
+        $user->givePermissionTo('monitoring_reports.delete');
+        $report = MonitoringReport::factory()->create(['status' => 'sent']);
+
+        $this->actingAs($user)->delete(route('monitoring-reports.destroy', $report))->assertStatus(409);
+        $this->assertDatabaseHas('monitoring_reports', ['id' => $report->id]);
+    }
+
+    /**
+     * "Archivia dati grezzi": con la scansione ogni 3 ore i MachineReport
+     * sorgente si accumulano molto più in fretta - richiesto esplicitamente
+     * un modo per zipparli e liberare spazio, mai automatico. Il report
+     * finale (content/html) deve restare intatto dopo l'archiviazione.
+     */
+    public function test_archiving_raw_data_zips_and_deletes_the_source_reports_but_keeps_the_final_report(): void
+    {
+        $user = User::factory()->create(['role' => 'user']);
+        $user->givePermissionTo('monitoring_reports.delete');
+        $customer = Customer::factory()->create();
+        $machine = Machine::query()->create(['customer_id' => $customer->id, 'machine_id' => 'pc-01', 'platform' => 'windows']);
+        $source = MachineReport::query()->create([
+            'customer_id' => $customer->id,
+            'machine_id' => $machine->id,
+            'payload' => ['data' => ['computers_all' => []]],
+            'generated_at' => now(),
+        ]);
+        $report = MonitoringReport::query()->where('customer_id', $customer->id)->sole();
+        $originalHtml = app(BusinessInsightArchiver::class)->readArchivedHtml($report);
+
+        $response = $this->actingAs($user)->post(route('monitoring-reports.archive-raw-data', $report));
+
+        $response->assertRedirect(route('monitoring-reports.show', $report));
+        $this->assertDatabaseMissing('machine_reports', ['id' => $source->id]);
+        $fresh = $report->fresh();
+        $this->assertNotNull($fresh->raw_data_archive_path);
+        $this->assertNotNull($fresh->raw_data_archived_at);
+        $this->assertSame($originalHtml, app(BusinessInsightArchiver::class)->readArchivedHtml($fresh));
+
+        $this->actingAs($user)
+            ->get(route('monitoring-reports.raw-data-archive', $fresh))
+            ->assertOk()
+            ->assertHeader('content-type', 'application/zip');
+    }
+
+    public function test_archiving_a_report_with_no_sources_left_shows_an_error_instead_of_an_empty_zip(): void
+    {
+        $user = User::factory()->create(['role' => 'user']);
+        $user->givePermissionTo('monitoring_reports.delete');
+        $report = MonitoringReport::factory()->create(['source_data' => null]);
+
+        $response = $this->actingAs($user)->post(route('monitoring-reports.archive-raw-data', $report));
+
+        $response->assertRedirect();
+        $this->assertNull($report->fresh()->raw_data_archive_path);
+    }
+
+    public function test_regenerate_rebuilds_the_report_using_only_the_latest_report_per_machine(): void
+    {
+        $user = User::factory()->create(['role' => 'user']);
+        $user->givePermissionTo('monitoring_reports.delete');
+        $customer = Customer::factory()->create();
+        $machine = Machine::query()->create([
+            'customer_id' => $customer->id,
+            'machine_id' => 'srv-01',
+            'hostname' => 'SRV-01',
+            'platform' => 'linux',
+        ]);
+        MachineReport::query()->create([
+            'customer_id' => $customer->id,
+            'machine_id' => $machine->id,
+            'payload' => ['disk_percent' => 10],
+            'status' => 'ok',
+            'generated_at' => now()->startOfMonth()->addDay(),
+        ]);
+        MachineReport::query()->create([
+            'customer_id' => $customer->id,
+            'machine_id' => $machine->id,
+            'payload' => ['disk_percent' => 99],
+            'status' => 'critical',
+            'generated_at' => now()->startOfMonth()->addDays(2),
+        ]);
+        $report = MonitoringReport::query()->where('customer_id', $customer->id)->sole();
+        $report->update(['html' => $report->html.'<p>Testo scritto a mano da buttare.</p>']);
+
+        $response = $this->actingAs($user)->post(route('monitoring-reports.regenerate', $report));
+
+        $response->assertRedirect(route('monitoring-reports.show', $report));
+        $fresh = $report->fresh();
+        $this->assertSame('draft', $fresh->status);
+        $documentHtml = app(BusinessInsightArchiver::class)->readArchivedHtml($fresh) ?? '';
+        $this->assertSame(1, substr_count($documentHtml, 'Controllo macchina: SRV-01'));
+        $this->assertStringContainsString('critical', $documentHtml);
+        $this->assertStringNotContainsString('Testo scritto a mano da buttare.', $documentHtml);
+    }
+
+    public function test_the_print_route_renders_the_complete_html_document(): void
+    {
+        $user = User::factory()->create();
+        $user->givePermissionTo('monitoring_reports.view');
+        $customer = Customer::factory()->create();
+        $report = MonitoringReport::factory()->create([
+            'customer_id' => $customer->id,
+            'html' => '<h2>Riepilogo PC monitorati</h2>'
+                .'<table><tr><td class="rating-ok">3</td><td class="rating-critical">1</td></tr></table>'
+                .'<table><tr>'.'<td class="status-square-5">5</td></tr></table>',
+            'pc_status_summary' => ['total' => 4, 'ok' => 3, 'medium' => 0, 'critical' => 1, 'nd' => 0],
+            'security_summary' => ['problems' => 2, 'ssl_warnings' => 1, 'ssl_errors' => 0],
+            'activity_summary' => ['buckets' => ['0-2h' => 1, '2-4h' => 2, '4-6h' => 1, '6-8h' => 0, '8h+' => 0, 'N/D' => 0], 'average' => 3.2],
+        ]);
+
+        $response = $this->actingAs($user)->get(route('monitoring-reports.print', $report));
+
+        $response->assertOk();
+        $response->assertHeader('Content-Type', 'text/html; charset=UTF-8');
+        $response->assertSee('Stampa / Salva come PDF');
+        $response->assertSee('window.print()', false);
+        $response->assertSee('Grafica di sfondo');
+        $response->assertSee('Intestazioni e piè di pagina');
+        $response->assertSee('@page:first', false);
+        $response->assertSee('class="document-content"', false);
+        // Branding Manager (10/09/2026): il logo - anche quello di
+        // default Wi-Fire quando il cliente non ne ha uno proprio - viene
+        // sempre incorporato come data URI, mai più un file esterno
+        // referenziato (il documento deve restare autonomo).
+        $response->assertSee('src="data:image/png;base64,', false);
+        $response->assertSee('height: 130px', false);
+        $response->assertSee('<h2>Riepilogo</h2>', false);
+        $response->assertSee('glance-table', false);
+        $response->assertSee('PC monitorati');
+        $response->assertDontSee('Riepilogo a colpo');
+    }
+
+    /**
+     * Fase 1 "Wi-Fire Business Insight": la copertina direzionale deve
+     * comparire PRIMA del report esistente, senza sostituirlo - richiesto
+     * esplicitamente ("preservare completamente il report esistente").
+     */
+    public function test_the_print_page_shows_the_executive_dashboard_before_the_existing_report(): void
+    {
+        $user = User::factory()->create();
+        $user->givePermissionTo('monitoring_reports.view');
+        $customer = Customer::factory()->create();
+        $report = MonitoringReport::factory()->create([
+            'customer_id' => $customer->id,
+            'html' => '<h2>Riepilogo PC monitorati</h2>',
+            'pc_status_summary' => ['total' => 4, 'ok' => 3, 'medium' => 0, 'critical' => 1, 'nd' => 0],
+        ]);
+
+        $response = $this->actingAs($user)->get(route('monitoring-reports.print', $report));
+
+        $response->assertOk();
+        $response->assertSee('Executive Overview');
+        $response->assertSee('Cosa richiede attenzione');
+        // La copertina viene PRIMA del vecchio riepilogo, non lo sostituisce.
+        $html = $response->getContent();
+        $this->assertLessThan(strpos($html, '<h2>Riepilogo</h2>'), strpos($html, 'Executive Overview'));
+        $response->assertSee('<h2>Riepilogo</h2>', false);
+    }
+
+    public function test_the_old_server_pdf_route_no_longer_exists(): void
+    {
+        $user = User::factory()->create();
+        $user->givePermissionTo('monitoring_reports.view');
+        $report = MonitoringReport::factory()->create();
+
+        $this->actingAs($user)
+            ->get("/monitoring-reports/{$report->id}/pdf")
+            ->assertNotFound();
+    }
+
+    /**
+     * Report salvati PRIMA dell'aggiunta di inactivity/excluded_from_total
+     * (9 settembre 2026) hanno un presence_summary col formato vecchio -
+     * senza fallback nella vista, la pagina va in 500 finché il report non
+     * si ricalcola da solo (bug reale, causato proprio da questa modifica
+     * e trovato subito dopo il deploy in produzione).
+     */
+    public function test_a_presence_summary_saved_before_the_inactivity_column_does_not_crash_the_page(): void
+    {
+        $report = MonitoringReport::factory()->create([
+            'presence_summary' => [[
+                'user' => 'DEVIVO\\mario',
+                'first' => '01/09/2026',
+                'last' => '01/09/2026',
+                'total_hours' => '8h 0m',
+                'daily_average' => '8h 0m',
+                'quality_label' => 'Perfetto (1/1)',
+                'quality_tier' => 'ok',
+                'entries' => [[
+                    'pc' => 'PC-MARIO', 'start' => '01/09/2026 07:00', 'end' => '01/09/2026 15:00',
+                    'duration' => '8h 0m', 'quality' => 'Completa',
+                ]],
+            ]],
+        ]);
+
+        $html = view('monitoring-reports.print', ['report' => $report])->render();
+
+        $this->assertStringContainsString('N/D', $html);
+    }
+
+    /**
+     * Scelta ribaltata esplicitamente il 10/09/2026 (revisione Fase 1 di
+     * "Wi-Fire Business Insight", sezione 5 - "dare immediatamente la
+     * sensazione di un documento professionale"): prima la data di
+     * generazione era volutamente assente, ora richiesta in intestazione
+     * insieme a versione e sottotitolo.
+     */
+    public function test_the_print_document_header_shows_the_period_and_the_generation_date(): void
+    {
+        $report = MonitoringReport::factory()->create([
+            'period_start' => '2026-09-01',
+            'period_end' => '2026-09-30',
+        ]);
+
+        $html = view('monitoring-reports.print', ['report' => $report])->render();
+
+        $this->assertStringContainsString('Periodo: Settembre 2026', $html);
+        $this->assertStringContainsString('Generato il', $html);
+        $this->assertStringContainsString('Wi-Fire Business Insight', $html);
+        $this->assertStringContainsString('Report Direzionale', $html);
+    }
+
+    public function test_status_cells_keep_their_color_on_even_table_rows(): void
+    {
+        $report = MonitoringReport::factory()->create();
+
+        $printHtml = view('monitoring-reports.print', ['report' => $report])->render();
+        $webCss = file_get_contents(resource_path('css/app.css'));
+
+        $this->assertStringContainsString(
+            'tbody tr:nth-child(even) td.status-square-5, td.status-square-5',
+            $printHtml
+        );
+        $this->assertStringContainsString(
+            '.report-editor .tiptap tbody tr:nth-child(even) td.status-square-5',
+            $webCss
+        );
+    }
+
+    /** Il riepilogo sicurezza resta gestionale e non entra nel documento inviato. */
+    public function test_the_print_template_never_includes_the_security_summary_chart(): void
+    {
+        $report = MonitoringReport::factory()->create([
+            'security_summary' => ['problems' => 2, 'ssl_warnings' => 1, 'ssl_errors' => 0],
+        ]);
+
+        $html = view('monitoring-reports.print', ['report' => $report])->render();
+
+        $this->assertStringNotContainsString('<h2>Sicurezza e rete</h2>', $html);
+    }
+
+    /**
+     * "Le Cartelle rappresentano ormai il repository ufficiale... ritengo
+     * corretto che il report consenta di raggiungere direttamente il
+     * documento ufficiale" (richiesto esplicitamente, 10/09/2026). Il link
+     * appare solo se il documento è stato davvero archiviato (root, che ha
+     * sempre accesso 'manage' alle Cartelle di ogni cliente).
+     */
+    public function test_the_report_page_links_to_the_archived_document_once_it_exists(): void
+    {
+        $driveRoot = sys_get_temp_dir().DIRECTORY_SEPARATOR.'wifire-report-archive-link-'.Str::uuid();
+        config(['filesystems.customer_drive_root' => $driveRoot]);
+
+        $root = User::factory()->create(['role' => 'root']);
+        $customer = Customer::factory()->create();
+        $report = MonitoringReport::factory()->for($customer)->create();
+
+        $beforeArchiving = $this->actingAs($root)->get(route('monitoring-reports.show', $report));
+        $beforeArchiving->assertOk()->assertDontSee('Apri documento archiviato');
+
+        app(BusinessInsightArchiver::class)->archive($report, '<h1>Report</h1>');
+
+        $afterArchiving = $this->actingAs($root)->get(route('monitoring-reports.show', $report));
+        $afterArchiving->assertOk()->assertSee('Apri Business Insight');
+
+        File::deleteDirectory($driveRoot);
+    }
+
+    public function test_report_page_uses_the_archived_html_instead_of_the_legacy_database_copy(): void
+    {
+        $driveRoot = sys_get_temp_dir().DIRECTORY_SEPARATOR.'wifire-report-repository-read-'.Str::uuid();
+        config(['filesystems.customer_drive_root' => $driveRoot]);
+
+        $user = User::factory()->create();
+        $user->givePermissionTo('monitoring_reports.view');
+        $customer = Customer::factory()->create();
+        $report = MonitoringReport::factory()->for($customer)->create([
+            'html' => '<p>Vecchia copia nel database</p>',
+        ]);
+
+        app(BusinessInsightArchiver::class)->archive($report, '<p>Documento ufficiale nel repository</p>');
+
+        $response = $this->actingAs($user)->get(route('monitoring-reports.show', $report));
+
+        $response->assertOk();
+        $response->assertSee('Apri Business Insight');
+        $response->assertDontSee('Documento ufficiale nel repository');
+        $response->assertDontSee('Vecchia copia nel database');
+
+        File::deleteDirectory($driveRoot);
+    }
+
+    /**
+     * Stessa idea di "Sicurezza e rete": gli apparati di rete sono un dato
+     * tecnico utile a chi gestisce il cliente, non da mandare nel report
+     * che il cliente riceve - visibile solo nella pagina di gestione.
+     */
+    public function test_the_management_page_does_not_embed_report_sections_or_html(): void
+    {
+        $user = User::factory()->create();
+        $user->givePermissionTo('monitoring_reports.view');
+        $devices = [[
+            'name' => 'Switch PoE UBNT', 'ip' => '192.168.1.2',
+            'status_tier' => 'ok', 'status_label' => 'OK',
+            'firmware_current' => '2.18', 'firmware_tier' => 'critical', 'firmware_label' => 'Da aggiornare (ultima: 7.23.4)',
+            'problems_tier' => 'ok', 'problems' => 'Nessuno',
+        ]];
+        $report = MonitoringReport::factory()->create(['network_devices_summary' => $devices]);
+
+        $response = $this->actingAs($user)->get(route('monitoring-reports.show', $report));
+        $printHtml = view('monitoring-reports.print', ['report' => $report])->render();
+
+        $response->assertOk();
+        $response->assertDontSee('Apparati di rete monitorati (1)');
+        $response->assertDontSee('Switch PoE UBNT');
+        $this->assertStringNotContainsString('Apparati di rete', $printHtml);
+        $this->assertStringNotContainsString('Switch PoE UBNT', $printHtml);
+    }
+
+    /**
+     * Richiesta esplicita: la legenda (OK/Medio/Critico/N-D) sopra la
+     * torta invece che a fianco, per lasciare spazio a Media ore e
+     * Sicurezza e rete affiancati sulla stessa riga.
+     */
+    public function test_the_management_page_shows_workspace_data_instead_of_report_charts(): void
+    {
+        $user = User::factory()->create();
+        $user->givePermissionTo('monitoring_reports.view');
+        $report = MonitoringReport::factory()->create([
+            'pc_status_summary' => ['total' => 4, 'ok' => 3, 'medium' => 0, 'critical' => 1, 'nd' => 0],
+            'security_summary' => ['problems' => 2, 'ssl_warnings' => 1, 'ssl_errors' => 0],
+            'activity_summary' => ['buckets' => ['0-2h' => 1, '2-4h' => 2, '4-6h' => 1, '6-8h' => 0, '8h+' => 0, 'N/D' => 0], 'average' => 3.2],
+        ]);
+
+        $response = $this->actingAs($user)->get(route('monitoring-reports.show', $report));
+
+        $response->assertOk();
+        $response->assertSee('Snapshot analytics');
+        $response->assertSee('PC monitorati nel periodo');
+        $response->assertDontSee('<table class="chart-row">', false);
+        $response->assertDontSee('Distribuzione stato PC');
+    }
+}

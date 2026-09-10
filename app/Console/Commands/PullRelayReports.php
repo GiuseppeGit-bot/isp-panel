@@ -1,0 +1,133 @@
+<?php
+
+namespace App\Console\Commands;
+
+use App\Models\Machine;
+use App\Models\MachineReport;
+use App\Support\RelayEnvelopeCryptor;
+use Illuminate\Console\Attributes\Description;
+use Illuminate\Console\Attributes\Signature;
+use Illuminate\Console\Command;
+use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Storage;
+use JsonException;
+use Throwable;
+
+#[Signature('relay:pull-reports {--limit=25}')]
+#[Description('Scarica, verifica e importa nel gestionale i report cifrati presenti sul proxy cloud')]
+class PullRelayReports extends Command
+{
+    public function handle(RelayEnvelopeCryptor $cryptor): int
+    {
+        $relayUrl = rtrim((string) config('services.relay.url'), '/');
+        $controlToken = (string) config('services.relay.control_token');
+        if ($relayUrl === '' || $controlToken === '') {
+            return self::SUCCESS;
+        }
+
+        $limit = min(max((int) $this->option('limit'), 1), 100);
+        $response = Http::acceptJson()
+            ->withToken($controlToken)
+            ->connectTimeout(5)
+            ->timeout(30)
+            ->retry(3, 500)
+            ->get($relayUrl.'/api/relay/control/reports', ['limit' => $limit]);
+
+        if ($response->failed()) {
+            $this->error('Scaricamento relay fallito: HTTP '.$response->status());
+
+            return self::FAILURE;
+        }
+
+        $acknowledged = [];
+        foreach ($response->json('reports', []) as $queuedReport) {
+            try {
+                $plaintext = $cryptor->decryptString($queuedReport['envelope']);
+                if (! hash_equals(strtolower($queuedReport['content_sha256']), hash('sha256', $plaintext))) {
+                    throw new JsonException('Hash del report relay non valido.');
+                }
+
+                $decoded = json_decode($plaintext, true, flags: JSON_THROW_ON_ERROR);
+                $this->storeReport($queuedReport, $decoded);
+                $acknowledged[] = $queuedReport['uuid'];
+            } catch (Throwable $exception) {
+                report($exception);
+                $this->warn('Report relay non importato: '.($queuedReport['uuid'] ?? 'senza UUID'));
+            }
+        }
+
+        if ($acknowledged !== []) {
+            Http::acceptJson()
+                ->withToken($controlToken)
+                ->timeout(20)
+                ->retry(3, 500)
+                ->post($relayUrl.'/api/relay/control/reports/acknowledge', ['uuids' => $acknowledged])
+                ->throw();
+        }
+
+        $this->info('Report importati dal relay: '.count($acknowledged));
+
+        return self::SUCCESS;
+    }
+
+    /**
+     * @param  array<string, mixed>  $queuedReport
+     * @param  array<string, mixed>  $decoded
+     */
+    private function storeReport(array $queuedReport, array $decoded): void
+    {
+        if (MachineReport::query()->where('relay_uuid', $queuedReport['uuid'])->exists()) {
+            return;
+        }
+
+        $machine = Machine::query()
+            ->with('customer')
+            ->where('machine_id', $queuedReport['machine_id'])
+            ->firstOrFail();
+        if ((int) $queuedReport['external_customer_id'] !== $machine->customer_id) {
+            throw new JsonException('Cliente del report relay non valido.');
+        }
+
+        $report = $decoded['report'] ?? null;
+        if (! is_array($report) || ! is_array($report['payload'] ?? null)) {
+            throw new JsonException('Contenuto del report relay non valido.');
+        }
+
+        $pdfPath = null;
+        if (filled($decoded['pdf_base64'] ?? null)) {
+            $pdf = base64_decode((string) $decoded['pdf_base64'], true);
+            if ($pdf === false || ! str_starts_with($pdf, '%PDF-')) {
+                throw new JsonException('PDF relay non valido.');
+            }
+            $pdfPath = 'machine-reports/'.$queuedReport['uuid'].'.pdf';
+            Storage::disk('local')->put($pdfPath, $pdf);
+        }
+
+        MachineReport::query()->create([
+            'relay_uuid' => $queuedReport['uuid'],
+            'customer_id' => $machine->customer_id,
+            'machine_id' => $machine->id,
+            'report_type' => $report['report_type'] ?? 'periodic',
+            'status' => $report['status'] ?? 'received',
+            'summary' => $report['summary'] ?? [],
+            'payload' => $report['payload'],
+            'pdf_path' => $pdfPath,
+            'severity' => $report['severity'] ?? null,
+            'generated_at' => $report['generated_at'] ?? $queuedReport['generated_at'],
+            'relay_received_at' => now(),
+        ]);
+
+        $machine->update([
+            'status' => 'online',
+            'license_valid' => true,
+            'is_online' => true,
+            'last_seen_at' => now(),
+            'last_report_at' => now(),
+        ]);
+        // Come per l'endpoint diretto /agent/report: un report arrivato dal
+        // relay è sempre la scansione completa - toglie la richiesta
+        // pendente e registra il mese (Machine::shouldRunFullCheck()). Il
+        // prossimo relay:sync-machines porterà il flag aggiornato al proxy.
+        $machine->markFullCheckCompleted();
+    }
+}

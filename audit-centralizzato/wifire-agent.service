@@ -1,0 +1,39 @@
+[Unit]
+Description=Wifire ADMonitor Agent
+Documentation=https://wifire.local/docs/agent
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=wifire-agent
+Group=wifire-agent
+WorkingDirectory=/opt/wifire-agent
+
+# Variabili di ambiente
+EnvironmentFile=/etc/wifire-agent/agent.conf
+
+# Comando di avvio
+ExecStart=/opt/wifire-agent/WifireAgent --service
+
+# Riavvio automatico
+Restart=always
+RestartSec=10
+StartLimitInterval=60
+StartLimitBurst=5
+
+# Limiti e sicurezza
+StandardOutput=journal
+StandardError=journal
+SyslogIdentifier=wifire-agent
+LimitNOFILE=65535
+
+# Hardening
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+ReadWritePaths=/var/lib/wifire-agent
+
+[Install]
+WantedBy=multi-user.target

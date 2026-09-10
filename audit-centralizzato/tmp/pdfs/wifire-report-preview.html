@@ -1,0 +1,162 @@
+<!doctype html><html lang="it"><head><meta charset="utf-8"><style>
+    @page { size: A4; margin: 14mm 15mm 13mm; }
+    * { box-sizing: border-box; }
+    body { margin: 0; color: #172033; font-family: Arial, Helvetica, sans-serif; font-size: 10.5pt; }
+    .page { min-height: 266mm; page-break-after: always; position: relative; }
+    .page:last-child { page-break-after: auto; }
+    .page-number { position: absolute; right: 0; top: 0; color: #7d879c; font-size: 9pt; }
+    h1 { margin: 0; font-size: 23pt; color: #111827; }
+    .subtitle { margin-top: 5px; color: #71809d; font-size: 9.5pt; }
+    .summary-grid { display: table; width: 100%; table-layout: fixed; margin-top: 24px; border: 1px solid #dbe5f4; }
+    .summary-card { display: table-cell; text-align: center; padding: 18px 8px; border-right: 1px solid #dbe5f4; }
+    .summary-card:last-child { border-right: 0; }
+    .summary-label { color: #8b9ab4; font-size: 8pt; font-weight: bold; letter-spacing: 1.3px; }
+    .summary-value { margin-top: 8px; font-size: 27pt; font-weight: bold; color: #111827; }
+    .summary-note { margin-top: 5px; color: #8b9ab4; font-size: 8pt; }
+    .panel { margin-top: 22px; padding: 18px 20px; border: 1px solid #dbe5f4; border-radius: 13px; }
+    .panel h2 { margin: 0 0 13px; font-size: 12pt; text-transform: uppercase; }
+    .rating-table { width: 100%; border-collapse: collapse; }
+    .rating-table th, .rating-table td { padding: 9px 7px; border-bottom: 1px solid #e4ecf8; text-align: left; }
+    .rating-table th { color: #68758d; font-size: 8.5pt; }
+    .rating-grid { display: table; width: 100%; table-layout: fixed; margin-top: 18px; }
+    .rating-cell { display: table-cell; text-align: center; border-right: 1px solid #e4ecf8; }
+    .rating-cell:last-child { border-right: 0; }
+    .rating-name { color: #66758f; font-weight: bold; }
+    .rating-count { margin-top: 8px; color: #111827; font-size: 20pt; font-weight: bold; }
+    .rating-legend { display: table; width: 100%; table-layout: fixed; margin-top: 22px; color: #64718a; font-size: 8.5pt; }
+    .rating-legend span { display: table-cell; padding-right: 12px; }
+    .host-title { padding-top: 5px; padding-right: 50px; }
+    .host-title h1 { font-size: 19pt; }
+    .badge { display: inline-block; margin-top: 8px; padding: 5px 12px; border-radius: 12px; font-size: 9pt; font-weight: bold; }
+    .badge.ok { color: #137a47; background: #e9f8ef; }
+    .badge.medium { color: #9b6200; background: #fff4d9; }
+    .badge.critical { color: #b42318; background: #ffe8e6; }
+    .badge.unknown { color: #5f6b7d; background: #eef2f7; }
+    .host-grid { display: table; width: 100%; margin-top: 18px; table-layout: fixed; }
+    .host-cell { display: table-cell; width: 33.33%; vertical-align: top; padding-right: 12px; }
+    .label { color: #7d899f; font-size: 8pt; font-weight: bold; text-transform: uppercase; letter-spacing: .8px; }
+    .value { margin-top: 5px; font-size: 10pt; line-height: 1.45; }
+    .section { margin-top: 14px; border-top: 1px solid #dbe5f4; padding-top: 11px; }
+    .section-title { display: inline-block; width: 25%; vertical-align: top; color: #62708b; font-size: 8.5pt; font-weight: bold; letter-spacing: .7px; }
+    .section-body { display: inline-block; width: 73%; line-height: 1.5; }
+    ul { margin: 0; padding-left: 18px; }
+    li { margin-bottom: 5px; }
+    .empty { margin: 0; color: #68758d; }
+    .evaluation { margin-top: 18px; padding: 14px 16px; background: #f5f8fd; border-left: 4px solid #4f86e8; line-height: 1.55; }
+    .footer { position: absolute; bottom: 0; left: 0; right: 0; border-top: 1px solid #e6edf7; padding-top: 7px; color: #8b95a8; font-size: 8pt; }
+    </style></head><body>
+    <section class="page">
+      <div class="page-number">1</div>
+      <h1>Wi-Fire - Report stato PC Windows</h1>
+      <div class="subtitle">Cliente: De Vivo S.r.l. | Generato: 01/09/2026 15:00</div>
+      <div class="summary-grid">
+        <div class="summary-card"><div class="summary-label">PC MONITORATI</div><div class="summary-value">4</div><div class="summary-note">Totale host</div></div>
+        <div class="summary-card"><div class="summary-label">OK</div><div class="summary-value">3</div><div class="summary-note">Stato buono</div></div>
+        <div class="summary-card"><div class="summary-label">MEDIO</div><div class="summary-value">0</div><div class="summary-note">Da monitorare</div></div>
+        <div class="summary-card"><div class="summary-label">CRITICO</div><div class="summary-value">1</div><div class="summary-note">Intervento consigliato</div></div>
+      </div>
+      <div class="panel">
+        <h2>Distribuzione rating</h2>
+        <div class="subtitle">Conteggio per stelle (1-5) e N/D</div>
+        <div class="rating-grid">
+          <div class="rating-cell"><div class="rating-name">1&#9733;</div><div class="rating-count">0</div></div><div class="rating-cell"><div class="rating-name">2&#9733;</div><div class="rating-count">1</div></div><div class="rating-cell"><div class="rating-name">3&#9733;</div><div class="rating-count">0</div></div><div class="rating-cell"><div class="rating-name">4&#9733;</div><div class="rating-count">0</div></div><div class="rating-cell"><div class="rating-name">5&#9733;</div><div class="rating-count">3</div></div>
+          <div class="rating-cell"><div class="rating-name">N/D</div><div class="rating-count">0</div></div>
+        </div>
+        <div class="rating-legend">
+          <span><strong>OK</strong> = 5&#9733;</span>
+          <span><strong>MEDIO</strong> = 3-4&#9733;</span>
+          <span><strong>CRITICO</strong> = 1-2&#9733;</span>
+          <span><strong>N/D</strong> = metriche insufficienti</span>
+        </div>
+      </div>
+      <div class="footer">Wi-Fire | Report automatico ADMonitorPro</div>
+    </section>
+    
+        <section class="page">
+          <div class="page-number">2</div>
+          <div class="host-title">
+            <h1>WIN-DC-S</h1>
+            <div class="subtitle">Nome tecnico: WIN-DC-S</div>
+            <span class="badge ok">OK - Rating 5/5</span>
+          </div>
+          <div class="host-grid">
+            <div class="host-cell"><div class="label">IP/DNS</div><div class="value">192.168.100.101</div></div>
+            <div class="host-cell"><div class="label">Gruppi</div><div class="value">De Vivo s.r.l.</div></div>
+            <div class="host-cell"><div class="label">Monitoraggio</div><div class="value">Monitored</div></div>
+          </div>
+          <div class="section"><div class="section-title">PROBLEMI ATTIVI</div><div class="section-body"><p class="empty">Nessun problema attivo</p></div></div>
+          <div class="section"><div class="section-title">PC</div><div class="section-body">Sistema: Windows Server 2019 | Architettura: x64 | Nome PC: WIN-DC-S</div></div>
+          <div class="section"><div class="section-title">PRESTAZIONI</div><div class="section-body">Core CPU: 8 | Processi: 146 | Rete: 1 Gbps | Errori rete: 0</div></div>
+          <div class="section"><div class="section-title">DISCO</div><div class="section-body">Disco principale: liberi 70.40 GB su 200.00 GB (35.2% libero)</div></div>
+          <div class="section"><div class="section-title">RAM</div><div class="section-body">Totale 16.00 GB | Usata 8.22 GB | Libera 7.78 GB | Utilizzo 51.4%</div></div>
+          <div class="section"><div class="section-title">CPU</div><div class="section-body">Utilizzo medio 12.0%</div></div>
+          <div class="evaluation"><strong>Valutazione</strong><br>Lo spazio disponibile sul disco principale è adeguato. La memoria RAM risulta nella norma. Il carico del processore è nella norma.</div>
+          <div class="footer">Wi-Fire | De Vivo S.r.l. | 01/09/2026 15:00</div>
+        </section>
+        
+        <section class="page">
+          <div class="page-number">3</div>
+          <div class="host-title">
+            <h1>WIN-PROD-RDP</h1>
+            <div class="subtitle">Nome tecnico: WIN-PROD-RDP</div>
+            <span class="badge ok">OK - Rating 5/5</span>
+          </div>
+          <div class="host-grid">
+            <div class="host-cell"><div class="label">IP/DNS</div><div class="value">192.168.100.102</div></div>
+            <div class="host-cell"><div class="label">Gruppi</div><div class="value">De Vivo s.r.l.</div></div>
+            <div class="host-cell"><div class="label">Monitoraggio</div><div class="value">Monitored</div></div>
+          </div>
+          <div class="section"><div class="section-title">PROBLEMI ATTIVI</div><div class="section-body"><p class="empty">Nessun problema attivo</p></div></div>
+          <div class="section"><div class="section-title">PC</div><div class="section-body">Sistema: Windows Server 2022 | Architettura: x64 | Nome PC: WIN-PROD-RDP</div></div>
+          <div class="section"><div class="section-title">PRESTAZIONI</div><div class="section-body">Core CPU: 8 | Processi: 147 | Rete: 1 Gbps | Errori rete: 0</div></div>
+          <div class="section"><div class="section-title">DISCO</div><div class="section-body">Disco principale: liberi 45.60 GB su 200.00 GB (22.8% libero)</div></div>
+          <div class="section"><div class="section-title">RAM</div><div class="section-body">Totale 16.00 GB | Usata 10.80 GB | Libera 5.20 GB | Utilizzo 67.5%</div></div>
+          <div class="section"><div class="section-title">CPU</div><div class="section-body">Utilizzo medio 41.0%</div></div>
+          <div class="evaluation"><strong>Valutazione</strong><br>Lo spazio disponibile sul disco principale è adeguato. La memoria RAM risulta nella norma. Il carico del processore è nella norma.</div>
+          <div class="footer">Wi-Fire | De Vivo S.r.l. | 01/09/2026 15:00</div>
+        </section>
+        
+        <section class="page">
+          <div class="page-number">4</div>
+          <div class="host-title">
+            <h1>DESKTOP-AMATO</h1>
+            <div class="subtitle">Nome tecnico: DESKTOP-AMATO</div>
+            <span class="badge ok">OK - Rating 5/5</span>
+          </div>
+          <div class="host-grid">
+            <div class="host-cell"><div class="label">IP/DNS</div><div class="value">192.168.100.103</div></div>
+            <div class="host-cell"><div class="label">Gruppi</div><div class="value">De Vivo s.r.l.</div></div>
+            <div class="host-cell"><div class="label">Monitoraggio</div><div class="value">Monitored</div></div>
+          </div>
+          <div class="section"><div class="section-title">PROBLEMI ATTIVI</div><div class="section-body"><p class="empty">Nessun problema attivo</p></div></div>
+          <div class="section"><div class="section-title">PC</div><div class="section-body">Sistema: Windows 11 Pro | Architettura: x64 | Nome PC: DESKTOP-AMATO</div></div>
+          <div class="section"><div class="section-title">PRESTAZIONI</div><div class="section-body">Core CPU: 8 | Processi: 148 | Rete: 1 Gbps | Errori rete: 0</div></div>
+          <div class="section"><div class="section-title">DISCO</div><div class="section-body">Disco principale: liberi 96.20 GB su 200.00 GB (48.1% libero)</div></div>
+          <div class="section"><div class="section-title">RAM</div><div class="section-body">Totale 16.00 GB | Usata 7.09 GB | Libera 8.91 GB | Utilizzo 44.3%</div></div>
+          <div class="section"><div class="section-title">CPU</div><div class="section-body">Utilizzo medio 18.0%</div></div>
+          <div class="evaluation"><strong>Valutazione</strong><br>Lo spazio disponibile sul disco principale è adeguato. La memoria RAM risulta nella norma. Il carico del processore è nella norma.</div>
+          <div class="footer">Wi-Fire | De Vivo S.r.l. | 01/09/2026 15:00</div>
+        </section>
+        
+        <section class="page">
+          <div class="page-number">5</div>
+          <div class="host-title">
+            <h1>DESKTOP-BELLINI</h1>
+            <div class="subtitle">Nome tecnico: DESKTOP-BELLINI</div>
+            <span class="badge critical">CRITICO - Rating 2/5</span>
+          </div>
+          <div class="host-grid">
+            <div class="host-cell"><div class="label">IP/DNS</div><div class="value">192.168.100.104</div></div>
+            <div class="host-cell"><div class="label">Gruppi</div><div class="value">De Vivo s.r.l.</div></div>
+            <div class="host-cell"><div class="label">Monitoraggio</div><div class="value">Monitored</div></div>
+          </div>
+          <div class="section"><div class="section-title">PROBLEMI ATTIVI</div><div class="section-body"><p class="empty">Nessun problema attivo</p></div></div>
+          <div class="section"><div class="section-title">PC</div><div class="section-body">Sistema: Windows 10 Pro | Architettura: x64 | Nome PC: DESKTOP-BELLINI</div></div>
+          <div class="section"><div class="section-title">PRESTAZIONI</div><div class="section-body">Core CPU: 8 | Processi: 149 | Rete: 1 Gbps | Errori rete: 0</div></div>
+          <div class="section"><div class="section-title">DISCO</div><div class="section-body">Disco principale: liberi 17.20 GB su 200.00 GB (8.6% libero)</div></div>
+          <div class="section"><div class="section-title">RAM</div><div class="section-body">Totale 16.00 GB | Usata 13.31 GB | Libera 2.69 GB | Utilizzo 83.2%</div></div>
+          <div class="section"><div class="section-title">CPU</div><div class="section-body">Utilizzo medio 73.0%</div></div>
+          <div class="evaluation"><strong>Valutazione</strong><br>Lo spazio disponibile sul disco principale è quasi esaurito. La memoria RAM richiede attenzione. Il carico del processore è nella norma.</div>
+          <div class="footer">Wi-Fire | De Vivo S.r.l. | 01/09/2026 15:00</div>
+        </section>
+        </body></html>
