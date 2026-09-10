@@ -17,7 +17,7 @@
                 <tr>
                     <td>{{ \Illuminate\Support\Carbon::parse($day['date'])->translatedFormat('d/m/Y') }}</td>
                     <td>{{ \Illuminate\Support\Carbon::parse($day['scanned_at'])->format('H:i') }}</td>
-                    <td data-insight-key="safety_scanner" data-insight-value="{{ $day['all_clean'] ? 'Tutto ok' : 'Rilevazioni' }}" data-insight-severity="{{ $day['all_clean'] ? 'ok' : 'critical' }}" style="{{ $day['all_clean'] ? 'color:#16a34a;' : 'color:#b42318;' }} font-weight:700;">
+                    <td class="metric-{{ $day['all_clean'] ? 'ok' : 'critical' }}" data-insight-key="safety_scanner" data-insight-value="{{ $day['all_clean'] ? 'Tutto ok' : 'Rilevazioni' }}" data-insight-severity="{{ $day['all_clean'] ? 'ok' : 'critical' }}">
                         @if ($day['all_clean'])
                             Tutto ok
                         @else

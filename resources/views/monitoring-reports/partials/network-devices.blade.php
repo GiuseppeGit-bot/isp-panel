@@ -10,7 +10,7 @@
 --}}
 @if (! empty($devices))
     <h2>Apparati di rete monitorati ({{ count($devices) }})</h2>
-    <table class="network-devices-table">
+    <table class="network-devices-table v2-semantic-table">
         <thead>
             <tr>
                 <th>Nome</th>

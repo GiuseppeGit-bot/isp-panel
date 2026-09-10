@@ -419,7 +419,59 @@
         table.health-table tbody tr:hover td.status-square-5 { background: #137a47 !important; color: #fff !important; }
         table tbody tr:hover td.metric-ok { background: #e9f8ef !important; color: #0e5c36 !important; }
         table tbody tr:hover td.metric-medium { background: #fff4d9 !important; color: #7a4d00 !important; }
+        table tbody tr:hover td.metric-warning { background: #fff4d9 !important; color: #7a4d00 !important; }
         table tbody tr:hover td.metric-critical { background: #ffe8e6 !important; color: #8f1b12 !important; }
+        /* Grammatica semantica comune V2: queste regole vincono sempre su
+           zebra, hover e stili neutri. La zebra resta quindi riservata alle
+           celle senza significato operativo. */
+        table.v2-semantic-table td.metric-ok,
+        table.v2-semantic-table tbody tr:nth-child(even) td.metric-ok,
+        table.v2-semantic-table tbody tr:nth-child(odd) td.metric-ok,
+        table.v2-semantic-table tbody tr:hover td.metric-ok,
+        table td.metric-ok,
+        table tbody tr:nth-child(even) td.metric-ok,
+        table tbody tr:nth-child(odd) td.metric-ok,
+        table tbody tr:hover td.metric-ok { background: #e9f8ef !important; color: #0e5c36 !important; font-weight: 700; }
+        table.v2-semantic-table td.metric-medium,
+        table.v2-semantic-table td.metric-warning,
+        table.v2-semantic-table tbody tr:nth-child(even) td.metric-medium,
+        table.v2-semantic-table tbody tr:nth-child(odd) td.metric-medium,
+        table.v2-semantic-table tbody tr:hover td.metric-medium,
+        table.v2-semantic-table tbody tr:nth-child(even) td.metric-warning,
+        table.v2-semantic-table tbody tr:nth-child(odd) td.metric-warning,
+        table.v2-semantic-table tbody tr:hover td.metric-warning,
+        table td.metric-medium,
+        table td.metric-warning,
+        table tbody tr:nth-child(even) td.metric-medium,
+        table tbody tr:nth-child(odd) td.metric-medium,
+        table tbody tr:hover td.metric-medium,
+        table tbody tr:nth-child(even) td.metric-warning,
+        table tbody tr:nth-child(odd) td.metric-warning,
+        table tbody tr:hover td.metric-warning { background: #fff4d9 !important; color: #7a4d00 !important; font-weight: 700; }
+        table.v2-semantic-table td.metric-critical,
+        table.v2-semantic-table tbody tr:nth-child(even) td.metric-critical,
+        table.v2-semantic-table tbody tr:nth-child(odd) td.metric-critical,
+        table.v2-semantic-table tbody tr:hover td.metric-critical,
+        table td.metric-critical,
+        table tbody tr:nth-child(even) td.metric-critical,
+        table tbody tr:nth-child(odd) td.metric-critical,
+        table tbody tr:hover td.metric-critical { background: #ffe8e6 !important; color: #8f1b12 !important; font-weight: 700; }
+        table.v2-semantic-table td.metric-nd,
+        table.v2-semantic-table tbody tr:nth-child(even) td.metric-nd,
+        table.v2-semantic-table tbody tr:nth-child(odd) td.metric-nd,
+        table.v2-semantic-table tbody tr:hover td.metric-nd,
+        table td.metric-nd,
+        table tbody tr:nth-child(even) td.metric-nd,
+        table tbody tr:nth-child(odd) td.metric-nd,
+        table tbody tr:hover td.metric-nd { background: #eceef4 !important; color: #383d59 !important; font-weight: 700; }
+        table.v2-semantic-table td.metric-info,
+        table.v2-semantic-table tbody tr:nth-child(even) td.metric-info,
+        table.v2-semantic-table tbody tr:nth-child(odd) td.metric-info,
+        table.v2-semantic-table tbody tr:hover td.metric-info,
+        table td.metric-info,
+        table tbody tr:nth-child(even) td.metric-info,
+        table tbody tr:nth-child(odd) td.metric-info,
+        table tbody tr:hover td.metric-info { background: var(--brand-secondary) !important; color: var(--brand-primary) !important; font-weight: 700; }
         table.health-table td.status-nd,
         table.health-table tbody tr:nth-child(even) td.status-nd,
         table.health-table tbody tr:nth-child(odd) td.status-nd,
