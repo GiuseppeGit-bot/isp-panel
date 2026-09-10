@@ -24,7 +24,7 @@
     };
     function openPanel() { root.classList.add('is-open'); panel.removeAttribute('hidden'); }
     function closePanel() { root.classList.remove('is-open'); panel.setAttribute('hidden', ''); content.setAttribute('hidden', ''); }
-    root.querySelector('[data-tutorial-open]').addEventListener('click', openPanel);
+    root.querySelectorAll('[data-tutorial-open]').forEach(function (button) { button.addEventListener('click', openPanel); });
     root.querySelectorAll('[data-tutorial-close]').forEach(function (el) { el.addEventListener('click', closePanel); });
     root.querySelectorAll('[data-tutorial-action]').forEach(function (button) { button.addEventListener('click', function () { var action = button.dataset.tutorialAction; if (action === 'tour') { closePanel(); startTour(); return; } if (action === 'point') { closePanel(); document.body.classList.add('v2-point-mode'); document.querySelectorAll('.document-content h2,.document-content h3,.document-content table td,.document-content th,.document-content li,.document-content summary,.v2-hero,.v2-health-score,.v2-kpi-grid .glance-card,.v2-executive > *').forEach(function (el) { el.setAttribute('data-tutorial-point', 'true'); }); return; } }); });
     var steps = [

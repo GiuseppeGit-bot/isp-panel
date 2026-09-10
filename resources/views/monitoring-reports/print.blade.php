@@ -313,7 +313,8 @@
         .v2-nav { position: sticky; top: 16px; z-index: 5; display: flex; align-items: center; gap: 8px; margin-bottom: 18px; padding: 8px 10px; border: 1px solid var(--v2-line); border-radius: 14px; background: rgba(255,255,255,.92); box-shadow: 0 8px 28px rgba(15,42,94,.08); backdrop-filter: blur(12px); }
         .v2-nav a { color: var(--v2-muted); text-decoration: none; font-size: 9pt; font-weight: 600; padding: 7px 10px; border-radius: 8px; transition: background .2s ease, color .2s ease; }
         .v2-nav a:hover { color: var(--brand-primary); background: var(--brand-secondary); }
-        .v2-nav button { margin-left: auto; border: 1px solid var(--v2-line); border-radius: 8px; background: #fff; color: var(--brand-primary); cursor: pointer; font: inherit; font-size: 8pt; font-weight: 700; padding: 7px 10px; }
+        .v2-nav button { border: 1px solid var(--v2-line); border-radius: 8px; background: #fff; color: var(--brand-primary); cursor: pointer; font: inherit; font-size: 8pt; font-weight: 700; padding: 7px 10px; }
+        .v2-nav #v2-focus-toggle { margin-left: auto; }
         .v2-nav button:hover { background: var(--brand-secondary); }
         body.v2-focus-mode { background: #eef4ff; }
         body.v2-focus-mode .v2-app-shell { max-width: 980px; }
@@ -418,6 +419,7 @@
     <div class="v2-app-shell">
         <nav class="v2-nav no-print" aria-label="Navigazione Business Insight">
             <a href="#overview">Panoramica</a><a href="#comparison">Confronto</a><a href="#trend">Trend</a><a href="#details">Dettagli</a>
+            <button type="button" class="v2-tutorial-nav-button" data-tutorial-open>Tutorial</button>
             <button type="button" id="v2-focus-toggle" aria-pressed="false">Modalità focus</button>
         </nav>
     <header>
@@ -542,8 +544,18 @@
             function showTip(event) { var el = event.currentTarget, text = el.getAttribute('data-v2-tip'); if (!text) return; tip = document.createElement('div'); tip.className = 'v2-hover-tip'; tip.textContent = text; document.body.appendChild(tip); moveTip(event); }
             function moveTip(event) { if (!tip) return; tip.style.left = Math.min(event.clientX + 12, window.innerWidth - tip.offsetWidth - 10) + 'px'; tip.style.top = Math.min(event.clientY + 14, window.innerHeight - tip.offsetHeight - 10) + 'px'; }
             function hideTip() { if (tip) { tip.remove(); tip = null; } }
+            function tipText(el) {
+                var raw = el.textContent.trim().replace(/\s+/g, ' ').slice(0, 120);
+                if (el.tagName === 'TD') {
+                    var table = el.closest('table'), header = table && table.querySelectorAll('thead th')[el.cellIndex];
+                    var name = header ? header.textContent.trim() : 'Dato';
+                    var meanings = { 'DISCO LIBERO': 'Percentuale di spazio disponibile sul disco.', 'RAM': 'Memoria utilizzata dal computer.', 'CPU': 'Utilizzo del processore.', 'STATO': 'Valutazione complessiva della salute del PC.', 'INATTIVITÀ': 'Tempo senza attività rilevata.', 'QUALITÀ': 'Completezza delle rilevazioni.' };
+                    return name + ': ' + raw + '. ' + (meanings[name.toUpperCase()] || 'Dato rilevato nel periodo.');
+                }
+                return 'Indicatore: ' + raw + '. Il colore e il confronto aiutano a capire se richiede attenzione.';
+            }
             document.querySelectorAll('.v2-health-score,.v2-kpi-grid .glance-card,.presence-table td,.health-table td').forEach(function (el) {
-                if (!el.hasAttribute('data-v2-tip')) { el.setAttribute('data-v2-tip', el.textContent.trim().replace(/\s+/g, ' ').slice(0, 180)); }
+                if (!el.hasAttribute('data-v2-tip')) { el.setAttribute('data-v2-tip', tipText(el)); }
                 el.addEventListener('mouseenter', showTip); el.addEventListener('mousemove', moveTip); el.addEventListener('mouseleave', hideTip);
             });
             document.querySelectorAll('h2,h3').forEach(function (heading) { heading.classList.add('v2-icon-heading'); });
