@@ -308,6 +308,7 @@
            esterne. Le regole print sotto mantengono invariata la stampa A4. */
         :root { --v2-surface: #ffffff; --v2-muted: #64748b; --v2-line: #e2e8f0; }
         body { background: #f8fafc; }
+        body > .v2-app-shell > header { display: none; }
         .v2-app-shell { max-width: 1180px; margin: 0 auto; padding: 24px 28px 56px; }
         .v2-nav { position: sticky; top: 16px; z-index: 5; display: flex; align-items: center; gap: 8px; margin-bottom: 18px; padding: 8px 10px; border: 1px solid var(--v2-line); border-radius: 14px; background: rgba(255,255,255,.92); box-shadow: 0 8px 28px rgba(15,42,94,.08); backdrop-filter: blur(12px); }
         .v2-nav a { color: var(--v2-muted); text-decoration: none; font-size: 9pt; font-weight: 600; padding: 7px 10px; border-radius: 8px; transition: background .2s ease, color .2s ease; }
@@ -344,7 +345,7 @@
         .v2-splash-logo { width: 64px; height: 64px; object-fit: contain; margin-bottom: 12px; }
         .v2-splash-title { font-size: 18pt; font-weight: 800; }
         .v2-splash-period { margin-top: 4px; color: var(--v2-muted); font-size: 10pt; }
-        .v2-tutorial-trigger { position: fixed; right: 22px; bottom: 22px; z-index: 8; width: 38px; height: 38px; border: 0; border-radius: 50%; background: var(--brand-primary); color: #fff; cursor: pointer; font-size: 16pt; font-weight: 800; box-shadow: 0 8px 22px rgba(17,62,168,.28); }
+        .v2-tutorial-trigger { position: fixed; right: 22px; bottom: 22px; z-index: 8; border: 0; border-radius: 10px; background: var(--brand-primary); color: #fff; cursor: pointer; font: inherit; font-size: 9pt; font-weight: 800; padding: 10px 14px; box-shadow: 0 8px 22px rgba(17,62,168,.28); }
         .v2-tutorial-backdrop { position: fixed; inset: 0; z-index: 9; display: none; background: rgba(15,23,42,.32); backdrop-filter: blur(2px); }
         .v2-tutorial-panel { position: fixed; top: 0; right: 0; z-index: 10; display: flex; width: min(400px, 92vw); height: 100vh; flex-direction: column; overflow-y: auto; padding: 26px; background: #fff; box-shadow: -18px 0 42px rgba(15,42,94,.18); transform: translateX(100%); transition: transform .3s ease; }
         .v2-tutorial-root.is-open .v2-tutorial-backdrop { display: block; }
@@ -365,6 +366,18 @@
         .v2-tour-actions button { border: 1px solid #dbe4f0; border-radius: 8px; background: #fff; color: #334155; cursor: pointer; padding: 7px 10px; }
         .v2-tour-actions button:nth-child(2) { border-color: var(--brand-primary); background: var(--brand-primary); color: #fff; }
         .v2-tour-target { position: relative; z-index: 11; outline: 3px solid var(--brand-primary); outline-offset: 8px; border-radius: 12px; box-shadow: 0 0 0 9999px rgba(15,23,42,.27); }
+        .v2-kpi-grid .glance-card, .v2-health-score { position: relative; overflow: hidden; }
+        .v2-kpi-grid .glance-card::after, .v2-health-score::after { content: ''; position: absolute; inset: 0; transform: translateX(-105%); background: linear-gradient(90deg, transparent, rgba(255,255,255,.32), transparent); animation: v2-shimmer 1.1s .25s ease both; pointer-events: none; }
+        @keyframes v2-shimmer { to { transform: translateX(105%); } }
+        .v2-kpi-grid .glance-card, .v2-health-score { animation: v2-item-in .55s ease both; }
+        .v2-kpi-grid tr:nth-child(1) td:nth-child(2) .glance-card { animation-delay: .08s; } .v2-kpi-grid tr:nth-child(1) td:nth-child(3) .glance-card { animation-delay: .16s; } .v2-kpi-grid tr:nth-child(1) td:nth-child(4) .glance-card { animation-delay: .24s; } .v2-kpi-grid tr:nth-child(1) td:nth-child(5) .glance-card { animation-delay: .32s; }
+        @keyframes v2-item-in { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
+        table:not(.header-table) tbody tr { transition: background .16s ease, transform .16s ease; }
+        table:not(.header-table) tbody tr:hover td { background: #eef4ff !important; }
+        details[open] > *:not(summary) { animation: v2-detail-in .22s ease both; }
+        @keyframes v2-detail-in { from { opacity: 0; transform: translateY(-4px); } to { opacity: 1; transform: none; } }
+        .v2-explain-popover { position: fixed; z-index: 30; max-width: 300px; border: 1px solid #dbe4f0; border-radius: 10px; background: #fff; padding: 12px 14px; color: #334155; font-size: 9pt; line-height: 1.45; box-shadow: 0 12px 30px rgba(15,42,94,.2); }
+        body.v2-point-mode [data-tutorial-point] { cursor: help; outline: 2px dashed color-mix(in srgb, var(--brand-primary) 45%, transparent); outline-offset: 3px; }
         @keyframes v2-splash-in { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
         @keyframes v2-splash-out { to { opacity: 0; visibility: hidden; } }
         @media (max-width: 700px) { .v2-app-shell { padding: 14px 12px 40px; } .v2-hero { grid-template-columns: 1fr; } .v2-score { width: 88px; height: 88px; font-size: 20pt; } .v2-nav { overflow-x: auto; white-space: nowrap; } }
@@ -430,7 +443,7 @@
             $v2HealthScore = data_get($dashboard ?? [], 'health_score', data_get($executiveSummary ?? [], 'health_score'));
         @endphp
         <section id="overview" class="v2-hero v2-section v2-reveal">
-            <div><p class="v2-hero-kicker">Business Insight</p><h1>{{ ($branding['display_name'] ?? null) ?: $report->customer->name }}</h1><p class="v2-hero-meta">Periodo: {{ ucfirst($report->period_start->translatedFormat('F Y')) }}</p></div>
+            <div><img class="v2-splash-logo" src="{{ $branding['logo_data_uri'] ?? asset('images/wifire-logo.png') }}" alt="Wi-Fire"><p class="v2-hero-kicker">Business Insight</p><h1>{{ ($branding['display_name'] ?? null) ?: $report->customer->name }}</h1><p class="v2-hero-meta">Periodo: {{ ucfirst($report->period_start->translatedFormat('F Y')) }}</p></div>
             @if (is_numeric($v2HealthScore))
                 <div class="v2-score" aria-label="Digital Health Score {{ $v2HealthScore }}">{{ round($v2HealthScore) }}</div>
             @endif
@@ -513,6 +526,16 @@
     <div id="single-pc-print-area"></div>
     @include('monitoring-reports.partials.v2-tutorial')
     <script>
+        (function () {
+            function animateNumber(element) {
+                var raw = element.textContent.trim(), match = raw.match(/-?\d+(?:[.,]\d+)?/); if (!match) return;
+                var value = parseFloat(match[0].replace(',', '.')); if (!isFinite(value) || value === 0) return;
+                var suffix = raw.slice(match[0].length), start = performance.now();
+                function frame(now) { var progress = Math.min((now - start) / 700, 1), eased = 1 - Math.pow(1 - progress, 3); element.textContent = (Number.isInteger(value) ? Math.round(value * eased) : (value * eased).toFixed(1)) + suffix; if (progress < 1) requestAnimationFrame(frame); }
+                element.textContent = '0' + suffix; requestAnimationFrame(frame);
+            }
+            window.addEventListener('load', function () { document.querySelectorAll('.v2-kpi-grid .num, .v2-health-score-number').forEach(animateNumber); });
+        }());
         // "Stampa questo PC" (bottone dentro ogni <details> di
         // partials/presence-by-user.blade.php): copia SOLO la tabella di
         // quel PC in #single-pc-print-area (figlio diretto di <body>,
