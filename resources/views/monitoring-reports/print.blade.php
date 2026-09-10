@@ -344,6 +344,27 @@
         .v2-splash-logo { width: 64px; height: 64px; object-fit: contain; margin-bottom: 12px; }
         .v2-splash-title { font-size: 18pt; font-weight: 800; }
         .v2-splash-period { margin-top: 4px; color: var(--v2-muted); font-size: 10pt; }
+        .v2-tutorial-trigger { position: fixed; right: 22px; bottom: 22px; z-index: 8; width: 38px; height: 38px; border: 0; border-radius: 50%; background: var(--brand-primary); color: #fff; cursor: pointer; font-size: 16pt; font-weight: 800; box-shadow: 0 8px 22px rgba(17,62,168,.28); }
+        .v2-tutorial-backdrop { position: fixed; inset: 0; z-index: 9; display: none; background: rgba(15,23,42,.32); backdrop-filter: blur(2px); }
+        .v2-tutorial-panel { position: fixed; top: 0; right: 0; z-index: 10; display: flex; width: min(400px, 92vw); height: 100vh; flex-direction: column; overflow-y: auto; padding: 26px; background: #fff; box-shadow: -18px 0 42px rgba(15,42,94,.18); transform: translateX(100%); transition: transform .3s ease; }
+        .v2-tutorial-root.is-open .v2-tutorial-backdrop { display: block; }
+        .v2-tutorial-root.is-open .v2-tutorial-panel { transform: translateX(0); }
+        .v2-tutorial-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }
+        .v2-tutorial-head h2 { margin: 0; border: 0; padding: 0; color: #171a2b; font-size: 17pt; }
+        .v2-tutorial-close { border: 0; background: transparent; color: #64748b; cursor: pointer; font-size: 24pt; line-height: 1; }
+        .v2-tutorial-intro { color: #64748b; font-size: 10pt; line-height: 1.5; }
+        .v2-tutorial-menu { display: grid; gap: 8px; margin-top: 12px; }
+        .v2-tutorial-menu button { display: grid; gap: 3px; border: 1px solid #e2e8f0; border-radius: 12px; background: #fff; padding: 13px; text-align: left; cursor: pointer; color: #171a2b; transition: border-color .2s ease, background .2s ease, transform .2s ease; }
+        .v2-tutorial-menu button:hover { border-color: var(--brand-primary); background: var(--brand-secondary); transform: translateX(-2px); }
+        .v2-tutorial-menu span { color: #64748b; font-size: 8.5pt; }
+        .v2-tutorial-content { margin-top: 18px; border-top: 1px solid #e2e8f0; padding-top: 16px; color: #334155; font-size: 10pt; line-height: 1.55; }
+        .v2-tour { position: fixed; left: 50%; bottom: 28px; z-index: 12; width: min(440px, 90vw); transform: translateX(-50%); border: 1px solid #dbe4f0; border-radius: 14px; background: #fff; padding: 18px; box-shadow: 0 14px 40px rgba(15,42,94,.2); }
+        .v2-tour h3 { margin: 0 0 5px; color: #171a2b; font-size: 13pt; }
+        .v2-tour p { margin: 5px 0; color: #475569; font-size: 9.5pt; }
+        .v2-tour-actions { display: flex; justify-content: flex-end; gap: 7px; margin-top: 12px; }
+        .v2-tour-actions button { border: 1px solid #dbe4f0; border-radius: 8px; background: #fff; color: #334155; cursor: pointer; padding: 7px 10px; }
+        .v2-tour-actions button:nth-child(2) { border-color: var(--brand-primary); background: var(--brand-primary); color: #fff; }
+        .v2-tour-target { position: relative; z-index: 11; outline: 3px solid var(--brand-primary); outline-offset: 8px; border-radius: 12px; box-shadow: 0 0 0 9999px rgba(15,23,42,.27); }
         @keyframes v2-splash-in { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
         @keyframes v2-splash-out { to { opacity: 0; visibility: hidden; } }
         @media (max-width: 700px) { .v2-app-shell { padding: 14px 12px 40px; } .v2-hero { grid-template-columns: 1fr; } .v2-score { width: 88px; height: 88px; font-size: 20pt; } .v2-nav { overflow-x: auto; white-space: nowrap; } }
@@ -490,6 +511,7 @@
     </div>
 
     <div id="single-pc-print-area"></div>
+    @include('monitoring-reports.partials.v2-tutorial')
     <script>
         // "Stampa questo PC" (bottone dentro ogni <details> di
         // partials/presence-by-user.blade.php): copia SOLO la tabella di
