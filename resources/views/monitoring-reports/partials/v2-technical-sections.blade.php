@@ -2,16 +2,15 @@
     <div class="v2-block-heading"><h2>Dettagli tecnici</h2><span>Approfondimento operativo</span></div>
 
     @php($glance = $report->pc_status_summary ?? [])
+    @php($pcDetails = $glance['details'] ?? [])
     @if (! empty($glance))
-        <h3>Salute PC</h3>
+        <h3>Salute PC ({{ count($pcDetails) }})</h3>
         <table class="health-table v2-compact-table">
-            <thead><tr><th>Indicatore</th><th>Valore</th><th>Interpretazione</th></tr></thead>
+            <thead><tr><th>Nome</th><th>IP/DNS</th><th>Stato</th><th>Disco libero</th><th>RAM</th><th>CPU</th><th>Problemi attivi</th><th>Descrizione stato</th></tr></thead>
             <tbody>
-                <tr><td>PC monitorati</td><td>{{ $glance['total'] ?? 0 }}</td><td>Dispositivi rilevati nel periodo</td></tr>
-                <tr><td>Perfetto</td><td>{{ $glance['ok'] ?? 0 }}</td><td class="metric-ok">Nessuna criticità rilevata</td></tr>
-                <tr><td>Buono</td><td>{{ $glance['medium'] ?? 0 }}</td><td class="metric-medium">Richiede verifica</td></tr>
-                <tr><td>Critico</td><td>{{ $glance['critical'] ?? 0 }}</td><td class="metric-critical">Richiede intervento</td></tr>
-                <tr><td>Senza dati</td><td>{{ $glance['nd'] ?? 0 }}</td><td class="metric-nd">Nessuna comunicazione nel periodo</td></tr>
+                @foreach ($pcDetails as $pc)
+                    <tr data-tutorial-point><td>{{ $pc['name'] }}</td><td>{{ $pc['ip'] }}</td><td class="{{ $pc['score_tier'] }}">{{ $pc['score'] }}</td><td class="metric-{{ $pc['disk_tier'] }}">{{ $pc['disk'] }}</td><td class="metric-{{ $pc['ram_tier'] }}">{{ $pc['ram'] }}</td><td class="metric-{{ $pc['cpu_tier'] }}">{{ $pc['cpu'] }}</td><td class="metric-{{ $pc['problems_tier'] }}">{{ $pc['problems'] }}</td><td class="status-description">{{ $pc['description'] }}</td></tr>
+                @endforeach
             </tbody>
         </table>
     @endif

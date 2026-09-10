@@ -96,6 +96,8 @@ class UpdateMonthlyMonitoringReport
             // contenuto tecnico sopra.
             $summary = $this->pcStatusSummaryFor($source, $periodStart, $periodEnd);
             if ($summary !== null) {
+                $payload = $this->enrichedPayloadFor($source, $periodStart, $periodEnd);
+                $summary['details'] = $payload === null ? [] : $this->hostReportRenderer->healthDetails($payload);
                 $changes['pc_status_summary'] = $summary;
             }
             $security = $this->securitySummaryFor($source);
@@ -186,6 +188,8 @@ class UpdateMonthlyMonitoringReport
             $html .= $this->sourceHtml($machineReport, $report->period_start, $report->period_end);
             $summary = $this->pcStatusSummaryFor($machineReport, $report->period_start, $report->period_end);
             if ($summary !== null) {
+                $payload = $this->enrichedPayloadFor($machineReport, $report->period_start, $report->period_end);
+                $summary['details'] = $payload === null ? [] : $this->hostReportRenderer->healthDetails($payload);
                 $pcStatusSummary = $summary;
             }
             $activity = $this->activitySummaryFor($machineReport, $report->period_start, $report->period_end);

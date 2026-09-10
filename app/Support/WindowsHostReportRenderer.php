@@ -86,6 +86,16 @@ class WindowsHostReportRenderer
         ];
     }
 
+    /** @return list<array<string, string>> */
+    public function healthDetails(array $payload): array
+    {
+        [$rated] = $this->computeRated($payload);
+
+        return collect($rated)->filter(fn (array $item): bool => $item[2] !== null)
+            ->map(fn (array $item): array => $this->healthRow($item[0], $item[1], (int) $item[2], $item[3]))
+            ->values()->all();
+    }
+
     /**
      * Quanti PC hanno una media giornaliera di attività (da Zabbix: PC
      * raggiungibile/acceso, dal primo del mese al giorno della scansione -
@@ -1166,6 +1176,30 @@ class WindowsHostReportRenderer
             .$this->metricCell($this->problemsCell($problems), $this->problemsTier($problems))
             .$this->descriptionCell($description)
             .'</tr>';
+    }
+
+    /** @return array<string, string> */
+    private function healthRow(array $host, array $problems, int $score, string $label): array
+    {
+        $metrics = data_get($host, 'metrics', []);
+        $interface = data_get($host, 'interfaces.0', []);
+        $description = "{$label} (rating {$score}/5). ".$this->evaluation($host, $problems);
+
+        return [
+            'name' => (string) (data_get($host, 'name') ?: data_get($host, 'host') ?: 'PC'),
+            'ip' => (string) (data_get($interface, 'ip') ?? data_get($interface, 'dns') ?? 'N/D'),
+            'score' => (string) $score,
+            'score_tier' => 'status-square-'.$score,
+            'disk' => $this->percentOrNd(data_get($metrics, 'disk_free_percent')),
+            'disk_tier' => $this->diskFreeTier(data_get($metrics, 'disk_free_percent')),
+            'ram' => $this->percentOrNd(data_get($metrics, 'ram_used_percent')),
+            'ram_tier' => $this->ramUsedTier(data_get($metrics, 'ram_used_percent')),
+            'cpu' => $this->percentOrNd(data_get($metrics, 'cpu_used_percent')),
+            'cpu_tier' => $this->cpuUsedTier(data_get($metrics, 'cpu_used_percent')),
+            'problems' => $problems === [] ? 'Nessuno' : (string) count($problems),
+            'problems_tier' => $this->problemsTier($problems),
+            'description' => $description,
+        ];
     }
 
     /**
