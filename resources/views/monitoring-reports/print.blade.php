@@ -477,7 +477,7 @@
             </table>
         @endif
 
-        <div class="chart-block">
+        <div class="chart-block v2-reveal" data-v2-animate="chart">
             <table class="chart-row">
                 <tr>
                     <td>@include('monitoring-reports.partials.status-pie-chart', ['summary' => $report->pc_status_summary])</td>
@@ -549,11 +549,12 @@
             document.querySelectorAll('h2,h3').forEach(function (heading) { heading.classList.add('v2-icon-heading'); });
         }());
         (function () {
-            function animateCharts() {
-                document.querySelectorAll('.chart-row svg rect').forEach(function (bar) { var height = parseFloat(bar.getAttribute('height') || '0'); bar.style.transformOrigin = 'center bottom'; bar.style.transform = 'scaleY(0)'; var start = performance.now(); function step(now) { var p = Math.min((now - start) / 700, 1), eased = 1 - Math.pow(1 - p, 3); bar.style.transform = 'scaleY(' + eased + ')'; if (p < 1) requestAnimationFrame(step); } requestAnimationFrame(step); });
-                document.querySelectorAll('.chart-row svg path,.chart-row svg circle').forEach(function (shape, i) { shape.style.opacity = '0'; shape.style.transform = 'scale(.9)'; shape.style.transformOrigin = 'center'; setTimeout(function () { shape.style.transition = 'opacity .55s ease, transform .55s ease'; shape.style.opacity = '1'; shape.style.transform = 'scale(1)'; }, i * 80); });
+            function animateCharts(container) {
+                container.querySelectorAll('.chart-row svg rect').forEach(function (bar) { bar.style.transformOrigin = 'center bottom'; bar.style.transform = 'scaleY(0)'; var start = performance.now(); function step(now) { var p = Math.min((now - start) / 700, 1), eased = 1 - Math.pow(1 - p, 3); bar.style.transform = 'scaleY(' + eased + ')'; if (p < 1) requestAnimationFrame(step); } requestAnimationFrame(step); });
+                container.querySelectorAll('.chart-row svg path,.chart-row svg circle').forEach(function (shape, i) { shape.style.opacity = '0'; shape.style.transform = 'scale(.9)'; shape.style.transformOrigin = 'center'; setTimeout(function () { shape.style.transition = 'opacity .55s ease, transform .55s ease'; shape.style.opacity = '1'; shape.style.transform = 'scale(1)'; }, i * 80); });
             }
-            window.addEventListener('load', animateCharts);
+            var chartObserver = new IntersectionObserver(function (entries, observer) { entries.forEach(function (entry) { if (entry.isIntersecting) { animateCharts(entry.target); observer.unobserve(entry.target); } }); }, { threshold: .2 });
+            document.querySelectorAll('[data-v2-animate="chart"]').forEach(function (chart) { chartObserver.observe(chart); });
         }());
         (function () {
             function animateNumber(element) {
@@ -563,7 +564,8 @@
                 function frame(now) { var progress = Math.min((now - start) / 700, 1), eased = 1 - Math.pow(1 - progress, 3); element.textContent = (Number.isInteger(value) ? Math.round(value * eased) : (value * eased).toFixed(1)) + suffix; if (progress < 1) requestAnimationFrame(frame); }
                 element.textContent = '0' + suffix; requestAnimationFrame(frame);
             }
-            window.addEventListener('load', function () { document.querySelectorAll('.v2-kpi-grid .num, .v2-health-score-number').forEach(animateNumber); });
+            var numberObserver = new IntersectionObserver(function (entries, observer) { entries.forEach(function (entry) { if (entry.isIntersecting) { animateNumber(entry.target); observer.unobserve(entry.target); } }); }, { threshold: .5 });
+            document.querySelectorAll('.v2-kpi-grid .num, .v2-health-score-number').forEach(function (number) { numberObserver.observe(number); });
         }());
         // "Stampa questo PC" (bottone dentro ogni <details> di
         // partials/presence-by-user.blade.php): copia SOLO la tabella di
