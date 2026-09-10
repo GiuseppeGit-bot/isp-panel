@@ -29,7 +29,7 @@
              punteggio "a scatola chiusa". --}}
         @if ($dashboard['health_score']['score'] !== null)
             <div class="health-score health-score-{{ $dashboard['health_score']['tier'] }} v2-health-score" data-insight-key="digital_health_score" data-insight-value="{{ $dashboard['health_score']['score'] }}" data-insight-severity="{{ $dashboard['health_score']['tier'] }}">
-                <div class="health-score-number">{{ $dashboard['health_score']['score'] }}<span class="health-score-max">/100</span></div>
+                <div class="health-score-number v2-health-score-number" data-target="{{ $dashboard['health_score']['score'] }}">{{ $dashboard['health_score']['score'] }}<span class="health-score-max">/100</span></div>
                 <div class="health-score-label">Digital Health Score</div>
                 @if ($dashboard['health_score']['trend'])
                     <div class="health-score-trend">
@@ -95,42 +95,6 @@
             </tr>
         </table>
 
-        @if (! empty($executiveSummary))
-            <h3>Sintesi</h3>
-            @foreach ($executiveSummary as $paragraph)
-                <p>{{ $paragraph }}</p>
-            @endforeach
-        @endif
-
-        @if (! empty($dashboard['recommended_actions']))
-            <div class="v2-block-heading"><h3>Cosa consigliamo</h3><span>Le prossime azioni con il maggiore impatto</span></div>
-            <ul class="exec-actions-list">
-                @foreach ($dashboard['recommended_actions'] as $action)
-                    <li>☐ {{ $action }}</li>
-                @endforeach
-            </ul>
-        @endif
-
-        @if (! empty($dashboard['needs_attention']))
-            <h3>Cosa richiede attenzione</h3>
-            <ul class="exec-attention-list">
-                @foreach ($dashboard['needs_attention'] as $item)
-                    <li>{{ $item }}</li>
-                @endforeach
-            </ul>
-        @endif
-
-        @if (! empty($dashboard['whats_changed']))
-            <h3>Cosa è cambiato questo mese</h3>
-            <ul class="exec-changed-list">
-                @foreach ($dashboard['whats_changed'] as $change)
-                    <li><span class="exec-arrow-{{ $change['arrow'] === '↑' ? 'up' : 'down' }}">{{ $change['arrow'] }}</span> {{ $change['label'] }}: {{ $change['text'] }}</li>
-                @endforeach
-            </ul>
-        @endif
-
-        <p class="exec-disclaimer">{{ ($text ?? null)?->resolve('disclaimer.activity') }}</p>
     </section>
 
-    <div style="page-break-after: always;"></div>
 @endif

@@ -42,13 +42,13 @@
             $labelY = $cy + ($radius * 0.65) * sin(deg2rad($midAngle));
         @endphp
         @if ($isFullCircle)
-            <circle cx="{{ $cx }}" cy="{{ $cy }}" r="{{ $radius }}" fill="{{ $segment['color'] }}" />
+            <circle class="v2-pie-full" cx="{{ $cx }}" cy="{{ $cy }}" r="{{ $radius }}" fill="{{ $segment['color'] }}" data-pie-full="true" />
         @else
             <path d="M {{ $cx }},{{ $cy }} L {{ $x1 }},{{ $y1 }} A {{ $radius }},{{ $radius }} 0 {{ $largeArc }} 1 {{ $x2 }},{{ $y2 }} Z"
-                fill="{{ $segment['color'] }}" stroke="#ffffff" stroke-width="2" />
+                data-pie-start="{{ $startAngle }}" data-pie-end="{{ $endAngle }}" data-pie-color="{{ $segment['color'] }}" data-pie-large-arc="{{ $largeArc }}" fill="{{ $segment['color'] }}" stroke="#ffffff" stroke-width="2" />
         @endif
         @if ($percent >= 6)
-            <text x="{{ $labelX }}" y="{{ $labelY }}" text-anchor="middle" dominant-baseline="middle"
+            <text class="v2-pie-label" x="{{ $labelX }}" y="{{ $labelY }}" text-anchor="middle" dominant-baseline="middle"
                 fill="#ffffff" font-size="13" font-weight="700">{{ rtrim(rtrim(number_format($percent, 1), '0'), '.') }}%</text>
         @endif
         @php $offset += $segment['value']; @endphp

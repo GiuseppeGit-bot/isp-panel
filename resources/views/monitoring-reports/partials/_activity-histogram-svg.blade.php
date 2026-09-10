@@ -26,7 +26,7 @@
             $w = $barWidth * 0.7;
         @endphp
         <rect x="{{ $x }}" y="{{ $y }}" width="{{ $w }}" height="{{ $barHeight }}" fill="{{ $colors[$label] ?? '#8b95a8' }}" />
-        <text x="{{ $x + $w / 2 }}" y="{{ $y - 5 }}" text-anchor="middle" font-size="10" font-weight="700" fill="#172033">{{ $count }}</text>
+        <text class="v2-chart-number" data-target="{{ $count }}" x="{{ $x + $w / 2 }}" y="{{ $y - 5 }}" text-anchor="middle" font-size="10" font-weight="700" fill="#172033">0</text>
         <text x="{{ $x + $w / 2 }}" y="132" text-anchor="middle" font-size="9" fill="#64748b">{{ $label }}</text>
         @php $i++; @endphp
     @endforeach

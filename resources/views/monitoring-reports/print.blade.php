@@ -358,6 +358,7 @@
         .v2-presence-table summary:hover { color: #0f2a5e; }
         .chart-row svg rect { transform-box: fill-box; transform-origin: center bottom; animation: v2-bar-in .7s cubic-bezier(.16,1,.3,1) both; }
         .chart-row svg path, .chart-row svg circle { animation: v2-chart-in .8s ease both; }
+        .chart-row svg .v2-pie-label { opacity: 0; transition: opacity .25s ease; }
         @keyframes v2-bar-in { from { transform: scaleY(0); opacity: .2; } to { transform: scaleY(1); opacity: 1; } }
         @keyframes v2-chart-in { from { opacity: .1; transform: scale(.92); } to { opacity: 1; transform: none; } }
         .v2-kpi-grid .glance-card::after, .v2-health-score::after { content: ''; position: absolute; inset: 0; transform: translateX(-105%); background: linear-gradient(90deg, transparent, rgba(255,255,255,.32), transparent); animation: v2-shimmer 1.1s .25s ease both; pointer-events: none; }
@@ -457,6 +458,8 @@
             @include('monitoring-reports.partials.v2.technical-tables', ['report' => $report])
         </div>
 
+        @include('monitoring-reports.partials.v2-conclusion', ['dashboard' => $dashboard ?? [], 'executiveSummary' => $executiveSummary ?? [], 'text' => $text ?? null])
+
         <footer>
             Wi-Fire Panel · Report di monitoraggio per {{ ($branding['display_name'] ?? null) ?: $report->customer->name }}
             <span class="confidential">{{ $branding['footer_text'] ?? 'Documento riservato, uso esclusivo del destinatario' }}</span>
@@ -496,9 +499,22 @@
             document.querySelectorAll('h2,h3').forEach(function (heading) { heading.classList.add('v2-icon-heading'); });
         }());
         (function () {
+            function ease(progress) { return 1 - Math.pow(1 - progress, 3); }
+            function point(angle, radius) { var radians = angle * Math.PI / 180; return [100 + radius * Math.cos(radians), 100 + radius * Math.sin(radians)]; }
+            function piePath(start, end, radius) {
+                var first = point(start, radius), last = point(end, radius), largeArc = (end - start) > 180 ? 1 : 0;
+                return 'M 100,100 L ' + first[0] + ',' + first[1] + ' A ' + radius + ',' + radius + ' 0 ' + largeArc + ' 1 ' + last[0] + ',' + last[1] + ' Z';
+            }
             function animateCharts(container) {
-                container.querySelectorAll('.chart-row svg rect').forEach(function (bar) { bar.style.transformOrigin = 'center bottom'; bar.style.transform = 'scaleY(0)'; var start = performance.now(); function step(now) { var p = Math.min((now - start) / 700, 1), eased = 1 - Math.pow(1 - p, 3); bar.style.transform = 'scaleY(' + eased + ')'; if (p < 1) requestAnimationFrame(step); } requestAnimationFrame(step); });
-                container.querySelectorAll('.chart-row svg path,.chart-row svg circle').forEach(function (shape, i) { shape.style.opacity = '0'; shape.style.transform = 'scale(.9)'; shape.style.transformOrigin = 'center'; setTimeout(function () { shape.style.transition = 'opacity .55s ease, transform .55s ease'; shape.style.opacity = '1'; shape.style.transform = 'scale(1)'; }, i * 80); });
+                container.querySelectorAll('.chart-row svg path[data-pie-start]').forEach(function (slice, index) {
+                    var start = parseFloat(slice.dataset.pieStart), end = parseFloat(slice.dataset.pieEnd), started = performance.now();
+                    function draw(now) { var progress = Math.min((now - started) / 850, 1), current = start + (end - start) * ease(progress); slice.setAttribute('d', piePath(start, current, 90)); if (progress < 1) requestAnimationFrame(draw); }
+                    slice.setAttribute('d', piePath(start, start, 90)); requestAnimationFrame(draw);
+                });
+                container.querySelectorAll('.chart-row svg .v2-pie-label').forEach(function (label, index) { setTimeout(function () { label.style.opacity = '1'; }, 650 + index * 90); });
+                container.querySelectorAll('.chart-row svg .v2-pie-full').forEach(function (circle) { circle.style.stroke = circle.getAttribute('fill'); circle.style.strokeWidth = '180'; circle.style.strokeDasharray = '565'; circle.style.strokeDashoffset = '565'; circle.style.transform = 'rotate(-90deg)'; circle.style.transformOrigin = 'center'; requestAnimationFrame(function () { circle.style.transition = 'stroke-dashoffset .85s cubic-bezier(.16,1,.3,1)'; circle.style.strokeDashoffset = '0'; }); });
+                container.querySelectorAll('.chart-row svg rect').forEach(function (bar) { bar.style.transformOrigin = 'center bottom'; bar.style.transform = 'scaleY(0)'; var started = performance.now(); function grow(now) { var progress = Math.min((now - started) / 700, 1); bar.style.transform = 'scaleY(' + ease(progress) + ')'; if (progress < 1) requestAnimationFrame(grow); } requestAnimationFrame(grow); });
+                container.querySelectorAll('.chart-row svg .v2-chart-number').forEach(function (number) { var target = parseFloat(number.dataset.target || '0'), started = performance.now(); function count(now) { var progress = Math.min((now - started) / 700, 1); number.textContent = String(Math.round(target * ease(progress))); if (progress < 1) requestAnimationFrame(count); } number.textContent = '0'; requestAnimationFrame(count); });
             }
             var chartObserver = new IntersectionObserver(function (entries, observer) { entries.forEach(function (entry) { if (entry.isIntersecting) { animateCharts(entry.target); observer.unobserve(entry.target); } }); }, { threshold: .2 });
             document.querySelectorAll('[data-v2-animate="chart"]').forEach(function (chart) { chartObserver.observe(chart); });
