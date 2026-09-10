@@ -206,7 +206,7 @@
             font-size: 7.6pt; line-height: 1.5;
             max-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
         }
-        td.status-description:hover, td.status-description:focus {
+        td.status-description:hover {
             position: absolute; z-index: 5; max-width: 420px;
             overflow: visible; text-overflow: clip; white-space: normal;
             background: #ffffff; box-shadow: 0 2px 10px rgba(23, 26, 43, 0.18);
