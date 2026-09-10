@@ -333,19 +333,6 @@
         .v2-splash-title { font-size: 18pt; font-weight: 800; }
         .v2-splash-period { margin-top: 4px; color: var(--v2-muted); font-size: 10pt; }
         .v2-tutorial-trigger { position: fixed; right: 22px; bottom: 22px; z-index: 8; border: 0; border-radius: 10px; background: var(--brand-primary); color: #fff; cursor: pointer; font: inherit; font-size: 9pt; font-weight: 800; padding: 10px 14px; box-shadow: 0 8px 22px rgba(17,62,168,.28); }
-        .v2-tutorial-backdrop { position: fixed; inset: 0; z-index: 9; display: none; background: rgba(15,23,42,.32); backdrop-filter: blur(2px); }
-        .v2-tutorial-panel { position: fixed; top: 0; right: 0; z-index: 10; display: flex; width: min(400px, 92vw); height: 100vh; flex-direction: column; overflow-y: auto; padding: 26px; background: #fff; box-shadow: -18px 0 42px rgba(15,42,94,.18); transform: translateX(100%); transition: transform .3s ease; }
-        .v2-tutorial-root.is-open .v2-tutorial-backdrop { display: block; }
-        .v2-tutorial-root.is-open .v2-tutorial-panel { transform: translateX(0); }
-        .v2-tutorial-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }
-        .v2-tutorial-head h2 { margin: 0; border: 0; padding: 0; color: #171a2b; font-size: 17pt; }
-        .v2-tutorial-close { border: 0; background: transparent; color: #64748b; cursor: pointer; font-size: 24pt; line-height: 1; }
-        .v2-tutorial-intro { color: #64748b; font-size: 10pt; line-height: 1.5; }
-        .v2-tutorial-menu { display: grid; gap: 8px; margin-top: 12px; }
-        .v2-tutorial-menu button { display: grid; gap: 3px; border: 1px solid #e2e8f0; border-radius: 12px; background: #fff; padding: 13px; text-align: left; cursor: pointer; color: #171a2b; transition: border-color .2s ease, background .2s ease, transform .2s ease; }
-        .v2-tutorial-menu button:hover { border-color: var(--brand-primary); background: var(--brand-secondary); transform: translateX(-2px); }
-        .v2-tutorial-menu span { color: #64748b; font-size: 8.5pt; }
-        .v2-tutorial-content { margin-top: 18px; border-top: 1px solid #e2e8f0; padding-top: 16px; color: #334155; font-size: 10pt; line-height: 1.55; }
         .v2-tutorial-action { margin: 10px 0 0; padding: 9px 10px; border-left: 3px solid var(--brand-primary); border-radius: 5px; background: var(--brand-secondary); color: #243b67; }
         .v2-tutorial-support { margin-top: 12px; color: var(--v2-muted); font-size: 8.5pt; }
         .v2-tour { position: fixed; left: 50%; bottom: 28px; z-index: 12; width: min(440px, 90vw); transform: translateX(-50%); border: 1px solid #dbe4f0; border-radius: 14px; background: #fff; padding: 18px; box-shadow: 0 14px 40px rgba(15,42,94,.2); }
@@ -357,6 +344,15 @@
         .v2-tour-target { scroll-margin-top: 110px; }
         .v2-kpi-grid .glance-card, .v2-health-score { position: relative; overflow: hidden; }
         .v2-tutorial-selected { box-shadow: 0 0 0 2px rgba(17,62,168,.26) !important; }
+        .v2-tutorial-status { position: fixed; right: 22px; bottom: 68px; z-index: 11; display: grid; gap: 3px; width: 250px; padding: 11px 12px; border: 1px solid #dbe4f0; border-radius: 10px; background: #fff; color: #334155; box-shadow: 0 10px 28px rgba(15,42,94,.16); font-size: 8.5pt; }
+        .v2-tutorial-status span { color: #64748b; }
+        .v2-tutorial-status button { justify-self: start; margin-top: 5px; border: 0; background: transparent; color: var(--brand-primary); cursor: pointer; font: inherit; font-weight: 700; padding: 0; }
+        .v2-insight-popover { position: fixed; z-index: 30; width: min(320px, calc(100vw - 24px)); padding: 14px 16px 13px; border: 1px solid #dbe4f0; border-radius: 12px; background: #fff; color: #334155; box-shadow: 0 14px 36px rgba(15,42,94,.2); }
+        .v2-insight-popover h3 { margin: 0 24px 6px 0; color: #171a2b; font-size: 11pt; }
+        .v2-insight-popover p { margin: 5px 0; font-size: 8.8pt; line-height: 1.4; }
+        .v2-insight-close { position: absolute; top: 7px; right: 10px; border: 0; background: transparent; color: #64748b; cursor: pointer; font-size: 18pt; line-height: 1; }
+        body.v2-tutorial-active [data-tutorial-point] { cursor: help; }
+        body.v2-tutorial-active [data-tutorial-point]:hover { box-shadow: none; }
         .v2-presence-table tbody tr:hover td { background: #eef4ff !important; }
         .v2-presence-table summary { cursor: pointer; color: var(--brand-primary); font-weight: 700; padding: 7px 10px; transition: color .2s ease; }
         .v2-presence-table summary:hover { color: #0f2a5e; }
@@ -403,8 +399,6 @@
         .v2-kpi-heading h3, .v2-block-heading h3 { letter-spacing: .01em; }
         .v2-icon-heading::before { display: inline-block; margin-right: 7px; font-size: .85em; }
         h2.v2-icon-heading::before { content: '◈'; } h3.v2-icon-heading::before { content: '•'; color: var(--brand-primary); }
-        body.v2-tutorial-active [data-tutorial-point] { cursor: help; }
-        body.v2-tutorial-active [data-tutorial-point]:hover { box-shadow: 0 0 0 2px rgba(17,62,168,.14); }
         @keyframes v2-splash-in { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
         @keyframes v2-splash-out { to { opacity: 0; visibility: hidden; } }
         @media (max-width: 700px) { .v2-app-shell { padding: 14px 12px 40px; } .v2-hero { grid-template-columns: 1fr; } .v2-score { width: 88px; height: 88px; font-size: 20pt; } .v2-nav { overflow-x: auto; white-space: nowrap; } }

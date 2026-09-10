@@ -1,55 +1,58 @@
 <div class="v2-tutorial-root no-print" data-v2-tutorial>
-    <button type="button" class="v2-tutorial-trigger" data-tutorial-open aria-label="Apri tutorial Business Insight">Tutorial</button>
-    <div class="v2-tutorial-backdrop" data-tutorial-close></div>
-    <aside class="v2-tutorial-panel" role="dialog" aria-modal="true" aria-labelledby="v2-tutorial-title" data-tutorial-panel hidden>
-        <div class="v2-tutorial-head"><div><p class="v2-eyebrow">Business Insight</p><h2 id="v2-tutorial-title">Tutorial intelligente</h2></div><button type="button" class="v2-tutorial-close" data-tutorial-close aria-label="Chiudi tutorial">×</button></div>
-        <p class="v2-tutorial-intro">Attiva l’assistente e seleziona un valore: ti dirà rapidamente cosa significa e cosa conviene fare.</p>
-        <div class="v2-tutorial-menu">
-            <button type="button" data-tutorial-action="activate"><strong>ⓘ Attiva Tutorial</strong><span>Clicca KPI, celle, colonne o sezioni per capirle</span></button>
-            <button type="button" data-tutorial-action="reading"><strong>📖 Come leggere il report</strong><span>Il percorso in tre livelli</span></button>
-            <button type="button" data-tutorial-action="indicators"><strong>📊 Spiegami gli indicatori</strong><span>Score, copertura, sicurezza e attività</span></button>
-            <button type="button" data-tutorial-action="improve"><strong>💡 Come migliorare i risultati</strong><span>Azioni pratiche per i KPI</span></button>
-            <button type="button" data-tutorial-action="glossary"><strong>🔤 Glossario</strong><span>Parole e misure del report</span></button>
-            <button type="button" data-tutorial-action="tour"><strong>▶ Tour guidato</strong><span>Una lettura passo dopo passo</span></button>
-        </div>
-        <div class="v2-tutorial-content" data-tutorial-content hidden></div>
+    <button type="button" class="v2-tutorial-trigger" data-tutorial-toggle aria-pressed="false">Tutorial</button>
+    <div class="v2-tutorial-status" data-tutorial-status hidden>
+        <strong>Tutorial attivo</strong>
+        <span>Clicca un dato per ricevere una spiegazione breve.</span>
+        <button type="button" data-tutorial-close>Disattiva</button>
+    </div>
+    <aside class="v2-insight-popover" data-insight-popover hidden role="dialog" aria-live="polite">
+        <button type="button" class="v2-insight-close" data-insight-close aria-label="Chiudi spiegazione">×</button>
+        <p class="v2-eyebrow">Assistente Wi-Fire</p>
+        <h3 data-insight-title></h3>
+        <p data-insight-message></p>
+        <p class="v2-tutorial-action" data-insight-action></p>
+        <p class="v2-tutorial-support" data-insight-support>Serve supporto? Contatta Wi-Fire.</p>
     </aside>
-    <div class="v2-tour" data-v2-tour hidden role="dialog" aria-live="polite"><div class="v2-tour-step" data-tour-step></div><div class="v2-tour-actions"><button type="button" data-tour-prev>Indietro</button><button type="button" data-tour-next>Avanti</button><button type="button" data-tour-end>Termina</button></div></div>
 </div>
 <script>
 (function () {
-    var root = document.querySelector('[data-v2-tutorial]'); if (!root) return;
-    var panel = root.querySelector('[data-tutorial-panel]'), content = root.querySelector('[data-tutorial-content]');
-    var copy = {
-        reading: '<h3>Come leggere il report</h3><p>Prima score e criticità, poi confronto e trend. Le tabelle finali servono solo per l’approfondimento tecnico.</p>',
-        indicators: '<h3>Significato degli indicatori</h3><p>Seleziona un valore mentre il tutorial è attivo: ti dirò se è normale, da verificare o critico.</p>',
-        improve: '<h3>Come migliorare i risultati</h3><p>Parti dai valori critici, poi verifica PC senza dati, rete e servizio agente.</p>',
-        glossary: '<h3>Glossario</h3><p><strong>Inattività</strong>: tempo senza attività rilevata. <strong>Copertura</strong>: quota di PC che comunicano. <strong>Qualità</strong>: completezza delle rilevazioni.</p>'
+    var root = document.querySelector('[data-v2-tutorial]');
+    if (!root) return;
+    var status = root.querySelector('[data-tutorial-status]');
+    var popover = root.querySelector('[data-insight-popover]');
+    var active = false;
+    var rules = {
+        digital_health_score: { label: 'Digital Health Score', thresholds: function (v) { return v >= 80 ? 'ok' : (v >= 60 ? 'warning' : 'critical'); }, messages: { ok: 'L’infrastruttura è complessivamente sotto controllo.', warning: 'Il punteggio è buono ma mostra aspetti da controllare.', critical: 'Il punteggio indica criticità rilevanti.' }, actions: { ok: 'Verificare solo le aree segnalate.', warning: 'Controllare copertura, PC senza dati e anomalie.', critical: 'Richiedere una verifica tecnica Wi-Fire.' } },
+        monitoring_coverage: { label: 'Copertura monitoraggio', thresholds: function (v) { return v >= 95 ? 'ok' : (v >= 80 ? 'warning' : 'critical'); }, messages: { ok: 'La copertura è alta: quasi tutte le postazioni inviano dati utili.', warning: 'La copertura non è completa.', critical: 'La copertura è bassa e può rendere il report incompleto.' }, actions: { ok: 'Continuare il monitoraggio.', warning: 'Controllare PC spenti, agente, rete o firewall.', critical: 'Verificare le postazioni senza dati.' } },
+        pc_without_data: { label: 'PC senza dati', thresholds: function (v) { return v > 0 ? 'warning' : 'ok'; }, messages: { ok: 'Tutte le postazioni stanno inviando dati utili.', warning: 'Alcuni PC possono essere spenti, fuori rete o avere l’agente bloccato.', critical: 'Alcuni PC non stanno inviando dati utili.' }, actions: { ok: 'Nessuna azione immediata.', warning: 'Verificare accensione, rete, firewall e servizio agente.', critical: 'Richiedere verifica tecnica Wi-Fire.' } },
+        status_pc: { label: 'Stato PC', thresholds: function (v, severity) { return v >= 5 ? 'ok' : (v === 4 ? 'warning' : (severity === 'nd' ? 'warning' : 'critical')); }, messages: { ok: 'Questa postazione non presenta criticità operative.', warning: 'Questa postazione funziona, ma mostra almeno un valore da controllare.', critical: 'Questa postazione presenta criticità operative.' }, actions: { ok: 'Nessun intervento immediato.', warning: 'Verificare la voce evidenziata.', critical: 'Richiedere una verifica tecnica.' } },
+        disk_free: { label: 'Spazio disco disponibile', thresholds: function (v) { return v > 30 ? 'ok' : (v >= 15 ? 'warning' : 'critical'); }, messages: { ok: 'Lo spazio disco è adeguato.', warning: 'Lo spazio disco sta diminuendo.', critical: 'Lo spazio disco è ridotto e può causare rallentamenti o errori.' }, actions: { ok: 'Monitorare il valore.', warning: 'Liberare spazio e controllare gli aggiornamenti.', critical: 'Liberare spazio o pianificare un ampliamento.' } },
+        ram_usage: { label: 'Utilizzo RAM', thresholds: function (v) { return v < 75 ? 'ok' : (v <= 90 ? 'warning' : 'critical'); }, messages: { ok: 'La RAM è utilizzata nella norma.', warning: 'La RAM è molto utilizzata.', critical: 'La RAM è quasi satura e può causare rallentamenti.' }, actions: { ok: 'Nessuna azione immediata.', warning: 'Verificare programmi aperti.', critical: 'Valutare processi attivi o upgrade memoria.' } },
+        cpu_usage: { label: 'Utilizzo CPU', thresholds: function (v) { return v < 60 ? 'ok' : (v <= 85 ? 'warning' : 'critical'); }, messages: { ok: 'Il carico CPU è regolare.', warning: 'Il carico CPU è sostenuto.', critical: 'Il carico CPU è elevato e può indicare processi pesanti.' }, actions: { ok: 'Nessuna azione immediata.', warning: 'Controllare i processi attivi.', critical: 'Richiedere verifica tecnica Wi-Fire.' } },
+        inactivity: { label: 'Tempo senza attività rilevata', thresholds: function (v, severity) { return severity === 'critical' || v >= 4 ? 'warning' : 'ok'; }, messages: { ok: 'Il tempo senza attività è nella norma.', warning: 'Indica periodi senza segnali d’uso sulla postazione.' }, actions: { ok: 'Nessuna azione immediata.', warning: 'Confrontare il dato con gli orari reali e controllare l’agente.' } },
+        safety_scanner: { label: 'Safety Scanner', thresholds: function () { return 'ok'; }, messages: { ok: 'Non sono state rilevate minacce nel periodo analizzato.' }, actions: { ok: 'Mantenere aggiornamenti, antivirus e controlli periodici.' } }
     };
-    var insightRules = {
-        digital_health_score: { label: 'Digital Health Score', thresholds: function (v) { return v >= 80 ? 'ok' : (v >= 60 ? 'warning' : 'critical'); }, messages: { ok: 'Lo stato generale è buono e non mostra criticità immediate.', warning: 'Lo stato generale richiede attenzione: verifica i KPI in giallo o rosso.', critical: 'Lo stato generale è critico: parti dalle anomalie e dai PC senza dati.' }, actions: { ok: 'Continua il monitoraggio mensile.', warning: 'Controlla prima copertura e salute PC.', critical: 'Pianifica una verifica delle postazioni e della comunicazione.' } },
-        disk_free: { label: 'Spazio disco disponibile', thresholds: function (v) { return v > 30 ? 'ok' : (v >= 15 ? 'warning' : 'critical'); }, messages: { ok: 'Lo spazio disco è adeguato.', warning: 'Lo spazio disco sta diminuendo e può causare problemi.', critical: 'Lo spazio disco è basso e può causare errori o rallentamenti.' }, actions: { ok: 'Monitora il valore sotto il 20%.', warning: 'Libera spazio e controlla gli aggiornamenti.', critical: 'Libera spazio o valuta un ampliamento del disco.' } },
-        ram_usage: { label: 'Utilizzo RAM', thresholds: function (v) { return v < 75 ? 'ok' : (v <= 90 ? 'warning' : 'critical'); }, messages: { ok: 'L’utilizzo della memoria è nella norma.', warning: 'La memoria è molto utilizzata: verifica i programmi aperti.', critical: 'La memoria è quasi satura e può rallentare la postazione.' }, actions: { ok: 'Nessuna azione immediata.', warning: 'Controlla i processi più pesanti.', critical: 'Chiudi i processi non necessari o valuta un upgrade RAM.' } },
-        cpu_usage: { label: 'Utilizzo CPU', thresholds: function (v) { return v < 60 ? 'ok' : (v <= 85 ? 'warning' : 'critical'); }, messages: { ok: 'Il carico CPU è regolare.', warning: 'Il carico CPU è sostenuto e va verificato.', critical: 'Il carico CPU è elevato e può causare rallentamenti.' }, actions: { ok: 'Nessuna azione immediata.', warning: 'Controlla processi e applicazioni attive.', critical: 'Verifica processi bloccati o software pesanti.' } },
-        monitoring_coverage: { label: 'Copertura monitoraggio', thresholds: function (v) { return v > 95 ? 'ok' : (v >= 80 ? 'warning' : 'critical'); }, messages: { ok: 'La copertura è completa.', warning: 'Alcuni dispositivi potrebbero non comunicare.', critical: 'La copertura è bassa: il report potrebbe non rappresentare tutta l’infrastruttura.' }, actions: { ok: 'Continua il monitoraggio.', warning: 'Controlla i PC senza dati.', critical: 'Verifica rete, firewall e servizio agente.' } },
-        inactivity: { label: 'Tempo senza attività rilevata', thresholds: function (v, severity) { return severity === 'critical' ? 'critical' : (severity === 'warning' || v >= 4 ? 'warning' : 'ok'); }, messages: { ok: 'Il tempo senza attività è nella norma.', warning: 'Il tempo senza attività rilevata è alto.', critical: 'Il tempo senza attività è molto alto e va verificato.' }, actions: { ok: 'Nessuna azione immediata.', warning: 'Confronta il dato con gli orari reali.', critical: 'Verifica agente, comunicazione e utilizzo reale del PC.' } },
-        pc_without_data: { label: 'PC senza dati', thresholds: function (v) { return v > 0 ? 'warning' : 'ok'; }, messages: { ok: 'Tutte le postazioni stanno comunicando.', warning: 'Alcune postazioni non stanno inviando dati utili.', critical: 'Alcune postazioni non stanno inviando dati utili.' }, actions: { ok: 'Nessuna azione immediata.', warning: 'Verifica accensione, rete, firewall e servizio agente.', critical: 'Verifica prima se i PC sono attivi, poi rete e agente.' } },
-        safety_scanner: { label: 'Safety Scanner', thresholds: function () { return 'ok'; }, messages: { ok: 'Non sono state rilevate minacce nel periodo analizzato.', warning: 'Il risultato richiede una verifica del periodo.', critical: 'Sono presenti segnali da verificare nel controllo sicurezza.' }, actions: { ok: 'Mantieni aggiornamenti e controlli periodici.', warning: 'Ripeti la scansione e verifica gli aggiornamenti.', critical: 'Richiedi una verifica di sicurezza.' } }
-    };
-    function openPanel() { root.classList.add('is-open'); panel.removeAttribute('hidden'); }
-    function closePanel() { root.classList.remove('is-open'); panel.setAttribute('hidden', ''); }
-    function showContent(html) { openPanel(); content.innerHTML = html; content.removeAttribute('hidden'); }
-    root.querySelectorAll('[data-tutorial-open]').forEach(function (button) { button.addEventListener('click', openPanel); });
-    root.querySelectorAll('[data-tutorial-close]').forEach(function (el) { el.addEventListener('click', closePanel); });
-    root.querySelectorAll('[data-tutorial-action]').forEach(function (button) { button.addEventListener('click', function () { var action = button.dataset.tutorialAction; if (action === 'activate') { document.body.classList.add('v2-tutorial-active'); document.querySelectorAll('[data-insight-key]').forEach(function (item) { item.setAttribute('data-tutorial-point', 'true'); }); showContent('<h3>Tutorial attivo</h3><p>Clicca un valore del report: riceverai una spiegazione breve e un’azione concreta.</p>'); return; } if (action === 'tour') { closePanel(); startTour(); return; } if (copy[action]) showContent(copy[action]); }); });
-    function parseValue(raw) { var match = String(raw || '').replace(',', '.').match(/-?\d+(?:\.\d+)?/); return match ? parseFloat(match[0]) : null; }
-    function explain(target) { var key = target.dataset.insightKey, rule = insightRules[key]; if (!rule) return; var raw = target.dataset.insightValue || target.textContent.replace(/\s+/g, ' ').trim(), value = parseValue(raw), severity = rule.thresholds(value, target.dataset.insightSeverity), label = rule.label, message = rule.messages[severity], action = rule.actions[severity], context = target.closest('tr')?.dataset.insightValue; showContent('<h3>' + label + (context && key !== 'pc_health' ? ' · ' + context : '') + '</h3><p>' + message + '</p><p class="v2-tutorial-action"><strong>Azione:</strong> ' + action + '</p><p class="v2-tutorial-support">Serve supporto? Contatta Wi-Fire.</p>'); document.querySelectorAll('.v2-tutorial-selected').forEach(function (item) { item.classList.remove('v2-tutorial-selected'); }); target.classList.add('v2-tutorial-selected'); }
-    document.addEventListener('click', function (event) { if (!document.body.classList.contains('v2-tutorial-active')) return; var target = event.target.closest('[data-insight-key]'); if (!target || root.contains(target)) return; explain(target); });
-    var steps = [['#overview', 'Introduzione', 'Qui trovi cliente, periodo e stato generale.'], ['.v2-executive', 'Quadro generale', 'Score, KPI e raccomandazioni mostrano cosa va bene e cosa richiede attenzione.'], ['#comparison', 'Confronto', 'Qui vedi cosa è cambiato rispetto al periodo precedente.'], ['#trend', 'Evoluzione', 'Il trend distingue un episodio da un andamento continuo.'], ['#details', 'Dettaglio tecnico', 'Tabelle e dati completi servono per l’analisi approfondita.']]; var index = 0, tour = root.querySelector('[data-v2-tour]'), tourStep = root.querySelector('[data-tour-step]');
-    function renderTour() { var item = steps[index], target = document.querySelector(item[0]); if (target) target.scrollIntoView({ behavior: 'smooth', block: 'center' }); tourStep.innerHTML = '<p class="v2-eyebrow">Passo ' + (index + 1) + ' di ' + steps.length + '</p><h3>' + item[1] + '</h3><p>' + item[2] + '</p>'; root.querySelector('[data-tour-prev]').disabled = index === 0; root.querySelector('[data-tour-next]').textContent = index === steps.length - 1 ? 'Fine' : 'Avanti'; }
-    function startTour() { index = 0; tour.removeAttribute('hidden'); renderTour(); }
-    function endTour() { tour.setAttribute('hidden', ''); }
-    root.querySelector('[data-tour-prev]').addEventListener('click', function () { if (index > 0) { index--; renderTour(); } }); root.querySelector('[data-tour-next]').addEventListener('click', function () { if (index < steps.length - 1) { index++; renderTour(); } else endTour(); }); root.querySelector('[data-tour-end]').addEventListener('click', endTour);
-    document.addEventListener('keydown', function (event) { if (event.key === 'Escape') { closePanel(); endTour(); document.body.classList.remove('v2-tutorial-active'); document.querySelectorAll('.v2-tutorial-selected').forEach(function (item) { item.classList.remove('v2-tutorial-selected'); }); } });
+    function number(raw) { var match = String(raw || '').replace(',', '.').match(/-?\d+(?:\.\d+)?/); return match ? parseFloat(match[0]) : 0; }
+    function closeInsight() { popover.hidden = true; document.querySelectorAll('.v2-tutorial-selected').forEach(function (item) { item.classList.remove('v2-tutorial-selected'); }); }
+    function deactivate() { active = false; document.body.classList.remove('v2-tutorial-active'); root.querySelector('[data-tutorial-toggle]').setAttribute('aria-pressed', 'false'); status.hidden = true; closeInsight(); }
+    function showInsight(target) {
+        var rule = rules[target.dataset.insightKey];
+        if (!rule) return;
+        var severity = rule.thresholds(number(target.dataset.insightValue), target.dataset.insightSeverity);
+        var context = target.dataset.insightContext || (target.closest('tr') || {}).dataset?.insightValue || '';
+        root.querySelector('[data-insight-title]').textContent = rule.label + (context && target.dataset.insightKey !== 'status_pc' ? ' · ' + context : '');
+        root.querySelector('[data-insight-message]').textContent = rule.messages[severity];
+        root.querySelector('[data-insight-action]').innerHTML = '<strong>Azione:</strong> ' + rule.actions[severity];
+        popover.hidden = false;
+        target.classList.add('v2-tutorial-selected');
+        var rect = target.getBoundingClientRect();
+        popover.style.left = Math.max(12, Math.min(rect.left, window.innerWidth - 340)) + 'px';
+        popover.style.top = Math.min(window.innerHeight - 210, Math.max(12, rect.bottom + 10)) + 'px';
+    }
+    root.querySelector('[data-tutorial-toggle]').addEventListener('click', function () { active ? deactivate() : (active = true, document.body.classList.add('v2-tutorial-active'), this.setAttribute('aria-pressed', 'true'), status.hidden = false); });
+    root.querySelector('[data-tutorial-close]').addEventListener('click', deactivate);
+    root.querySelector('[data-insight-close]').addEventListener('click', closeInsight);
+    document.addEventListener('click', function (event) { if (!active || root.contains(event.target)) return; var target = event.target.closest('[data-insight-key]'); if (!target) return; document.querySelectorAll('.v2-tutorial-selected').forEach(function (item) { item.classList.remove('v2-tutorial-selected'); }); showInsight(target); });
+    document.addEventListener('keydown', function (event) { if (event.key === 'Escape') deactivate(); });
 }());
 </script>
