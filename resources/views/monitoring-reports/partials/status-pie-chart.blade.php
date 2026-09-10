@@ -33,8 +33,8 @@
     ];
 @endphp
 @if ($total > 0)
-    <div class="v2-chart-card" data-tutorial-point>
-        <h2>Stato dei PC</h2>
+    <div class="v2-chart-card" data-tutorial-point data-insight-key="pc_status_chart" data-insight-value="{{ $total }} PC">
+        <h2 data-insight-key="pc_status_chart" data-insight-value="Stato dei PC">Stato dei PC</h2>
         @include('monitoring-reports.partials._status-legend', ['segments' => $segments, 'total' => $total])
         @include('monitoring-reports.partials._pie-chart-svg', ['segments' => $segments, 'total' => $total])
     </div>

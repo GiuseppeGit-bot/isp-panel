@@ -240,6 +240,10 @@
         details table { margin: 10px 0 2px; font: inherit; }
         details th, details td { border-color: #aab2c5; }
         summary { color: var(--brand-primary); cursor: pointer; font: inherit; font-weight: 700; }
+        .v2-detail-trigger { display: inline-flex; align-items: center; gap: 6px; border: 1px solid #cbd8ea; border-radius: 8px; background: #f7faff; color: var(--brand-primary); padding: 7px 11px; transition: background .16s ease, border-color .16s ease, transform .16s ease; }
+        .v2-detail-trigger:hover { border-color: var(--brand-primary); background: #eaf2ff; transform: translateY(-1px); }
+        .v2-detail-trigger span { display: inline-block; font-size: 12pt; line-height: .8; transition: transform .16s ease; }
+        details[open] > .v2-detail-trigger span { transform: rotate(180deg); }
         .pc-print-button {
             background: #ffffff; border: 1px solid #aab2c5; border-radius: 0; color: var(--brand-primary);
             cursor: pointer; font: inherit; font-size: 8pt; font-weight: 700; margin: 8px 0 0; padding: 5px 10px;
@@ -333,7 +337,9 @@
         .v2-splash-logo { width: 64px; height: 64px; object-fit: contain; margin-bottom: 12px; }
         .v2-splash-title { font-size: 18pt; font-weight: 800; }
         .v2-splash-period { margin-top: 4px; color: var(--v2-muted); font-size: 10pt; }
-        .v2-tutorial-trigger { position: fixed; right: 22px; bottom: 22px; z-index: 8; border: 0; border-radius: 10px; background: var(--brand-primary); color: #fff; cursor: pointer; font: inherit; font-size: 9pt; font-weight: 800; padding: 10px 14px; box-shadow: 0 8px 22px rgba(17,62,168,.28); }
+        .v2-tutorial-trigger { position: fixed; right: 22px; bottom: 22px; z-index: 40; border: 0; border-radius: 10px; background: var(--brand-primary); color: #fff; cursor: pointer; font: inherit; font-size: 9pt; font-weight: 800; padding: 10px 14px; box-shadow: 0 8px 22px rgba(17,62,168,.28); transition: background .2s ease, transform .2s ease, box-shadow .2s ease; }
+        .v2-tutorial-trigger:hover, .v2-tutorial-trigger[aria-pressed="true"] { background: #0f2a5e; transform: translateY(-1px); box-shadow: 0 10px 24px rgba(17,62,168,.34); }
+        .v2-nav .v2-tutorial-nav-button[aria-pressed="true"] { background: var(--brand-primary); color: #fff; }
         .v2-tutorial-action { margin: 10px 0 0; padding: 9px 10px; border-left: 3px solid var(--brand-primary); border-radius: 5px; background: var(--brand-secondary); color: #243b67; }
         .v2-tutorial-support { margin-top: 12px; color: var(--v2-muted); font-size: 8.5pt; }
         .v2-tour { position: fixed; left: 50%; bottom: 28px; z-index: 12; width: min(440px, 90vw); transform: translateX(-50%); border: 1px solid #dbe4f0; border-radius: 14px; background: #fff; padding: 18px; box-shadow: 0 14px 40px rgba(15,42,94,.2); }
@@ -379,7 +385,8 @@
         table tbody tr { transition: background .16s ease, transform .16s ease; }
         table tbody tr:hover td { background: #eef4ff !important; }
         .v2-technical-section table, .v2-presence-table, .v2-user-modal table { border: 1px solid #cbd8ea; border-collapse: separate; border-spacing: 0; border-radius: 8px; overflow: hidden; }
-        .v2-technical-section table th { background: var(--brand-primary); color: #fff; }
+        .v2-technical-section table th, .v2-presence-table th, .v2-user-modal th { background: var(--brand-primary); color: #fff; }
+        .v2-presence-table td, .v2-user-modal td { border-color: #cbd8ea; }
         .v2-technical-section table tbody tr:nth-child(even) td { background: #f7faff; }
         .v2-technical-section table tbody tr:hover td { background: #eaf2ff !important; }
         .health-table tbody tr:hover td.status-square-1 { background: #6c140d !important; color: #fff !important; }
@@ -409,11 +416,15 @@
         table.health-table tbody tr:nth-child(even) td.status-square-5,
         table.health-table tbody tr:nth-child(odd) td.status-square-5,
         table.health-table tbody tr:hover td.status-square-5 { background: #137a47 !important; color: #fff !important; }
+        table tbody tr:hover td.metric-ok { background: #e9f8ef !important; color: #0e5c36 !important; }
+        table tbody tr:hover td.metric-medium { background: #fff4d9 !important; color: #7a4d00 !important; }
+        table tbody tr:hover td.metric-critical { background: #ffe8e6 !important; color: #8f1b12 !important; }
         table.health-table td.status-nd,
         table.health-table tbody tr:nth-child(even) td.status-nd,
         table.health-table tbody tr:nth-child(odd) td.status-nd,
         table.health-table tbody tr:hover td.status-nd { background: #e5e7eb !important; color: #334155 !important; }
         .v2-unavailable-table td:nth-child(3) { color: #64748b; font-weight: 600; }
+        .v2-unavailable-table td:nth-child(4) { color: #7a4d00; font-weight: 700; }
         details[open] > *:not(summary) { animation: v2-detail-in .22s ease both; }
         @keyframes v2-detail-in { from { opacity: 0; transform: translateY(-4px); } to { opacity: 1; transform: none; } }
         .v2-explain-popover { position: fixed; z-index: 30; max-width: 300px; border: 1px solid #dbe4f0; border-radius: 10px; background: #fff; padding: 12px 14px; color: #334155; font-size: 9pt; line-height: 1.45; box-shadow: 0 12px 30px rgba(15,42,94,.2); }
@@ -465,13 +476,13 @@
         @endphp
         @if (($glance['total'] ?? 0) > 0)
             <section class="v2-pc-summary v2-reveal" data-tutorial-point>
-                <div class="v2-block-heading"><h2>Riepilogo PC</h2><span>Composizione tecnica del parco monitorato</span></div>
+                <div class="v2-block-heading" data-insight-key="pc_summary" data-insight-value="Riepilogo PC"><h2>Riepilogo PC</h2><span>Composizione tecnica del parco monitorato</span></div>
                 <table class="glance-table">
                     <tr>
-                        <td style="width:20%"><div class="glance-card glance-total"><span class="num">{{ $glance['total'] }}</span><span class="lbl">PC monitorati</span></div></td>
-                        <td style="width:20%"><div class="glance-card glance-ok"><span class="num">{{ $glance['ok'] }}</span><span class="lbl">Perfetto</span></div></td>
-                        <td style="width:20%"><div class="glance-card glance-medium"><span class="num">{{ $glance['medium'] }}</span><span class="lbl">Buono</span></div></td>
-                        <td style="width:20%"><div class="glance-card glance-critical"><span class="num">{{ $glance['critical'] }}</span><span class="lbl">Critico</span></div></td>
+                        <td style="width:20%"><div class="glance-card glance-total" data-insight-key="pc_total" data-insight-value="{{ $glance['total'] }}"><span class="num">{{ $glance['total'] }}</span><span class="lbl">PC monitorati</span></div></td>
+                        <td style="width:20%"><div class="glance-card glance-ok" data-insight-key="pc_perfect" data-insight-value="{{ $glance['ok'] }}"><span class="num">{{ $glance['ok'] }}</span><span class="lbl">Perfetto</span></div></td>
+                        <td style="width:20%"><div class="glance-card glance-medium" data-insight-key="pc_good" data-insight-value="{{ $glance['medium'] }}"><span class="num">{{ $glance['medium'] }}</span><span class="lbl">Buono</span></div></td>
+                        <td style="width:20%"><div class="glance-card glance-critical" data-insight-key="pc_critical" data-insight-value="{{ $glance['critical'] }}"><span class="num">{{ $glance['critical'] }}</span><span class="lbl">Critico</span></div></td>
                         <td style="width:20%"><div class="glance-card glance-nd" data-insight-key="pc_without_data" data-insight-value="{{ $glance['nd'] }}" data-insight-severity="{{ ($glance['nd'] ?? 0) > 0 ? 'warning' : 'ok' }}"><span class="num">{{ $glance['nd'] }}</span><span class="lbl">N/D</span></div></td>
                     </tr>
                 </table>

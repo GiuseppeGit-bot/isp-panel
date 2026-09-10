@@ -13,8 +13,8 @@
 @endphp
 @if ($total > 0)
     @php $max = max(1, ...array_values($buckets)); @endphp
-    <div class="v2-chart-card" data-tutorial-point>
-        <h2>{{ ($summary['source'] ?? null) === 'windows_sessions' ? 'Attività Windows' : 'Accensione PC' }}</h2>
+    <div class="v2-chart-card" data-tutorial-point data-insight-key="activity_chart" data-insight-value="{{ $total }} rilevazioni">
+        <h2 data-insight-key="activity_chart" data-insight-value="Attività Windows">{{ ($summary['source'] ?? null) === 'windows_sessions' ? 'Attività Windows' : 'Accensione PC' }}</h2>
         @if (($summary['average'] ?? null) !== null)
             <p>Media: <strong>{{ $summary['average'] }}h/giorno</strong>.</p>
             @if (($summary['source'] ?? null) !== 'windows_sessions')

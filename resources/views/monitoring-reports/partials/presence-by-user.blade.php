@@ -51,41 +51,41 @@
     <table class="presence-table v2-presence-table v2-reveal">
         <thead>
             <tr>
-                <th>Utente</th>
-                <th>Ore totali lavorate</th>
-                <th>Media/giorno</th>
-                <th data-tutorial-label="Tempo senza attività rilevata">Tempo senza attività rilevata</th>
-                <th>Qualità</th>
+                <th data-insight-key="presence_user" data-insight-value="Utente">Utente</th>
+                <th data-insight-key="total_hours" data-insight-value="Ore totali lavorate">Ore totali lavorate</th>
+                <th data-insight-key="daily_average" data-insight-value="Media/giorno">Media/giorno</th>
+                <th data-tutorial-label="Tempo senza attività rilevata" data-insight-key="inactivity" data-insight-value="Tempo senza attività rilevata">Tempo senza attività rilevata</th>
+                <th data-insight-key="quality" data-insight-value="Qualità">Qualità</th>
             </tr>
         </thead>
         <tbody>
             @foreach ($presence as $user)
                 <tr @class(['alt-row' => $loop->even])>
                     <td>{{ $user['user'] }}</td>
-                    <td>{{ $user['total_hours'] }}</td>
-                    <td>{{ $user['daily_average'] }}</td>
+                    <td data-insight-key="total_hours" data-insight-value="{{ $user['total_hours'] }}">{{ $user['total_hours'] }}</td>
+                    <td data-insight-key="daily_average" data-insight-value="{{ $user['daily_average'] }}">{{ $user['daily_average'] }}</td>
                     {{-- ?? 'N/D'/'nd': report già salvati prima di questa
                          modifica non hanno questi campi nel JSON - senza il
                          fallback, la pagina va in errore 500 finché il
                          report non si ricalcola da solo. --}}
                     <td class="metric-{{ $user['inactivity_tier'] ?? 'nd' }}" data-tutorial-label="Tempo senza attività rilevata" data-insight-key="inactivity" data-insight-value="{{ $user['inactivity'] ?? 'N/D' }}" data-insight-severity="{{ $user['inactivity_tier'] ?? 'nd' }}">{{ $user['inactivity'] ?? 'N/D' }}</td>
-                    <td class="metric-{{ $user['quality_tier'] }}">{{ $user['quality_label'] }}</td>
+                    <td class="metric-{{ $user['quality_tier'] }}" data-insight-key="quality" data-insight-value="{{ $user['quality_label'] }}" data-insight-severity="{{ $user['quality_tier'] }}">{{ $user['quality_label'] }}</td>
                 </tr>
                 @if (! empty($user['days']))
                     <tr class="presence-detail-row">
                         <td colspan="5">
                             <details class="v2-user-modal" data-user="{{ $user['user'] }}">
-                                <summary>Apri dettagli</summary>
+                                <summary class="v2-detail-trigger"><span aria-hidden="true">⌄</span> Apri dettagli</summary>
                                 <button type="button" class="no-print v2-modal-close" onclick="closeUserDetail(this)" aria-label="Chiudi dettaglio">×</button>
                                 <button type="button" class="no-print pc-print-button" onclick="printPresencePc(this)">Stampa questo utente</button>
                                 <table>
                                     <thead>
                                         <tr>
-                                            <th>Giorno</th>
-                                            <th>Primo accesso</th>
-                                            <th>Ultimo accesso</th>
-                                            <th>Ore lavorate</th>
-                                            <th>Inattività</th>
+                                            <th data-insight-key="session_day" data-insight-value="Giorno">Giorno</th>
+                                            <th data-insight-key="session_access" data-insight-value="Primo accesso">Primo accesso</th>
+                                            <th data-insight-key="session_access" data-insight-value="Ultimo accesso">Ultimo accesso</th>
+                                            <th data-insight-key="total_hours" data-insight-value="Ore lavorate">Ore lavorate</th>
+                                            <th data-insight-key="inactivity" data-insight-value="Inattività">Inattività</th>
                                         </tr>
                                     </thead>
                                     <tbody>
@@ -94,8 +94,8 @@
                                                 <td>{{ $day['date_label'] }}</td>
                                                 <td>{{ $day['first_login'] }}</td>
                                                 <td>{{ $day['last_logout'] }}</td>
-                                                <td>{{ $day['worked'] }}</td>
-                                                <td class="metric-{{ $day['inactivity_tier'] ?? 'nd' }}">
+                                                <td data-insight-key="total_hours" data-insight-value="{{ $day['worked'] }}">{{ $day['worked'] }}</td>
+                                                <td class="metric-{{ $day['inactivity_tier'] ?? 'nd' }}" data-insight-key="inactivity" data-insight-value="{{ $day['inactivity'] }}" data-insight-severity="{{ $day['inactivity_tier'] ?? 'nd' }}">
                                                     {{ $day['inactivity'] }}
                                                     {{-- 'estimated' = Zabbix non configurato per questo PC, il
                                                          numero è una stima dai buchi tra sessioni - va detto in
@@ -117,7 +117,7 @@
                                      identiche invece di un riepilogo). --}}
                                 @if (! empty($user['entries']))
                                     <details>
-                                        <summary>Apri sessioni</summary>
+                                        <summary class="v2-detail-trigger"><span aria-hidden="true">⌄</span> Apri sessioni</summary>
                                         @php
                                             $groupedByDay = collect($user['entries'])->groupBy(
                                                 fn (array $entry) => $entry['start'] !== '-' ? substr($entry['start'], 0, 10) : 'Data sconosciuta'
@@ -126,11 +126,11 @@
                                         <table>
                                             <thead>
                                                 <tr>
-                                                    <th>PC</th>
-                                                    <th>Inizio</th>
-                                                    <th>Fine</th>
-                                                    <th>Durata</th>
-                                                    <th>Qualità</th>
+                                                    <th data-insight-key="session_pc" data-insight-value="PC">PC</th>
+                                                    <th data-insight-key="session_access" data-insight-value="Inizio">Inizio</th>
+                                                    <th data-insight-key="session_access" data-insight-value="Fine">Fine</th>
+                                                    <th data-insight-key="session_duration" data-insight-value="Durata">Durata</th>
+                                                    <th data-insight-key="quality" data-insight-value="Qualità">Qualità</th>
                                                 </tr>
                                             </thead>
                                             <tbody>
@@ -145,8 +145,8 @@
                                                             <td>{{ $entry['pc'] }}</td>
                                                             <td>{{ $entry['start'] !== '-' ? substr($entry['start'], 11) : '-' }}</td>
                                                             <td>{{ $entry['end'] !== '-' ? substr($entry['end'], -5) : '-' }}</td>
-                                                            <td>{{ $entry['duration'] }}</td>
-                                                            <td @class(['metric-ok' => $entry['quality'] === 'Completa', 'metric-critical' => $entry['quality'] === 'Incompleta'])>{{ $entry['quality'] }}</td>
+                                                            <td data-insight-key="session_duration" data-insight-value="{{ $entry['duration'] }}">{{ $entry['duration'] }}</td>
+                                                            <td @class(['metric-ok' => $entry['quality'] === 'Completa', 'metric-critical' => $entry['quality'] === 'Incompleta']) data-insight-key="quality" data-insight-value="{{ $entry['quality'] }}">{{ $entry['quality'] }}</td>
                                                         </tr>
                                                     @endforeach
                                                 @endforeach

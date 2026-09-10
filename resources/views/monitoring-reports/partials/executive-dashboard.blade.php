@@ -92,7 +92,7 @@
             <tr>
                 @foreach ($dashboard['classifications'] as $card)
                     <td style="width:20%">
-                        <div class="exec-card exec-card-{{ $card['tier'] }}">
+                        <div class="exec-card exec-card-{{ $card['tier'] }}" data-insight-key="executive_area" data-insight-value="{{ $card['label'] }}" data-insight-severity="{{ $card['tier'] }}">
                             <span class="exec-card-icon">{{ $card['icon'] }}</span>
                             <span class="exec-card-title">{{ $card['label'] }}</span>
                             <span class="exec-card-status">{{ $card['value'] }}</span>

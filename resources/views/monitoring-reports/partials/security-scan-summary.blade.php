@@ -9,15 +9,15 @@
     @param list<array{date: string, scanned_at: string, all_clean: bool, findings: array<int, array{hostname: string, message: string, resolved: bool}>}> $days
 --}}
 @if (! empty($days))
-    <h2>Safety Scanner</h2>
-    <table>
-        <thead><tr><th>Giorno</th><th>Scansione</th><th>Esito</th></tr></thead>
+    <h2 data-insight-key="safety_scanner" data-insight-value="Safety Scanner">Safety Scanner</h2>
+    <table data-tutorial-point>
+        <thead><tr><th data-insight-key="scan_day" data-insight-value="Giorno">Giorno</th><th data-insight-key="scan_time" data-insight-value="Scansione">Scansione</th><th data-insight-key="scan_result" data-insight-value="Esito">Esito</th></tr></thead>
         <tbody>
             @foreach ($days as $day)
                 <tr>
                     <td>{{ \Illuminate\Support\Carbon::parse($day['date'])->translatedFormat('d/m/Y') }}</td>
                     <td>{{ \Illuminate\Support\Carbon::parse($day['scanned_at'])->format('H:i') }}</td>
-                    <td style="{{ $day['all_clean'] ? 'color:#16a34a;' : 'color:#b42318;' }} font-weight:700;">
+                    <td data-insight-key="safety_scanner" data-insight-value="{{ $day['all_clean'] ? 'Tutto ok' : 'Rilevazioni' }}" data-insight-severity="{{ $day['all_clean'] ? 'ok' : 'critical' }}" style="{{ $day['all_clean'] ? 'color:#16a34a;' : 'color:#b42318;' }} font-weight:700;">
                         @if ($day['all_clean'])
                             Tutto ok
                         @else
