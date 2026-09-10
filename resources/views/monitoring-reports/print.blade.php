@@ -404,11 +404,11 @@
         table.health-table td.status-square-3,
         table.health-table tbody tr:nth-child(even) td.status-square-3,
         table.health-table tbody tr:nth-child(odd) td.status-square-3,
-        table.health-table tbody tr:hover td.status-square-3 { background: #c9860a !important; color: #422006 !important; }
+        table.health-table tbody tr:hover td.status-square-3 { background: #b42318 !important; color: #fff !important; }
         table.health-table td.status-square-4,
         table.health-table tbody tr:nth-child(even) td.status-square-4,
         table.health-table tbody tr:nth-child(odd) td.status-square-4,
-        table.health-table tbody tr:hover td.status-square-4 { background: #f0a521 !important; color: #422006 !important; }
+        table.health-table tbody tr:hover td.status-square-4 { background: #f0a521 !important; color: #fff !important; }
         table.health-table td.status-square-5,
         table.health-table tbody tr:nth-child(even) td.status-square-5,
         table.health-table tbody tr:nth-child(odd) td.status-square-5,
