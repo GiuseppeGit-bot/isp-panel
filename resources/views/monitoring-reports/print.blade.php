@@ -344,9 +344,6 @@
         .v2-tour-target { scroll-margin-top: 110px; }
         .v2-kpi-grid .glance-card, .v2-health-score { position: relative; overflow: hidden; }
         .v2-tutorial-selected { box-shadow: 0 0 0 2px rgba(17,62,168,.26) !important; }
-        .v2-tutorial-status { position: fixed; right: 22px; bottom: 68px; z-index: 11; display: grid; gap: 3px; width: 250px; padding: 11px 12px; border: 1px solid #dbe4f0; border-radius: 10px; background: #fff; color: #334155; box-shadow: 0 10px 28px rgba(15,42,94,.16); font-size: 8.5pt; }
-        .v2-tutorial-status span { color: #64748b; }
-        .v2-tutorial-status button { justify-self: start; margin-top: 5px; border: 0; background: transparent; color: var(--brand-primary); cursor: pointer; font: inherit; font-weight: 700; padding: 0; }
         .v2-insight-popover { position: fixed; z-index: 30; width: min(320px, calc(100vw - 24px)); padding: 14px 16px 13px; border: 1px solid #dbe4f0; border-radius: 12px; background: #fff; color: #334155; box-shadow: 0 14px 36px rgba(15,42,94,.2); }
         .v2-insight-popover h3 { margin: 0 24px 6px 0; color: #171a2b; font-size: 11pt; }
         .v2-insight-popover p { margin: 5px 0; font-size: 8.8pt; line-height: 1.4; }
@@ -370,13 +367,14 @@
         .v2-kpi-grid .glance-card::after, .v2-health-score::after { content: ''; position: absolute; inset: 0; transform: translateX(-105%); background: linear-gradient(90deg, transparent, rgba(255,255,255,.32), transparent); animation: v2-shimmer 1.1s .25s ease both; pointer-events: none; }
         @keyframes v2-shimmer { to { transform: translateX(105%); } }
         .v2-kpi-grid .glance-card, .v2-health-score { animation: v2-item-in .55s ease both; }
-        body:not(.v2-ready) .v2-score,
-        body:not(.v2-ready) .v2-kpi-grid .glance-card,
-        body:not(.v2-ready) .v2-health-score,
-        body:not(.v2-ready) .v2-kpi-grid .glance-card::after,
-        body:not(.v2-ready) .chart-row svg rect,
-        body:not(.v2-ready) .chart-row svg path,
-        body:not(.v2-ready) .chart-row svg circle { animation-play-state: paused; }
+        body:not(.v2-animations-live) .v2-score,
+        body:not(.v2-animations-live) .v2-kpi-grid .glance-card,
+        body:not(.v2-animations-live) .v2-health-score,
+        body:not(.v2-animations-live) .v2-kpi-grid .glance-card::after,
+        body:not(.v2-animations-live) .chart-row svg rect,
+        body:not(.v2-animations-live) .chart-row svg path,
+        body:not(.v2-animations-live) .chart-row svg circle { animation-play-state: paused; }
+        body:not(.v2-animations-live) .chart-row svg { visibility: hidden; }
         .v2-kpi-grid tr:nth-child(1) td:nth-child(2) .glance-card { animation-delay: .08s; } .v2-kpi-grid tr:nth-child(1) td:nth-child(3) .glance-card { animation-delay: .16s; } .v2-kpi-grid tr:nth-child(1) td:nth-child(4) .glance-card { animation-delay: .24s; } .v2-kpi-grid tr:nth-child(1) td:nth-child(5) .glance-card { animation-delay: .32s; }
         @keyframes v2-item-in { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
         table tbody tr { transition: background .16s ease, transform .16s ease; }
@@ -543,6 +541,14 @@
     <script>
         window.v2BootQueue = window.v2BootQueue || [];
         (function () {
+            document.querySelectorAll('.v2-kpi-grid .num, .v2-health-score-number').forEach(function (number) {
+                var raw = number.textContent.trim(), match = raw.match(/-?\d+(?:[.,]\d+)?/);
+                if (!match) return;
+                number.dataset.v2Original = raw;
+                number.textContent = '0' + raw.slice(match[0].length);
+            });
+        }());
+        (function () {
             document.querySelectorAll('h2,h3').forEach(function (heading) { heading.classList.add('v2-icon-heading'); });
         }());
         (function () {
@@ -570,7 +576,7 @@
         }());
         (function () {
             function animateNumber(element) {
-                var raw = element.textContent.trim(), match = raw.match(/-?\d+(?:[.,]\d+)?/); if (!match) return;
+                var raw = element.dataset.v2Original || element.textContent.trim(), match = raw.match(/-?\d+(?:[.,]\d+)?/); if (!match) return;
                 var value = parseFloat(match[0].replace(',', '.')); if (!isFinite(value) || value === 0) return;
                 var suffix = raw.slice(match[0].length), start = performance.now();
                 function frame(now) { var progress = Math.min((now - start) / 700, 1), eased = 1 - Math.pow(1 - progress, 3); element.textContent = (Number.isInteger(value) ? Math.round(value * eased) : (value * eased).toFixed(1)) + suffix; if (progress < 1) requestAnimationFrame(frame); }
@@ -628,7 +634,10 @@
                 if (booted) return;
                 booted = true;
                 document.body.classList.add('v2-ready');
-                (window.v2BootQueue || []).forEach(function (start) { start(); });
+                window.setTimeout(function () {
+                    document.body.classList.add('v2-animations-live');
+                    (window.v2BootQueue || []).forEach(function (start) { start(); });
+                }, 1000);
             }
             if (splash) {
                 splash.addEventListener('animationend', bootBusinessInsightAnimations, { once: true });
