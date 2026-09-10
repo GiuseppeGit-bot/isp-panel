@@ -42,7 +42,7 @@
     function startTour() { index = 0; tour.removeAttribute('hidden'); renderTour(); }
     function endTour() { tour.setAttribute('hidden', ''); document.querySelectorAll('.v2-tour-target').forEach(function (el) { el.classList.remove('v2-tour-target'); }); }
     root.querySelector('[data-tour-prev]').addEventListener('click', function () { if (index > 0) { index--; renderTour(); } }); root.querySelector('[data-tour-next]').addEventListener('click', function () { if (index < steps.length - 1) { index++; renderTour(); } else endTour(); }); root.querySelector('[data-tour-end]').addEventListener('click', endTour);
-    document.addEventListener('keydown', function (event) { if (event.key === 'Escape') { closePanel(); endTour(); } });
+    document.addEventListener('keydown', function (event) { if (event.key === 'Escape') { closePanel(); endTour(); document.body.classList.remove('v2-point-mode'); document.querySelectorAll('.v2-explain-popover').forEach(function (el) { el.remove(); }); } });
     document.addEventListener('click', function (event) {
         if (!document.body.classList.contains('v2-point-mode')) return;
         var target = event.target.closest('[data-tutorial-point]'); if (!target || root.contains(target)) return;

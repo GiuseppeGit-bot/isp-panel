@@ -318,9 +318,8 @@
         body.v2-focus-mode { background: #eef4ff; }
         body.v2-focus-mode .v2-app-shell { max-width: 980px; }
         body.v2-focus-mode .v2-nav { opacity: .72; }
-        body.v2-focus-mode .document-content > * { transition: opacity .25s ease; }
-        body.v2-focus-mode .document-content > *:not(.v2-focus-target):not(.v2-hero):not(.v2-executive) { opacity: .28; }
-        body.v2-focus-mode .v2-focus-target { opacity: 1; outline: 3px solid color-mix(in srgb, var(--brand-primary) 25%, transparent); outline-offset: 8px; }
+        body.v2-focus-mode .document-content > * { opacity: .22; transition: opacity .25s ease; }
+        body.v2-focus-mode .document-content > *.v2-focus-target { opacity: 1; outline: 3px solid color-mix(in srgb, var(--brand-primary) 25%, transparent); outline-offset: 8px; }
         .v2-hero { display: grid; grid-template-columns: 1fr auto; gap: 18px; align-items: center; margin-bottom: 22px; padding: 26px 28px; border-radius: 18px; color: #fff; background: linear-gradient(135deg, var(--brand-primary), #1f66f2); box-shadow: 0 14px 34px rgba(17,62,168,.2); }
         .v2-hero-kicker { margin: 0 0 5px; font-size: 8pt; font-weight: 700; letter-spacing: .14em; text-transform: uppercase; opacity: .75; }
         .v2-hero h1 { font-size: 25pt; margin: 0; }
@@ -566,22 +565,32 @@
         (function () {
             var toggle = document.getElementById('v2-focus-toggle');
             if (!toggle) return;
-            var sections = Array.prototype.slice.call(document.querySelectorAll('.v2-section'));
+            var sections = Array.prototype.filter.call(document.querySelectorAll('.v2-section'), function (section) { return section.getClientRects().length > 0 && section.offsetHeight > 24; });
+            function selectSection(section) {
+                if (!section || sections.indexOf(section) === -1) return;
+                sections.forEach(function (item) { item.classList.remove('v2-focus-target'); });
+                section.classList.add('v2-focus-target');
+                section.scrollIntoView({ behavior: 'smooth', block: 'center' });
+            }
             toggle.addEventListener('click', function () {
                 document.body.classList.toggle('v2-focus-mode');
                 toggle.setAttribute('aria-pressed', document.body.classList.contains('v2-focus-mode') ? 'true' : 'false');
                 if (document.body.classList.contains('v2-focus-mode')) {
-                    sections.forEach(function (section) { section.classList.remove('v2-focus-target'); });
-                    (sections[0] || document.body).classList.add('v2-focus-target');
+                    selectSection(sections[0]);
                 } else {
                     sections.forEach(function (section) { section.classList.remove('v2-focus-target'); });
                 }
             });
+            document.querySelectorAll('.v2-nav a[href^="#"]').forEach(function (link) {
+                link.addEventListener('click', function () {
+                    if (!document.body.classList.contains('v2-focus-mode')) return;
+                    selectSection(document.querySelector(link.getAttribute('href')));
+                });
+            });
             sections.forEach(function (section) {
                 section.addEventListener('click', function () {
                     if (document.body.classList.contains('v2-focus-mode')) {
-                        sections.forEach(function (item) { item.classList.remove('v2-focus-target'); });
-                        section.classList.add('v2-focus-target');
+                        selectSection(section);
                     }
                 });
             });
