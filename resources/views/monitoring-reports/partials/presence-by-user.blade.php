@@ -47,8 +47,8 @@
     @param list<array{user:string, first:string, last:string, total_hours:string, daily_average:string, inactivity:string, inactivity_tier:string, quality_label:string, quality_tier:string, days:list<array{date:string, date_label:string, first_login:string, last_logout:string, worked:string, inactivity:string, inactivity_tier:string, inactivity_source:string}>, entries:list<array{pc:string, start:string, end:string, duration:string, quality:string}>}> $presence
 --}}
 @if (! empty($presence))
-    <h2>Presenze per utente</h2>
-    <table class="presence-table">
+    <h2>Attività utenti</h2>
+    <table class="presence-table v2-presence-table v2-reveal">
         <thead>
             <tr>
                 <th>Utente</th>
@@ -75,7 +75,7 @@
                     <tr class="presence-detail-row">
                         <td colspan="5">
                             <details data-user="{{ $user['user'] }}">
-                                <summary>Vedi il dettaglio completo di {{ $user['user'] }}</summary>
+                                <summary>Apri dettagli · {{ $user['user'] }}</summary>
                                 <button type="button" class="no-print pc-print-button" onclick="printPresencePc(this)">Stampa questo utente</button>
                                 <table>
                                     <thead>
@@ -116,7 +116,7 @@
                                      identiche invece di un riepilogo). --}}
                                 @if (! empty($user['entries']))
                                     <details>
-                                        <summary>Vedi ogni singola sessione</summary>
+                                        <summary>Apri sessioni</summary>
                                         @php
                                             $groupedByDay = collect($user['entries'])->groupBy(
                                                 fn (array $entry) => $entry['start'] !== '-' ? substr($entry['start'], 0, 10) : 'Data sconosciuta'

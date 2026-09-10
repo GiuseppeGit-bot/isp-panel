@@ -366,6 +366,14 @@
         .v2-tour-actions button:nth-child(2) { border-color: var(--brand-primary); background: var(--brand-primary); color: #fff; }
         .v2-tour-target { position: relative; z-index: 11; outline: 3px solid var(--brand-primary); outline-offset: 8px; border-radius: 12px; box-shadow: 0 0 0 9999px rgba(15,23,42,.27); }
         .v2-kpi-grid .glance-card, .v2-health-score { position: relative; overflow: hidden; }
+        .v2-executive .exec-card-description, .v2-executive .exec-disclaimer { display: none; }
+        .v2-presence-table tbody tr:hover td { background: #eef4ff !important; }
+        .v2-presence-table summary { cursor: pointer; color: var(--brand-primary); font-weight: 700; padding: 7px 10px; transition: color .2s ease; }
+        .v2-presence-table summary:hover { color: #0f2a5e; }
+        .chart-row svg rect { transform-box: fill-box; transform-origin: center bottom; animation: v2-bar-in .7s cubic-bezier(.16,1,.3,1) both; }
+        .chart-row svg path, .chart-row svg circle { animation: v2-chart-in .8s ease both; }
+        @keyframes v2-bar-in { from { transform: scaleY(0); opacity: .2; } to { transform: scaleY(1); opacity: 1; } }
+        @keyframes v2-chart-in { from { opacity: .1; transform: scale(.92); } to { opacity: 1; transform: none; } }
         .v2-kpi-grid .glance-card::after, .v2-health-score::after { content: ''; position: absolute; inset: 0; transform: translateX(-105%); background: linear-gradient(90deg, transparent, rgba(255,255,255,.32), transparent); animation: v2-shimmer 1.1s .25s ease both; pointer-events: none; }
         @keyframes v2-shimmer { to { transform: translateX(105%); } }
         .v2-kpi-grid .glance-card, .v2-health-score { animation: v2-item-in .55s ease both; }
@@ -381,7 +389,7 @@
         @keyframes v2-splash-out { to { opacity: 0; visibility: hidden; } }
         @media (max-width: 700px) { .v2-app-shell { padding: 14px 12px 40px; } .v2-hero { grid-template-columns: 1fr; } .v2-score { width: 88px; height: 88px; font-size: 20pt; } .v2-nav { overflow-x: auto; white-space: nowrap; } }
         @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation-duration: .01ms !important; animation-iteration-count: 1 !important; scroll-behavior: auto !important; transition-duration: .01ms !important; } }
-        @media print { .v2-splash, .v2-nav { display: none !important; } .v2-app-shell { max-width: none; padding: 0; } .v2-hero, .v2-executive { box-shadow: none; } .v2-reveal { opacity: 1; transform: none; } }
+        @media print { .v2-splash, .v2-nav { display: none !important; } .v2-app-shell { max-width: none; padding: 0; } .v2-hero, .v2-executive { box-shadow: none; } .v2-reveal { opacity: 1; transform: none; } .chart-row svg rect, .chart-row svg path, .chart-row svg circle { animation: none !important; } }
 
         @media screen {
             body { margin: 0; padding: 0 0 40px; }
