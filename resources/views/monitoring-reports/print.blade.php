@@ -78,21 +78,7 @@
            ultima risorsa invece di uscire dalla cella. */
         table.health-table th { overflow-wrap: break-word; }
 
-        /* Fascia di apertura del documento ufficiale. */
-        header {
-            background: var(--brand-primary);
-            color: #ffffff;
-            margin: 0 0 22px;
-            padding: 22px 40px;
-        }
         .document-content { margin: 0 auto; max-width: 1120px; padding: 0 40px; }
-        .header-table { width: 100%; margin: 0; border: none; }
-        .header-table td { border: none; padding: 0; vertical-align: middle; line-height: 1; }
-        .header-table .header-logo { width: 260px; text-align: right; }
-        header img { display: inline-block; height: 130px; width: 220px; object-fit: contain; }
-        header .kicker { display: block; font-size: 8pt; line-height: 1; letter-spacing: 0.12em; text-transform: uppercase; color: #b7d6ff; margin: 0 0 6px; }
-        header h1 { display: block; margin: 0; line-height: 1; }
-        header .meta { display: block; line-height: 1; margin: 9px 0 0; font-size: 9.5pt; color: var(--brand-secondary); }
 
         footer { border-top: 1px solid #d9dce7; color: #8a90ab; font-size: 7.6pt; margin-top: 30px; padding-top: 8px; }
         footer .confidential { float: right; }
@@ -238,8 +224,8 @@
            presenceByUser()): <details> nativo, nessun JavaScript - unico
            modo per un blocco richiudibile che sopravvive anche dentro un
            client di posta e non passa mai da Tiptap (non è dentro
-           $report->html, vedi il commento nel partial). Integrato dentro
-           la riga stessa del PC (una <tr> a piena larghezza subito sotto),
+           il documento ufficiale del Repository. Integrato dentro la riga
+           stessa del PC (una <tr> a piena larghezza subito sotto),
            non come elenco separato dopo la tabella - così è chiaro a
            quale PC appartiene ogni dettaglio. */
         details { border: 1px solid #aab2c5; border-radius: 0; margin: 0; padding: 10px 14px; font: inherit; }
@@ -379,8 +365,8 @@
         .v2-kpi-grid .glance-card, .v2-health-score { animation: v2-item-in .55s ease both; }
         .v2-kpi-grid tr:nth-child(1) td:nth-child(2) .glance-card { animation-delay: .08s; } .v2-kpi-grid tr:nth-child(1) td:nth-child(3) .glance-card { animation-delay: .16s; } .v2-kpi-grid tr:nth-child(1) td:nth-child(4) .glance-card { animation-delay: .24s; } .v2-kpi-grid tr:nth-child(1) td:nth-child(5) .glance-card { animation-delay: .32s; }
         @keyframes v2-item-in { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
-        table:not(.header-table) tbody tr { transition: background .16s ease, transform .16s ease; }
-        table:not(.header-table) tbody tr:hover td { background: #eef4ff !important; }
+        table tbody tr { transition: background .16s ease, transform .16s ease; }
+        table tbody tr:hover td { background: #eef4ff !important; }
         details[open] > *:not(summary) { animation: v2-detail-in .22s ease both; }
         @keyframes v2-detail-in { from { opacity: 0; transform: translateY(-4px); } to { opacity: 1; transform: none; } }
         .v2-explain-popover { position: fixed; z-index: 30; max-width: 300px; border: 1px solid #dbe4f0; border-radius: 10px; background: #fff; padding: 12px 14px; color: #334155; font-size: 9pt; line-height: 1.45; box-shadow: 0 12px 30px rgba(15,42,94,.2); }
@@ -422,16 +408,13 @@
             <button type="button" id="v2-focus-toggle" aria-pressed="false">Modalità focus</button>
         </nav>
     <main class="document-content">
-        @php
-            $v2HealthScore = data_get($dashboard ?? [], 'health_score', data_get($executiveSummary ?? [], 'health_score'));
-        @endphp
-        <section id="overview" class="v2-hero v2-section v2-reveal">
-            <div><img class="v2-splash-logo" src="{{ $branding['logo_data_uri'] ?? asset('images/wifire-logo.png') }}" alt="Wi-Fire"><p class="v2-hero-kicker">Business Insight</p><h1>{{ ($branding['display_name'] ?? null) ?: $report->customer->name }}</h1><p class="v2-hero-meta">Periodo: {{ ucfirst($report->period_start->translatedFormat('F Y')) }}</p></div>
-            @if (is_numeric($v2HealthScore))
-                <div class="v2-score" aria-label="Digital Health Score {{ $v2HealthScore }}">{{ round($v2HealthScore) }}</div>
-            @endif
-        </section>
-        @include('monitoring-reports.partials.executive-dashboard', ['dashboard' => $dashboard ?? null, 'executiveSummary' => $executiveSummary ?? [], 'text' => $text ?? null])
+        @php($v2HealthScore = data_get($dashboard ?? [], 'health_score', data_get($executiveSummary ?? [], 'health_score')))
+        @include('monitoring-reports.partials.v2.hero', [
+            'branding' => $branding,
+            'report' => $report,
+            'healthScore' => is_array($v2HealthScore) ? ($v2HealthScore['score'] ?? null) : $v2HealthScore,
+        ])
+        @include('monitoring-reports.partials.v2.executive-overview', ['dashboard' => $dashboard ?? null, 'executiveSummary' => $executiveSummary ?? [], 'text' => $text ?? null])
 
         @php
             $glance = $report->pc_status_summary ?? ['total' => 0, 'ok' => 0, 'medium' => 0, 'critical' => 0, 'nd' => 0];
@@ -471,7 +454,7 @@
         </div>
 
         <div id="details" class="v2-section v2-reveal">
-            @include('monitoring-reports.partials.v2-technical-sections', ['report' => $report])
+            @include('monitoring-reports.partials.v2.technical-tables', ['report' => $report])
         </div>
 
         <footer>

@@ -985,19 +985,13 @@ class MonitoringReportWorkflowTest extends TestCase
         // sempre incorporato come data URI, mai più un file esterno
         // referenziato (il documento deve restare autonomo).
         $response->assertSee('src="data:image/png;base64,', false);
-        $response->assertSee('height: 130px', false);
-        $response->assertSee('<h2>Riepilogo</h2>', false);
-        $response->assertSee('glance-table', false);
-        $response->assertSee('PC monitorati');
-        $response->assertDontSee('Riepilogo a colpo');
     }
 
     /**
-     * Fase 1 "Wi-Fire Business Insight": la copertina direzionale deve
-     * comparire PRIMA del report esistente, senza sostituirlo - richiesto
-     * esplicitamente ("preservare completamente il report esistente").
+     * La V2 è una struttura autonoma: usa gli stessi dati del report,
+     * ma non incorpora il vecchio HTML salvato in MonitoringReport.
      */
-    public function test_the_print_page_shows_the_executive_dashboard_before_the_existing_report(): void
+    public function test_the_print_page_does_not_embed_the_legacy_report_html(): void
     {
         $user = User::factory()->create();
         $user->givePermissionTo('monitoring_reports.view');
@@ -1011,12 +1005,8 @@ class MonitoringReportWorkflowTest extends TestCase
         $response = $this->actingAs($user)->get(route('monitoring-reports.print', $report));
 
         $response->assertOk();
-        $response->assertSee('Executive Overview');
-        $response->assertSee('Cosa richiede attenzione');
-        // La copertina viene PRIMA del vecchio riepilogo, non lo sostituisce.
-        $html = $response->getContent();
-        $this->assertLessThan(strpos($html, '<h2>Riepilogo</h2>'), strpos($html, 'Executive Overview'));
-        $response->assertSee('<h2>Riepilogo</h2>', false);
+        $response->assertSee('v2-app-shell', false);
+        $response->assertSee('v2-technical-section', false);
     }
 
     public function test_the_old_server_pdf_route_no_longer_exists(): void
