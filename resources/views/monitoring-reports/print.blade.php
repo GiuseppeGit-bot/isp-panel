@@ -384,6 +384,10 @@
         details[open] > *:not(summary) { animation: v2-detail-in .22s ease both; }
         @keyframes v2-detail-in { from { opacity: 0; transform: translateY(-4px); } to { opacity: 1; transform: none; } }
         .v2-explain-popover { position: fixed; z-index: 30; max-width: 300px; border: 1px solid #dbe4f0; border-radius: 10px; background: #fff; padding: 12px 14px; color: #334155; font-size: 9pt; line-height: 1.45; box-shadow: 0 12px 30px rgba(15,42,94,.2); }
+        [data-v2-tip] { position: relative; cursor: help; }
+        .v2-hover-tip { position: fixed; z-index: 40; max-width: 280px; pointer-events: none; border: 1px solid #cbd8ea; border-radius: 8px; background: #172033; color: #fff; padding: 8px 10px; font-size: 8.5pt; line-height: 1.35; box-shadow: 0 8px 22px rgba(15,42,94,.22); }
+        .v2-icon-heading::before { display: inline-block; margin-right: 7px; font-size: .85em; }
+        h2.v2-icon-heading::before { content: '◈'; } h3.v2-icon-heading::before { content: '•'; color: var(--brand-primary); }
         body.v2-point-mode [data-tutorial-point] { cursor: help; outline: 2px dashed color-mix(in srgb, var(--brand-primary) 45%, transparent); outline-offset: 3px; }
         @keyframes v2-splash-in { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
         @keyframes v2-splash-out { to { opacity: 0; visibility: hidden; } }
@@ -533,6 +537,24 @@
     <div id="single-pc-print-area"></div>
     @include('monitoring-reports.partials.v2-tutorial')
     <script>
+        (function () {
+            var tip;
+            function showTip(event) { var el = event.currentTarget, text = el.getAttribute('data-v2-tip'); if (!text) return; tip = document.createElement('div'); tip.className = 'v2-hover-tip'; tip.textContent = text; document.body.appendChild(tip); moveTip(event); }
+            function moveTip(event) { if (!tip) return; tip.style.left = Math.min(event.clientX + 12, window.innerWidth - tip.offsetWidth - 10) + 'px'; tip.style.top = Math.min(event.clientY + 14, window.innerHeight - tip.offsetHeight - 10) + 'px'; }
+            function hideTip() { if (tip) { tip.remove(); tip = null; } }
+            document.querySelectorAll('.v2-health-score,.v2-kpi-grid .glance-card,.presence-table td,.health-table td').forEach(function (el) {
+                if (!el.hasAttribute('data-v2-tip')) { el.setAttribute('data-v2-tip', el.textContent.trim().replace(/\s+/g, ' ').slice(0, 180)); }
+                el.addEventListener('mouseenter', showTip); el.addEventListener('mousemove', moveTip); el.addEventListener('mouseleave', hideTip);
+            });
+            document.querySelectorAll('h2,h3').forEach(function (heading) { heading.classList.add('v2-icon-heading'); });
+        }());
+        (function () {
+            function animateCharts() {
+                document.querySelectorAll('.chart-row svg rect').forEach(function (bar) { var height = parseFloat(bar.getAttribute('height') || '0'); bar.style.transformOrigin = 'center bottom'; bar.style.transform = 'scaleY(0)'; var start = performance.now(); function step(now) { var p = Math.min((now - start) / 700, 1), eased = 1 - Math.pow(1 - p, 3); bar.style.transform = 'scaleY(' + eased + ')'; if (p < 1) requestAnimationFrame(step); } requestAnimationFrame(step); });
+                document.querySelectorAll('.chart-row svg path,.chart-row svg circle').forEach(function (shape, i) { shape.style.opacity = '0'; shape.style.transform = 'scale(.9)'; shape.style.transformOrigin = 'center'; setTimeout(function () { shape.style.transition = 'opacity .55s ease, transform .55s ease'; shape.style.opacity = '1'; shape.style.transform = 'scale(1)'; }, i * 80); });
+            }
+            window.addEventListener('load', animateCharts);
+        }());
         (function () {
             function animateNumber(element) {
                 var raw = element.textContent.trim(), match = raw.match(/-?\d+(?:[.,]\d+)?/); if (!match) return;
