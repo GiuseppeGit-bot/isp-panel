@@ -3,6 +3,7 @@
 
     @php($glance = $report->pc_status_summary ?? [])
     @php($pcDetails = $glance['details'] ?? [])
+    @php($unavailable = $glance['unavailable'] ?? [])
     @if (! empty($glance))
         <h3>Salute PC ({{ count($pcDetails) }})</h3>
         <table class="health-table v2-compact-table">
@@ -13,6 +14,19 @@
                 @endforeach
             </tbody>
         </table>
+        @if (! empty($unavailable))
+            <h3>PC senza dati ({{ count($unavailable) }})</h3>
+            <table class="health-table v2-compact-table v2-unavailable-table">
+                <thead><tr><th>Nome</th><th>Descrizione stato</th><th>Ultimo accesso</th></tr></thead>
+                <tbody>
+                    @foreach ($unavailable as $pc)
+                        <tr data-tutorial-point data-insight-key="pc_without_data" data-insight-value="{{ $pc['name'] }}" data-insight-severity="warning">
+                            <td>{{ $pc['name'] }}</td><td>{{ $pc['description'] }}</td><td>{{ $pc['last_access'] }}</td>
+                        </tr>
+                    @endforeach
+                </tbody>
+            </table>
+        @endif
     @endif
 
     @include('monitoring-reports.partials.security-scan-summary', ['days' => $report->security_scan_summary ?? []])

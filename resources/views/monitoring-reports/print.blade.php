@@ -149,6 +149,10 @@
 
         .chart-block { margin: 4px 0 20px; }
         .v2-chart-card { min-height: 210px; padding: 14px 16px 12px; border: 1px solid var(--v2-line); border-radius: 12px; background: #fff; box-shadow: 0 5px 16px rgba(15,42,94,.05); }
+        .chart-row > tbody > tr { vertical-align: top; }
+        .chart-row > tbody > tr > td { height: 244px; }
+        .v2-chart-card { height: 100%; display: flex; flex-direction: column; }
+        .v2-chart-card svg { display: block; margin: auto; }
         .v2-chart-card h2 { margin-top: 0; margin-bottom: 8px; font-size: 11.5pt; }
         .v2-chart-card p { margin: 4px 0 8px; color: var(--v2-muted); font-size: 8.5pt; }
         .v2-chart-note { font-size: 7.5pt !important; }
@@ -368,6 +372,11 @@
         @keyframes v2-item-in { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
         table tbody tr { transition: background .16s ease, transform .16s ease; }
         table tbody tr:hover td { background: #eef4ff !important; }
+        .v2-technical-section table { border: 1px solid #cbd8ea; border-radius: 8px; overflow: hidden; }
+        .v2-technical-section table th { background: var(--brand-primary); color: #fff; }
+        .v2-technical-section table tbody tr:nth-child(even) td { background: #f7faff; }
+        .v2-technical-section table tbody tr:hover td { background: #eaf2ff !important; }
+        .v2-unavailable-table td:nth-child(3) { color: #64748b; font-weight: 600; }
         details[open] > *:not(summary) { animation: v2-detail-in .22s ease both; }
         @keyframes v2-detail-in { from { opacity: 0; transform: translateY(-4px); } to { opacity: 1; transform: none; } }
         .v2-explain-popover { position: fixed; z-index: 30; max-width: 300px; border: 1px solid #dbe4f0; border-radius: 10px; background: #fff; padding: 12px 14px; color: #334155; font-size: 9pt; line-height: 1.45; box-shadow: 0 12px 30px rgba(15,42,94,.2); }
@@ -443,8 +452,6 @@
         </div>
 
         @include('monitoring-reports.partials.presence-by-user', ['presence' => $report->presence_summary ?? []])
-
-        @include('monitoring-reports.partials.security-scan-summary', ['days' => $report->security_scan_summary ?? []])
 
         <div id="comparison" class="v2-section v2-reveal">
             @include('monitoring-reports.partials.monthly-comparison', ['comparison' => $analyticsSections['monthly_comparison'] ?? null])

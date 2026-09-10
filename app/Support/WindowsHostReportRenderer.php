@@ -96,6 +96,26 @@ class WindowsHostReportRenderer
             ->values()->all();
     }
 
+    /** @return list<array{name: string, description: string, last_access: string}> */
+    public function unavailableDetails(array $payload): array
+    {
+        [$rated, $domainOnly] = $this->computeRated($payload);
+
+        $unavailable = collect($rated)
+            ->filter(fn (array $item): bool => $item[2] === null)
+            ->map(fn (array $item): array => [
+                'name' => (string) (data_get($item[0], 'name') ?: data_get($item[0], 'host') ?: 'PC'),
+                'description' => 'Il PC non è raggiungibile: non arrivano dati da questa macchina.',
+                'last_access' => 'N/D',
+            ]);
+
+        return $unavailable->concat(collect($domainOnly)->map(fn (array $pc): array => [
+            'name' => (string) (data_get($pc, 'Name') ?: data_get($pc, 'Host') ?: 'PC'),
+            'description' => 'Il PC non è mai stato raggiunto.',
+            'last_access' => $this->formatDotNetDate(data_get($pc, 'LastLogonDate')),
+        ]))->values()->all();
+    }
+
     /**
      * Quanti PC hanno una media giornaliera di attività (da Zabbix: PC
      * raggiungibile/acceso, dal primo del mese al giorno della scansione -

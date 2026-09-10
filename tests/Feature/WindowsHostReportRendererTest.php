@@ -834,6 +834,25 @@ class WindowsHostReportRendererTest extends TestCase
         $this->assertSame(['total' => 3, 'ok' => 1, 'medium' => 0, 'critical' => 0, 'nd' => 2], $counts);
     }
 
+    public function test_unavailable_details_exposes_non_communicating_pcs_for_the_v2_table(): void
+    {
+        $payload = [
+            'hostname' => 'WIN-DC-01',
+            'data' => [
+                'zabbix_hosts' => [
+                    ['hostid' => '1', 'host' => 'PC-ND', 'metrics' => ['no_telemetry' => true]],
+                ],
+                'zabbix_problems' => [],
+            ],
+        ];
+
+        $unavailable = $this->renderer()->unavailableDetails($payload);
+
+        $this->assertCount(1, $unavailable);
+        $this->assertSame('PC-ND', $unavailable[0]['name']);
+        $this->assertSame('Il PC non è raggiungibile: non arrivano dati da questa macchina.', $unavailable[0]['description']);
+    }
+
     public function test_activity_histogram_buckets_pcs_by_daily_average_hours(): void
     {
         $payload = [

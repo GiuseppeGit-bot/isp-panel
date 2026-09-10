@@ -98,6 +98,7 @@ class UpdateMonthlyMonitoringReport
             if ($summary !== null) {
                 $payload = $this->enrichedPayloadFor($source, $periodStart, $periodEnd);
                 $summary['details'] = $payload === null ? [] : $this->hostReportRenderer->healthDetails($payload);
+                $summary['unavailable'] = $payload === null ? [] : $this->hostReportRenderer->unavailableDetails($payload);
                 $changes['pc_status_summary'] = $summary;
             }
             $security = $this->securitySummaryFor($source);
@@ -190,6 +191,7 @@ class UpdateMonthlyMonitoringReport
             if ($summary !== null) {
                 $payload = $this->enrichedPayloadFor($machineReport, $report->period_start, $report->period_end);
                 $summary['details'] = $payload === null ? [] : $this->hostReportRenderer->healthDetails($payload);
+                $summary['unavailable'] = $payload === null ? [] : $this->hostReportRenderer->unavailableDetails($payload);
                 $pcStatusSummary = $summary;
             }
             $activity = $this->activitySummaryFor($machineReport, $report->period_start, $report->period_end);
