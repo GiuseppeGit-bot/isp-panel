@@ -299,13 +299,7 @@
         .v2-nav a { color: var(--v2-muted); text-decoration: none; font-size: 9pt; font-weight: 600; padding: 7px 10px; border-radius: 8px; transition: background .2s ease, color .2s ease; }
         .v2-nav a:hover { color: var(--brand-primary); background: var(--brand-secondary); }
         .v2-nav button { border: 1px solid var(--v2-line); border-radius: 8px; background: #fff; color: var(--brand-primary); cursor: pointer; font: inherit; font-size: 8pt; font-weight: 700; padding: 7px 10px; }
-        .v2-nav #v2-focus-toggle { margin-left: auto; }
         .v2-nav button:hover { background: var(--brand-secondary); }
-        body.v2-focus-mode { background: #eef4ff; }
-        body.v2-focus-mode .v2-app-shell { max-width: 980px; }
-        body.v2-focus-mode .v2-nav { opacity: .72; }
-        body.v2-focus-mode .document-content > * { opacity: .22; transition: opacity .25s ease; }
-        body.v2-focus-mode .document-content > *.v2-focus-target { opacity: 1; outline: 3px solid color-mix(in srgb, var(--brand-primary) 25%, transparent); outline-offset: 8px; }
         .v2-hero { display: grid; grid-template-columns: 1fr auto; gap: 18px; align-items: center; margin-bottom: 22px; padding: 26px 28px; border-radius: 18px; color: #fff; background: linear-gradient(135deg, var(--brand-primary), #1f66f2); box-shadow: 0 14px 34px rgba(17,62,168,.2); }
         .v2-hero-kicker { margin: 0 0 5px; font-size: 8pt; font-weight: 700; letter-spacing: .14em; text-transform: uppercase; opacity: .75; }
         .v2-hero h1 { font-size: 25pt; margin: 0; }
@@ -350,9 +344,9 @@
         .v2-tour-actions { display: flex; justify-content: flex-end; gap: 7px; margin-top: 12px; }
         .v2-tour-actions button { border: 1px solid #dbe4f0; border-radius: 8px; background: #fff; color: #334155; cursor: pointer; padding: 7px 10px; }
         .v2-tour-actions button:nth-child(2) { border-color: var(--brand-primary); background: var(--brand-primary); color: #fff; }
-        .v2-tour-target { position: relative; z-index: 11; outline: 3px solid var(--brand-primary); outline-offset: 8px; border-radius: 12px; box-shadow: 0 0 0 9999px rgba(15,23,42,.27); }
+        .v2-tour-target { scroll-margin-top: 110px; }
         .v2-kpi-grid .glance-card, .v2-health-score { position: relative; overflow: hidden; }
-        .v2-executive .exec-card-description, .v2-executive .exec-disclaimer { display: none; }
+        .v2-tutorial-selected { box-shadow: 0 0 0 2px rgba(17,62,168,.26) !important; }
         .v2-presence-table tbody tr:hover td { background: #eef4ff !important; }
         .v2-presence-table summary { cursor: pointer; color: var(--brand-primary); font-weight: 700; padding: 7px 10px; transition: color .2s ease; }
         .v2-presence-table summary:hover { color: #0f2a5e; }
@@ -374,7 +368,8 @@
         .v2-hover-tip { position: fixed; z-index: 40; max-width: 280px; pointer-events: none; border: 1px solid #cbd8ea; border-radius: 8px; background: #172033; color: #fff; padding: 8px 10px; font-size: 8.5pt; line-height: 1.35; box-shadow: 0 8px 22px rgba(15,42,94,.22); }
         .v2-icon-heading::before { display: inline-block; margin-right: 7px; font-size: .85em; }
         h2.v2-icon-heading::before { content: '◈'; } h3.v2-icon-heading::before { content: '•'; color: var(--brand-primary); }
-        body.v2-point-mode [data-tutorial-point] { cursor: help; outline: 2px dashed color-mix(in srgb, var(--brand-primary) 45%, transparent); outline-offset: 3px; }
+        body.v2-tutorial-active [data-tutorial-point] { cursor: help; }
+        body.v2-tutorial-active [data-tutorial-point]:hover { box-shadow: 0 0 0 2px rgba(17,62,168,.14); }
         @keyframes v2-splash-in { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
         @keyframes v2-splash-out { to { opacity: 0; visibility: hidden; } }
         @media (max-width: 700px) { .v2-app-shell { padding: 14px 12px 40px; } .v2-hero { grid-template-columns: 1fr; } .v2-score { width: 88px; height: 88px; font-size: 20pt; } .v2-nav { overflow-x: auto; white-space: nowrap; } }
@@ -405,7 +400,6 @@
         <nav class="v2-nav no-print" aria-label="Navigazione Business Insight">
             <a href="#overview">Panoramica</a><a href="#comparison">Confronto</a><a href="#trend">Trend</a><a href="#details">Dettagli</a>
             <button type="button" class="v2-tutorial-nav-button" data-tutorial-open>Tutorial</button>
-            <button type="button" id="v2-focus-toggle" aria-pressed="false">Modalità focus</button>
         </nav>
     <main class="document-content">
         @php($v2HealthScore = data_get($dashboard ?? [], 'health_score', data_get($executiveSummary ?? [], 'health_score')))
@@ -557,40 +551,6 @@
             if (!('IntersectionObserver' in window)) { elements.forEach(function (element) { element.classList.add('is-visible'); }); return; }
             var observer = new IntersectionObserver(function (entries) { entries.forEach(function (entry) { if (entry.isIntersecting) { entry.target.classList.add('is-visible'); observer.unobserve(entry.target); } }); }, { threshold: .08 });
             elements.forEach(function (element) { observer.observe(element); });
-        }());
-
-        (function () {
-            var toggle = document.getElementById('v2-focus-toggle');
-            if (!toggle) return;
-            var sections = Array.prototype.filter.call(document.querySelectorAll('.v2-section'), function (section) { return section.getClientRects().length > 0 && section.offsetHeight > 24; });
-            function selectSection(section) {
-                if (!section || sections.indexOf(section) === -1) return;
-                sections.forEach(function (item) { item.classList.remove('v2-focus-target'); });
-                section.classList.add('v2-focus-target');
-                section.scrollIntoView({ behavior: 'smooth', block: 'center' });
-            }
-            toggle.addEventListener('click', function () {
-                document.body.classList.toggle('v2-focus-mode');
-                toggle.setAttribute('aria-pressed', document.body.classList.contains('v2-focus-mode') ? 'true' : 'false');
-                if (document.body.classList.contains('v2-focus-mode')) {
-                    selectSection(sections[0]);
-                } else {
-                    sections.forEach(function (section) { section.classList.remove('v2-focus-target'); });
-                }
-            });
-            document.querySelectorAll('.v2-nav a[href^="#"]').forEach(function (link) {
-                link.addEventListener('click', function () {
-                    if (!document.body.classList.contains('v2-focus-mode')) return;
-                    selectSection(document.querySelector(link.getAttribute('href')));
-                });
-            });
-            sections.forEach(function (section) {
-                section.addEventListener('click', function () {
-                    if (document.body.classList.contains('v2-focus-mode')) {
-                        selectSection(section);
-                    }
-                });
-            });
         }());
 
         // "Stampa tutto" (bottone a parte, richiesto esplicitamente): ogni

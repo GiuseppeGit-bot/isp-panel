@@ -54,7 +54,7 @@
                 <th>Utente</th>
                 <th>Ore totali lavorate</th>
                 <th>Media/giorno</th>
-                <th>Inattività</th>
+                <th data-tutorial-label="Tempo senza attività rilevata">Tempo senza attività rilevata</th>
                 <th>Qualità</th>
             </tr>
         </thead>
@@ -68,7 +68,7 @@
                          modifica non hanno questi campi nel JSON - senza il
                          fallback, la pagina va in errore 500 finché il
                          report non si ricalcola da solo. --}}
-                    <td class="metric-{{ $user['inactivity_tier'] ?? 'nd' }}">{{ $user['inactivity'] ?? 'N/D' }}</td>
+                    <td class="metric-{{ $user['inactivity_tier'] ?? 'nd' }}" data-tutorial-label="Tempo senza attività rilevata">{{ $user['inactivity'] ?? 'N/D' }}</td>
                     <td class="metric-{{ $user['quality_tier'] }}">{{ $user['quality_label'] }}</td>
                 </tr>
                 @if (! empty($user['days']))
