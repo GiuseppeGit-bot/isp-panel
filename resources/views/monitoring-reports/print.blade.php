@@ -308,7 +308,6 @@
            esterne. Le regole print sotto mantengono invariata la stampa A4. */
         :root { --v2-surface: #ffffff; --v2-muted: #64748b; --v2-line: #e2e8f0; }
         body { background: #f8fafc; }
-        body > .v2-app-shell > header { display: none; }
         .v2-app-shell { max-width: 1180px; margin: 0 auto; padding: 24px 28px 56px; }
         .v2-nav { position: sticky; top: 16px; z-index: 5; display: flex; align-items: center; gap: 8px; margin-bottom: 18px; padding: 8px 10px; border: 1px solid var(--v2-line); border-radius: 14px; background: rgba(255,255,255,.92); box-shadow: 0 8px 28px rgba(15,42,94,.08); backdrop-filter: blur(12px); }
         .v2-nav a { color: var(--v2-muted); text-decoration: none; font-size: 9pt; font-weight: 600; padding: 7px 10px; border-radius: 8px; transition: background .2s ease, color .2s ease; }
@@ -422,35 +421,6 @@
             <button type="button" class="v2-tutorial-nav-button" data-tutorial-open>Tutorial</button>
             <button type="button" id="v2-focus-toggle" aria-pressed="false">Modalità focus</button>
         </nav>
-    <header>
-        <table class="header-table">
-            <tr>
-                <td>
-                    {{-- Fase 1 "Wi-Fire Business Insight", revisione
-                         10/09/2026: intestazione più formale (richiesto
-                         esplicitamente, "dare immediatamente la sensazione
-                         di un documento professionale") - eyebrow/sottotitolo
-                         configurabili dal gestionale come tutto il resto. --}}
-                    <p class="kicker">{{ ($text ?? null)?->resolve('header.eyebrow') ?? 'Wi-Fire Business Insight' }}</p>
-                    <h1>{{ ($branding['display_name'] ?? null) ?: $report->customer->name }}</h1>
-                    <p class="meta">
-                        {{ ($text ?? null)?->resolve('header.subtitle') ?? 'Report Direzionale' }}
-                        · Periodo: {{ ucfirst($report->period_start->translatedFormat('F Y')) }}
-                        · Generato il {{ now()->translatedFormat('d/m/Y H:i') }}
-                        · v{{ ($text ?? null)?->resolve('header.version') ?? '1.0' }}
-                    </p>
-                </td>
-                {{-- Branding Manager: il logo del cliente se caricato,
-                     altrimenti quello di Wi-Fire - sempre incorporato come
-                     data URI (base64), mai un file esterno referenziato:
-                     il documento deve restare autonomo anche aperto senza
-                     connessione al gestionale (richiesto esplicitamente,
-                     "non devono esistere allegati esterni come logo.png"). --}}
-                <td class="header-logo"><img src="{{ $branding['logo_data_uri'] ?? asset('images/wifire-logo.png') }}" alt="{{ ($branding['display_name'] ?? null) ?: $report->customer->name }}"></td>
-            </tr>
-        </table>
-    </header>
-
     <main class="document-content">
         @php
             $v2HealthScore = data_get($dashboard ?? [], 'health_score', data_get($executiveSummary ?? [], 'health_score'));
@@ -501,7 +471,7 @@
         </div>
 
         <div id="details" class="v2-section v2-reveal">
-            {!! $documentHtml ?? $report->html !!}
+            @include('monitoring-reports.partials.v2-technical-sections', ['report' => $report])
         </div>
 
         <footer>
