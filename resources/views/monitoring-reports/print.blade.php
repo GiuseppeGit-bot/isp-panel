@@ -312,6 +312,14 @@
         .v2-nav { position: sticky; top: 16px; z-index: 5; display: flex; align-items: center; gap: 8px; margin-bottom: 18px; padding: 8px 10px; border: 1px solid var(--v2-line); border-radius: 14px; background: rgba(255,255,255,.92); box-shadow: 0 8px 28px rgba(15,42,94,.08); backdrop-filter: blur(12px); }
         .v2-nav a { color: var(--v2-muted); text-decoration: none; font-size: 9pt; font-weight: 600; padding: 7px 10px; border-radius: 8px; transition: background .2s ease, color .2s ease; }
         .v2-nav a:hover { color: var(--brand-primary); background: var(--brand-secondary); }
+        .v2-nav button { margin-left: auto; border: 1px solid var(--v2-line); border-radius: 8px; background: #fff; color: var(--brand-primary); cursor: pointer; font: inherit; font-size: 8pt; font-weight: 700; padding: 7px 10px; }
+        .v2-nav button:hover { background: var(--brand-secondary); }
+        body.v2-focus-mode { background: #eef4ff; }
+        body.v2-focus-mode .v2-app-shell { max-width: 980px; }
+        body.v2-focus-mode .v2-nav { opacity: .72; }
+        body.v2-focus-mode .document-content > * { transition: opacity .25s ease; }
+        body.v2-focus-mode .document-content > *:not(.v2-focus-target):not(.v2-hero):not(.v2-executive) { opacity: .28; }
+        body.v2-focus-mode .v2-focus-target { opacity: 1; outline: 3px solid color-mix(in srgb, var(--brand-primary) 25%, transparent); outline-offset: 8px; }
         .v2-hero { display: grid; grid-template-columns: 1fr auto; gap: 18px; align-items: center; margin-bottom: 22px; padding: 26px 28px; border-radius: 18px; color: #fff; background: linear-gradient(135deg, var(--brand-primary), #1f66f2); box-shadow: 0 14px 34px rgba(17,62,168,.2); }
         .v2-hero-kicker { margin: 0 0 5px; font-size: 8pt; font-weight: 700; letter-spacing: .14em; text-transform: uppercase; opacity: .75; }
         .v2-hero h1 { font-size: 25pt; margin: 0; }
@@ -339,6 +347,7 @@
         @keyframes v2-splash-in { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
         @keyframes v2-splash-out { to { opacity: 0; visibility: hidden; } }
         @media (max-width: 700px) { .v2-app-shell { padding: 14px 12px 40px; } .v2-hero { grid-template-columns: 1fr; } .v2-score { width: 88px; height: 88px; font-size: 20pt; } .v2-nav { overflow-x: auto; white-space: nowrap; } }
+        @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation-duration: .01ms !important; animation-iteration-count: 1 !important; scroll-behavior: auto !important; transition-duration: .01ms !important; } }
         @media print { .v2-splash, .v2-nav { display: none !important; } .v2-app-shell { max-width: none; padding: 0; } .v2-hero, .v2-executive { box-shadow: none; } .v2-reveal { opacity: 1; transform: none; } }
 
         @media screen {
@@ -364,6 +373,7 @@
     <div class="v2-app-shell">
         <nav class="v2-nav no-print" aria-label="Navigazione Business Insight">
             <a href="#overview">Panoramica</a><a href="#comparison">Confronto</a><a href="#trend">Trend</a><a href="#details">Dettagli</a>
+            <button type="button" id="v2-focus-toggle" aria-pressed="false">Modalità focus</button>
         </nav>
     <header>
         <table class="header-table">
@@ -506,6 +516,30 @@
             if (!('IntersectionObserver' in window)) { elements.forEach(function (element) { element.classList.add('is-visible'); }); return; }
             var observer = new IntersectionObserver(function (entries) { entries.forEach(function (entry) { if (entry.isIntersecting) { entry.target.classList.add('is-visible'); observer.unobserve(entry.target); } }); }, { threshold: .08 });
             elements.forEach(function (element) { observer.observe(element); });
+        }());
+
+        (function () {
+            var toggle = document.getElementById('v2-focus-toggle');
+            if (!toggle) return;
+            var sections = Array.prototype.slice.call(document.querySelectorAll('.v2-section'));
+            toggle.addEventListener('click', function () {
+                document.body.classList.toggle('v2-focus-mode');
+                toggle.setAttribute('aria-pressed', document.body.classList.contains('v2-focus-mode') ? 'true' : 'false');
+                if (document.body.classList.contains('v2-focus-mode')) {
+                    sections.forEach(function (section) { section.classList.remove('v2-focus-target'); });
+                    (sections[0] || document.body).classList.add('v2-focus-target');
+                } else {
+                    sections.forEach(function (section) { section.classList.remove('v2-focus-target'); });
+                }
+            });
+            sections.forEach(function (section) {
+                section.addEventListener('click', function () {
+                    if (document.body.classList.contains('v2-focus-mode')) {
+                        sections.forEach(function (item) { item.classList.remove('v2-focus-target'); });
+                        section.classList.add('v2-focus-target');
+                    }
+                });
+            });
         }());
 
         // "Stampa tutto" (bottone a parte, richiesto esplicitamente): ogni
