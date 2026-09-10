@@ -68,7 +68,7 @@
                          modifica non hanno questi campi nel JSON - senza il
                          fallback, la pagina va in errore 500 finché il
                          report non si ricalcola da solo. --}}
-                    <td class="metric-{{ $user['inactivity_tier'] ?? 'nd' }}" data-tutorial-label="Tempo senza attività rilevata">{{ $user['inactivity'] ?? 'N/D' }}</td>
+                    <td class="metric-{{ $user['inactivity_tier'] ?? 'nd' }}" data-tutorial-label="Tempo senza attività rilevata" data-insight-key="inactivity" data-insight-value="{{ $user['inactivity'] ?? 'N/D' }}" data-insight-severity="{{ $user['inactivity_tier'] ?? 'nd' }}">{{ $user['inactivity'] ?? 'N/D' }}</td>
                     <td class="metric-{{ $user['quality_tier'] }}">{{ $user['quality_label'] }}</td>
                 </tr>
                 @if (! empty($user['days']))

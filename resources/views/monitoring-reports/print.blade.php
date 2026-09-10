@@ -342,6 +342,8 @@
         .v2-tutorial-menu button:hover { border-color: var(--brand-primary); background: var(--brand-secondary); transform: translateX(-2px); }
         .v2-tutorial-menu span { color: #64748b; font-size: 8.5pt; }
         .v2-tutorial-content { margin-top: 18px; border-top: 1px solid #e2e8f0; padding-top: 16px; color: #334155; font-size: 10pt; line-height: 1.55; }
+        .v2-tutorial-action { margin: 10px 0 0; padding: 9px 10px; border-left: 3px solid var(--brand-primary); border-radius: 5px; background: var(--brand-secondary); color: #243b67; }
+        .v2-tutorial-support { margin-top: 12px; color: var(--v2-muted); font-size: 8.5pt; }
         .v2-tour { position: fixed; left: 50%; bottom: 28px; z-index: 12; width: min(440px, 90vw); transform: translateX(-50%); border: 1px solid #dbe4f0; border-radius: 14px; background: #fff; padding: 18px; box-shadow: 0 14px 40px rgba(15,42,94,.2); }
         .v2-tour h3 { margin: 0 0 5px; color: #171a2b; font-size: 13pt; }
         .v2-tour p { margin: 5px 0; color: #475569; font-size: 9.5pt; }
@@ -425,7 +427,7 @@
                     <td style="width:20%"><div class="glance-card glance-ok"><span class="num">{{ $glance['ok'] }}</span><span class="lbl">Perfetto</span></div></td>
                     <td style="width:20%"><div class="glance-card glance-medium"><span class="num">{{ $glance['medium'] }}</span><span class="lbl">Buono</span></div></td>
                     <td style="width:20%"><div class="glance-card glance-critical"><span class="num">{{ $glance['critical'] }}</span><span class="lbl">Critico</span></div></td>
-                    <td style="width:20%"><div class="glance-card glance-nd"><span class="num">{{ $glance['nd'] }}</span><span class="lbl">N/D</span></div></td>
+                    <td style="width:20%"><div class="glance-card glance-nd" data-insight-key="pc_without_data" data-insight-value="{{ $glance['nd'] }}" data-insight-severity="{{ ($glance['nd'] ?? 0) > 0 ? 'warning' : 'ok' }}"><span class="num">{{ $glance['nd'] }}</span><span class="lbl">N/D</span></div></td>
                 </tr>
             </table>
         @endif

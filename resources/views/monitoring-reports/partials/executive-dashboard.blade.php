@@ -28,7 +28,7 @@
              dopo mese, con la formula dichiarata sotto invece di un
              punteggio "a scatola chiusa". --}}
         @if ($dashboard['health_score']['score'] !== null)
-            <div class="health-score health-score-{{ $dashboard['health_score']['tier'] }} v2-health-score">
+            <div class="health-score health-score-{{ $dashboard['health_score']['tier'] }} v2-health-score" data-insight-key="digital_health_score" data-insight-value="{{ $dashboard['health_score']['score'] }}" data-insight-severity="{{ $dashboard['health_score']['tier'] }}">
                 <div class="health-score-number">{{ $dashboard['health_score']['score'] }}<span class="health-score-max">/100</span></div>
                 <div class="health-score-label">Digital Health Score</div>
                 @if ($dashboard['health_score']['trend'])
@@ -46,8 +46,21 @@
             @foreach (array_chunk($dashboard['kpis'], 5, true) as $chunk)
                 <tr>
                     @foreach ($chunk as $kpi)
+                        @php
+                            $kpiKey = match (strtolower($kpi['label'])) {
+                                'copertura monitoraggio' => 'monitoring_coverage',
+                                'attività digitale media giornaliera' => 'digital_activity',
+                                'inattività rilevata' => 'inactivity',
+                                'pc senza dati' => 'pc_without_data',
+                                'sicurezza' => 'safety_scanner',
+                                'attività digitale' => 'digital_activity',
+                                'presenza' => 'presence',
+                                'rete' => 'network_health',
+                                default => 'kpi',
+                            };
+                        @endphp
                         <td style="width:20%">
-                            <div class="glance-card glance-{{ $kpi['tier'] }}">
+                            <div class="glance-card glance-{{ $kpi['tier'] }}" data-insight-key="{{ $kpiKey }}" data-insight-value="{{ $kpi['value'] }}" data-insight-severity="{{ $kpi['tier'] }}">
                                 <span class="num" style="font-size:13pt;">{{ $kpi['value'] }}</span>
                                 <span class="lbl">{{ $kpi['label'] }}</span>
                                 @if ($kpi['trend'])
