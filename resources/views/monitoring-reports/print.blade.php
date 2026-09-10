@@ -391,6 +391,31 @@
         .health-table tbody tr:hover td.status-square-4 { background: #f0a521 !important; color: #422006 !important; }
         .health-table tbody tr:hover td.status-square-5 { background: #137a47 !important; color: #fff !important; }
         .health-table tbody tr:hover td.metric-nd { background: #eceef4 !important; color: #383d59 !important; }
+        /* Stato PC: priorità massima su zebra, righe pari/dispari e hover. */
+        table.health-table td.status-square-1,
+        table.health-table tbody tr:nth-child(even) td.status-square-1,
+        table.health-table tbody tr:nth-child(odd) td.status-square-1,
+        table.health-table tbody tr:hover td.status-square-1 { background: #6c140d !important; color: #fff !important; }
+        table.health-table td.status-square-2,
+        table.health-table tbody tr:nth-child(even) td.status-square-2,
+        table.health-table tbody tr:nth-child(odd) td.status-square-2,
+        table.health-table tbody tr:hover td.status-square-2 { background: #b42318 !important; color: #fff !important; }
+        table.health-table td.status-square-3,
+        table.health-table tbody tr:nth-child(even) td.status-square-3,
+        table.health-table tbody tr:nth-child(odd) td.status-square-3,
+        table.health-table tbody tr:hover td.status-square-3 { background: #c9860a !important; color: #422006 !important; }
+        table.health-table td.status-square-4,
+        table.health-table tbody tr:nth-child(even) td.status-square-4,
+        table.health-table tbody tr:nth-child(odd) td.status-square-4,
+        table.health-table tbody tr:hover td.status-square-4 { background: #f0a521 !important; color: #422006 !important; }
+        table.health-table td.status-square-5,
+        table.health-table tbody tr:nth-child(even) td.status-square-5,
+        table.health-table tbody tr:nth-child(odd) td.status-square-5,
+        table.health-table tbody tr:hover td.status-square-5 { background: #137a47 !important; color: #fff !important; }
+        table.health-table td.status-nd,
+        table.health-table tbody tr:nth-child(even) td.status-nd,
+        table.health-table tbody tr:nth-child(odd) td.status-nd,
+        table.health-table tbody tr:hover td.status-nd { background: #e5e7eb !important; color: #334155 !important; }
         .v2-unavailable-table td:nth-child(3) { color: #64748b; font-weight: 600; }
         details[open] > *:not(summary) { animation: v2-detail-in .22s ease both; }
         @keyframes v2-detail-in { from { opacity: 0; transform: translateY(-4px); } to { opacity: 1; transform: none; } }
