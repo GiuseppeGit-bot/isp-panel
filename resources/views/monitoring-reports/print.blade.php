@@ -402,12 +402,11 @@
             <button type="button" class="v2-tutorial-nav-button" data-tutorial-open>Tutorial</button>
         </nav>
     <main class="document-content">
-        @php($v2HealthScore = data_get($dashboard ?? [], 'health_score', data_get($executiveSummary ?? [], 'health_score')))
-        @include('monitoring-reports.partials.v2.hero', [
-            'branding' => $branding,
-            'report' => $report,
-            'healthScore' => is_array($v2HealthScore) ? ($v2HealthScore['score'] ?? null) : $v2HealthScore,
-        ])
+        @php
+            $v2HealthScore = data_get($dashboard ?? [], 'health_score', data_get($executiveSummary ?? [], 'health_score'));
+            $v2HeroScore = is_array($v2HealthScore) ? ($v2HealthScore['score'] ?? null) : $v2HealthScore;
+        @endphp
+        @include('monitoring-reports.partials.v2.hero', ['branding' => $branding, 'report' => $report, 'healthScore' => $v2HeroScore])
         @include('monitoring-reports.partials.v2.executive-overview', ['dashboard' => $dashboard ?? null, 'executiveSummary' => $executiveSummary ?? [], 'text' => $text ?? null])
 
         @php
