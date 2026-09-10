@@ -74,8 +74,9 @@
                 @if (! empty($user['days']))
                     <tr class="presence-detail-row">
                         <td colspan="5">
-                            <details data-user="{{ $user['user'] }}">
-                                <summary>Apri dettagli · {{ $user['user'] }}</summary>
+                            <details class="v2-user-modal" data-user="{{ $user['user'] }}">
+                                <summary>Apri dettagli</summary>
+                                <button type="button" class="no-print v2-modal-close" onclick="closeUserDetail(this)" aria-label="Chiudi dettaglio">×</button>
                                 <button type="button" class="no-print pc-print-button" onclick="printPresencePc(this)">Stampa questo utente</button>
                                 <table>
                                     <thead>

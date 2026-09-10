@@ -360,6 +360,12 @@
         .v2-presence-table tbody tr:hover td { background: #eef4ff !important; }
         .v2-presence-table summary { cursor: pointer; color: var(--brand-primary); font-weight: 700; padding: 7px 10px; transition: color .2s ease; }
         .v2-presence-table summary:hover { color: #0f2a5e; }
+        details.v2-user-modal[open] { position: fixed; z-index: 25; top: 7vh; left: 50%; width: min(860px, 92vw); max-height: 86vh; overflow-y: auto; margin: 0; padding: 22px 24px 24px; border: 1px solid #cbd8ea; border-radius: 14px; background: #fff; box-shadow: 0 24px 70px rgba(15,42,94,.28); transform: translateX(-50%); }
+        body.v2-user-modal-open::before { content: ''; position: fixed; inset: 0; z-index: 24; background: rgba(15,23,42,.35); }
+        details.v2-user-modal[open] > summary { display: block; margin: -4px 40px 14px 0; padding: 0; color: #172033; font-size: 12pt; }
+        details.v2-user-modal[open] > summary::before { content: 'Dettaglio utente · '; color: var(--brand-primary); }
+        .v2-modal-close { position: absolute; top: 12px; right: 15px; border: 0; background: transparent; color: #64748b; cursor: pointer; font-size: 22pt; line-height: 1; }
+        .v2-user-modal[open] table { margin: 12px 0 18px; }
         .chart-row svg rect { transform-box: fill-box; transform-origin: center bottom; animation: v2-bar-in .7s cubic-bezier(.16,1,.3,1) both; }
         .chart-row svg path, .chart-row svg circle { animation: v2-chart-in .8s ease both; }
         .chart-row svg .v2-pie-label { opacity: 0; transition: opacity .25s ease; }
@@ -379,10 +385,16 @@
         @keyframes v2-item-in { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
         table tbody tr { transition: background .16s ease, transform .16s ease; }
         table tbody tr:hover td { background: #eef4ff !important; }
-        .v2-technical-section table { border: 1px solid #cbd8ea; border-radius: 8px; overflow: hidden; }
+        .v2-technical-section table, .v2-presence-table, .v2-user-modal table { border: 1px solid #cbd8ea; border-collapse: separate; border-spacing: 0; border-radius: 8px; overflow: hidden; }
         .v2-technical-section table th { background: var(--brand-primary); color: #fff; }
         .v2-technical-section table tbody tr:nth-child(even) td { background: #f7faff; }
         .v2-technical-section table tbody tr:hover td { background: #eaf2ff !important; }
+        .health-table tbody tr:hover td.status-square-1 { background: #6c140d !important; color: #fff !important; }
+        .health-table tbody tr:hover td.status-square-2 { background: #b42318 !important; color: #fff !important; }
+        .health-table tbody tr:hover td.status-square-3 { background: #c9860a !important; color: #fff !important; }
+        .health-table tbody tr:hover td.status-square-4 { background: #f0a521 !important; color: #422006 !important; }
+        .health-table tbody tr:hover td.status-square-5 { background: #137a47 !important; color: #fff !important; }
+        .health-table tbody tr:hover td.metric-nd { background: #eceef4 !important; color: #383d59 !important; }
         .v2-unavailable-table td:nth-child(3) { color: #64748b; font-weight: 600; }
         details[open] > *:not(summary) { animation: v2-detail-in .22s ease both; }
         @keyframes v2-detail-in { from { opacity: 0; transform: translateY(-4px); } to { opacity: 1; transform: none; } }
@@ -398,6 +410,7 @@
         @media (max-width: 700px) { .v2-app-shell { padding: 14px 12px 40px; } .v2-hero { grid-template-columns: 1fr; } .v2-score { width: 88px; height: 88px; font-size: 20pt; } .v2-nav { overflow-x: auto; white-space: nowrap; } }
         @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation-duration: .01ms !important; animation-iteration-count: 1 !important; scroll-behavior: auto !important; transition-duration: .01ms !important; } }
         @media print { .v2-splash, .v2-nav { display: none !important; } .v2-app-shell { max-width: none; padding: 0; } .v2-hero, .v2-executive { box-shadow: none; } .v2-reveal { opacity: 1; transform: none; } .chart-row svg rect, .chart-row svg path, .chart-row svg circle { animation: none !important; } }
+        @media print { body.v2-user-modal-open::before { display: none; } details.v2-user-modal[open] { position: static; width: auto; max-height: none; overflow: visible; transform: none; box-shadow: none; } }
 
         @media screen {
             body { margin: 0; padding: 0 0 40px; }
@@ -565,6 +578,19 @@
             document.body.classList.add('printing-single-pc');
             window.print();
         }
+        function closeUserDetail(button) {
+            var details = button.closest('details.v2-user-modal');
+            if (details) details.open = false;
+            document.body.classList.remove('v2-user-modal-open');
+        }
+        document.querySelectorAll('details.v2-user-modal').forEach(function (details) {
+            details.addEventListener('toggle', function () { document.body.classList.toggle('v2-user-modal-open', details.open); });
+        });
+        document.addEventListener('keydown', function (event) {
+            if (event.key !== 'Escape') return;
+            var open = document.querySelector('details.v2-user-modal[open]');
+            if (open) closeUserDetail(open.querySelector('.v2-modal-close'));
+        });
         window.addEventListener('afterprint', function () {
             document.body.classList.remove('printing-single-pc');
         });
