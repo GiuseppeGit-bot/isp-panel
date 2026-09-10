@@ -387,6 +387,7 @@
         .v2-technical-section table, .v2-presence-table, .v2-user-modal table { border: 1px solid #cbd8ea; border-collapse: separate; border-spacing: 0; border-radius: 8px; overflow: hidden; }
         .v2-technical-section table th, .v2-presence-table th, .v2-user-modal th { background: var(--brand-primary); color: #fff; }
         .v2-presence-table td, .v2-user-modal td { border-color: #cbd8ea; }
+        .v2-presence-table .presence-user-name { color: #172033; font-weight: 700; }
         .v2-technical-section table tbody tr:nth-child(even) td { background: #f7faff; }
         .v2-technical-section table tbody tr:hover td { background: #eaf2ff !important; }
         .health-table tbody tr:hover td.status-square-1 { background: #6c140d !important; color: #fff !important; }
@@ -590,7 +591,7 @@
                 var raw = element.dataset.v2Original || element.textContent.trim(), match = raw.match(/-?\d+(?:[.,]\d+)?/); if (!match) return;
                 var value = parseFloat(match[0].replace(',', '.')); if (!isFinite(value) || value === 0) return;
                 var suffix = raw.slice(match[0].length), start = performance.now();
-                function frame(now) { var progress = Math.min((now - start) / 700, 1), eased = 1 - Math.pow(1 - progress, 3); element.textContent = (Number.isInteger(value) ? Math.round(value * eased) : (value * eased).toFixed(1)) + suffix; if (progress < 1) requestAnimationFrame(frame); }
+                function frame(now) { var progress = Math.min((now - start) / 1400, 1), eased = 0.5 - Math.cos(progress * Math.PI) / 2; element.textContent = (Number.isInteger(value) ? Math.round(value * eased) : (value * eased).toFixed(1)) + suffix; if (progress < 1) requestAnimationFrame(frame); }
                 element.textContent = '0' + suffix; requestAnimationFrame(frame);
             }
             window.v2NumberQueue.push(function () {

@@ -61,7 +61,7 @@
         <tbody>
             @foreach ($presence as $user)
                 <tr @class(['alt-row' => $loop->even])>
-                    <td>{{ $user['user'] }}</td>
+                    <td class="presence-user-name" data-insight-key="presence_user" data-insight-value="{{ $user['user'] }}">{{ $user['user'] }}</td>
                     <td data-insight-key="total_hours" data-insight-value="{{ $user['total_hours'] }}">{{ $user['total_hours'] }}</td>
                     <td data-insight-key="daily_average" data-insight-value="{{ $user['daily_average'] }}">{{ $user['daily_average'] }}</td>
                     {{-- ?? 'N/D'/'nd': report già salvati prima di questa
