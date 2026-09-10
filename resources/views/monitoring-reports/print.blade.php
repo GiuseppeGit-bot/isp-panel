@@ -403,6 +403,7 @@
         </nav>
     <main class="document-content">
         @php
+            $branding = $branding ?? [];
             $v2HealthScore = data_get($dashboard ?? [], 'health_score', data_get($executiveSummary ?? [], 'health_score'));
             $v2HeroScore = is_array($v2HealthScore) ? ($v2HealthScore['score'] ?? null) : $v2HealthScore;
         @endphp
