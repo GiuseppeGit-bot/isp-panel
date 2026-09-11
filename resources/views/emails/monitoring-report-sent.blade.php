@@ -1,66 +1,70 @@
-{{--
-    Corpo BREVE dell'email di invio report - prima mandavamo l'intero
-    report (grafici, tabelle Salute PC, Presenze per utente...) come corpo
-    dell'email stessa (Mail::html($fullReportHtml, ...)): il cliente si
-    trovava un muro di HTML grezzo nella casella di posta invece di un
-    messaggio leggibile. Ora il corpo è solo una breve descrizione di cosa
-    è stato monitorato nel periodo; il report completo resta identico a
-    prima (stessa vista monitoring-reports.print) ma allegato come file
-    HTML scaricabile, non più incollato nel messaggio - richiesto
-    esplicitamente ("il file html da scaricare deve essere così... questo
-    nello screen rimanilo").
-
-    @param \App\Models\MonitoringReport $report
-    @param array{display_name: string, primary_color: string, ...}|null $branding da BrandingManager::resolve() - email HTML, colori sempre inline (niente var CSS, non tutti i client di posta la supportano)
---}}
-@php($brandColor = ($branding['primary_color'] ?? null) ?: '#113ea8')
-<div style="font-family: Arial, Helvetica, sans-serif; max-width: 560px; margin: 0 auto; color: #10182a;">
-    <div style="background: {{ $brandColor }}; padding: 24px 28px; border-radius: 12px 12px 0 0;">
-        <p style="margin: 0; color: #c7d6ff; font-size: 12px; letter-spacing: 0.06em; text-transform: uppercase;">Report di monitoraggio</p>
-        <h1 style="margin: 6px 0 2px; color: #ffffff; font-size: 22px;">{{ ($branding['display_name'] ?? null) ?: $report->customer->name }}</h1>
-        <p style="margin: 0; color: #dbe6ff; font-size: 13px;">Periodo: {{ $report->period_start->translatedFormat('F Y') }}</p>
-    </div>
-
-    <div style="background: #ffffff; border: 1px solid #e9ecf2; border-top: none; border-radius: 0 0 12px 12px; padding: 24px 28px;">
-        <p style="margin: 0 0 14px; font-size: 14px; line-height: 1.6;">
-            In allegato trovi il report completo dal
-            {{ $report->period_start->translatedFormat('j F') }}
-            al {{ $report->period_end->translatedFormat('j F Y') }}:
-            stato di salute dei PC, presenze giorno per giorno e controlli di
-            sicurezza (Safety Scanner), tutti aggiornati con i dati raccolti
-            in questo periodo.
-        </p>
-
-        @php($summary = $report->pc_status_summary)
+@php
+    $brandColor = ($branding['primary_color'] ?? null) ?: '#113ea8';
+    $summary = $report->pc_status_summary ?? [];
+    $metrics = [
+        ['PC monitorati', $summary['total'] ?? 0, '#eef4ff', $brandColor],
+        ['Normale', $summary['ok'] ?? 0, '#e9f8ef', '#0e5c36'],
+        ['Buono', $summary['medium'] ?? 0, '#fff4d9', '#7a4d00'],
+        ['Critico', $summary['critical'] ?? 0, '#ffe8e6', '#8f1b12'],
+        ['Senza dati', $summary['nd'] ?? 0, '#eceef4', '#383d59'],
+    ];
+@endphp
+<div lang="it" style="margin:0; padding:20px 8px; background:#f3f5f8; color:#172033; font-family:Arial,Helvetica,sans-serif;">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">
+<tr><td align="center">
+<!--[if mso]><table role="presentation" width="600" cellpadding="0" cellspacing="0" border="0"><tr><td><![endif]-->
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="width:100%; max-width:600px; background:#ffffff; border:1px solid #dfe5ee; border-top:4px solid {{ $brandColor }}; border-radius:12px;">
+    <tr><td style="padding:24px 20px 18px; border-bottom:1px solid #e8edf3;">
+        <p style="margin:0 0 8px; color:{{ $brandColor }}; font-size:11px; font-weight:bold; letter-spacing:1px;">WI-FIRE · BUSINESS INSIGHT</p>
+        <h1 style="margin:0 0 8px; font-size:24px; line-height:1.25; color:#172033;">{{ ($branding['display_name'] ?? null) ?: $report->customer->name }}</h1>
+        <p style="margin:0; font-size:13px; line-height:1.5; color:#526075;">{{ ucfirst($report->period_start->translatedFormat('F Y')) }} · Dal {{ $report->period_start->translatedFormat('j F') }} al {{ $report->period_end->translatedFormat('j F Y') }}</p>
+    </td></tr>
+    <tr><td style="padding:20px;">
+        <p style="margin:0 0 20px; font-size:15px; line-height:1.65;">Il tuo Business Insight è pronto. In allegato trovi una lettura chiara dello stato delle postazioni, delle attività rilevate e dei controlli di sicurezza del periodo.</p>
         @if (! empty($summary['total']))
-            <table style="width: 100%; border-collapse: collapse; margin: 0 0 16px;">
+            <h2 style="margin:0 0 10px; font-size:16px; line-height:1.4;">Le postazioni, in sintesi</h2>
+            <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="width:100%; table-layout:fixed;">
                 <tr>
-                    <td style="text-align: center; padding: 10px 4px; background: #f0f5ff; border-radius: 8px 0 0 8px;">
-                        <div style="font-size: 18px; font-weight: 700; color: {{ $brandColor }};">{{ $summary['total'] }}</div>
-                        <div style="font-size: 10px; color: #6b7385; text-transform: uppercase;">PC monitorati</div>
+                @foreach ($metrics as [$label, $value, $background, $color])
+                    <td width="20%" valign="top" style="width:20%; padding:0 2px;">
+                        <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" bgcolor="{{ $background }}" style="background:{{ $background }}; border-radius:8px;">
+                            <tr><td align="center" style="padding:12px 2px 6px; color:{{ $color }}; font-size:23px; line-height:1.2; font-weight:bold;">{{ $value }}</td></tr>
+                            <tr><td align="center" valign="top" height="32" style="height:32px; padding:0 2px 8px; color:{{ $color }}; font-size:11px; line-height:1.3;">{{ $label }}</td></tr>
+                        </table>
                     </td>
-                    <td style="text-align: center; padding: 10px 4px; background: #d9f2e6;">
-                        <div style="font-size: 18px; font-weight: 700; color: #0f7a4b;">{{ $summary['ok'] ?? 0 }}</div>
-                        <div style="font-size: 10px; color: #0f7a4b; text-transform: uppercase;">Perfetto</div>
-                    </td>
-                    <td style="text-align: center; padding: 10px 4px; background: #fdedcc;">
-                        <div style="font-size: 18px; font-weight: 700; color: #9a6300;">{{ $summary['medium'] ?? 0 }}</div>
-                        <div style="font-size: 10px; color: #9a6300; text-transform: uppercase;">Buono</div>
-                    </td>
-                    <td style="text-align: center; padding: 10px 4px; background: #fbe1df; border-radius: 0 8px 8px 0;">
-                        <div style="font-size: 18px; font-weight: 700; color: #a3241f;">{{ $summary['critical'] ?? 0 }}</div>
-                        <div style="font-size: 10px; color: #a3241f; text-transform: uppercase;">Critico</div>
-                    </td>
+                @endforeach
                 </tr>
             </table>
+            <p style="margin:12px 0 22px; color:#526075; font-size:13px; line-height:1.6;">
+                @if (($summary['critical'] ?? 0) > 0)
+                    Sono presenti postazioni in stato critico: nel report trovi i dettagli da verificare.
+                @elseif (($summary['medium'] ?? 0) > 0 || ($summary['nd'] ?? 0) > 0)
+                    Alcune postazioni richiedono una verifica o non hanno inviato dati nel periodo.
+                @else
+                    Le postazioni riepilogate risultano in stato normale.
+                @endif
+            </p>
         @endif
-
-        <p style="margin: 0; font-size: 13px; color: #6b7385;">
-            Il report completo, con tutti i dettagli giorno per giorno, è
-            allegato a questa email in formato HTML - si apre con qualunque
-            browser, senza bisogno di altri programmi.
+        <h2 style="margin:0 0 10px; font-size:16px; line-height:1.4;">Cosa trovi nel report</h2>
+        <p style="margin:0 0 20px; color:#526075; font-size:14px; line-height:1.8;">
+            • Stato delle postazioni monitorate<br>
+            • Attività Windows rilevate<br>
+            • Anomalie e indicazioni operative<br>
+            • Controlli Safety Scanner<br>
+            • Dettagli tecnici e tabelle di approfondimento<br>
+            <span style="font-size:12px;">Le sezioni dipendono dai dati disponibili e dalla configurazione del report.</span>
         </p>
-    </div>
-
-    <p style="margin: 16px 0 0; text-align: center; font-size: 11px; color: #a4abbb;">Wi-Fire Panel</p>
+        <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" bgcolor="#eef4ff" style="background:#eef4ff; border:1px solid #dbe5f5; border-radius:8px;">
+            <tr><td style="padding:16px;">
+                <h2 style="margin:0 0 8px; color:#172033; font-size:16px; line-height:1.4;">Come aprire il report</h2>
+                <p style="margin:0; color:#334155; font-size:14px; line-height:1.7;">1. Scarica l’allegato <strong>ZIP</strong>.<br>2. Estrai i file in una cartella.<br>3. Apri il file <strong>HTML</strong> con il tuo browser.</p>
+                <p style="margin:10px 0 0; color:#526075; font-size:12px; line-height:1.6;">Non occorrono programmi aggiuntivi: dopo il download puoi consultarlo anche senza connessione a Internet.</p>
+            </td></tr>
+        </table>
+    </td></tr>
+    <tr><td style="padding:16px 20px; border-top:1px solid #e8edf3; color:#667085; font-size:12px; line-height:1.6;"><strong style="color:#334155;">Wi-Fire Panel</strong><br>La tua infrastruttura, più chiara ogni mese.</td></tr>
+</table>
+<!--[if mso]></td></tr></table><![endif]-->
+</td></tr>
+</table>
 </div>
