@@ -6,6 +6,7 @@ use App\Models\Customer;
 use App\Models\Machine;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\Client\ConnectionException;
+use Illuminate\Http\Client\Request;
 use Illuminate\Support\Facades\Http;
 use Tests\TestCase;
 
@@ -142,6 +143,13 @@ class PullRelayReportsTest extends TestCase
         $this->assertSame('online', $machine->status);
         $this->assertTrue($machine->is_online);
         $this->assertTrue($machine->last_seen_at->greaterThan(now()->subMinute()));
+
+        // Bug reale diagnosticato l'11/09/2026: senza ->asJson() il corpo
+        // della acknowledge parte come form-urlencoded, e il relay Python
+        // risponde comunque "200 ok" ma con acknowledged:0 perché non
+        // riesce a leggere 'uuids' - il report non spariva mai dalla coda.
+        Http::assertSent(fn (Request $request): bool => ! str_contains((string) $request->url(), 'acknowledge')
+            || $request->hasHeader('Content-Type', 'application/json'));
     }
 
     public function test_it_keeps_the_original_generation_time_when_importing_a_backlog_report(): void

@@ -53,7 +53,12 @@ class SyncRelayMachines extends Command
             ])
             ->all();
 
-        $response = Http::acceptJson()
+        // BUG REALE trovato l'11/09/2026 (stesso di PullRelayReports): senza
+        // ->asJson() il body parte come form-urlencoded invece di JSON, e il
+        // relay Python non riesce a leggerlo correttamente - risponde comunque
+        // "ok" ma i dati (incluso il flag run_full_check per "manda ora i
+        // dati") non arrivano mai davvero agli agenti.
+        $response = Http::acceptJson()->asJson()
             ->withToken($controlToken)
             ->connectTimeout(5)
             ->timeout(20)

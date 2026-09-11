@@ -92,7 +92,14 @@ class PullRelayReports extends Command
             // deduplicazione su relay_uuid in storeReport() li ignorerà
             // senza rifare danni, ritentando solo l'acknowledge.
             try {
-                Http::acceptJson()
+                // BUG REALE trovato l'11/09/2026: senza ->asJson() il body
+                // parte come form-urlencoded, non JSON - il relay Python
+                // risponde comunque "200 ok" ma con acknowledged:0 perché
+                // non riesce a leggere 'uuids' dal body, quindi non toglie
+                // mai il report dalla sua coda (resta "delivered_at IS
+                // NULL" per sempre, e il relay lo ripropone identico ad
+                // ogni giro senza generare mai un errore lato Laravel).
+                Http::acceptJson()->asJson()
                     ->withToken($controlToken)
                     ->timeout(20)
                     ->retry(3, 500)
