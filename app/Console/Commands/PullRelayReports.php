@@ -9,6 +9,7 @@ use Illuminate\Console\Attributes\Description;
 use Illuminate\Console\Attributes\Signature;
 use Illuminate\Console\Command;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Storage;
 use JsonException;
 use Throwable;
@@ -22,6 +23,12 @@ class PullRelayReports extends Command
         $relayUrl = rtrim((string) config('services.relay.url'), '/');
         $controlToken = (string) config('services.relay.control_token');
         if ($relayUrl === '' || $controlToken === '') {
+            Log::warning('[RelayPull] relay non configurato: nessun report importato', [
+                'relay_url_configured' => $relayUrl !== '',
+                'control_token_configured' => $controlToken !== '',
+            ]);
+            $this->warn('Relay non configurato: verifica RELAY_URL e RELAY_CONTROL_TOKEN.');
+
             return self::SUCCESS;
         }
 
@@ -48,6 +55,10 @@ class PullRelayReports extends Command
         }
 
         if ($response->failed()) {
+            Log::error('[RelayPull] proxy ha risposto con errore HTTP', [
+                'status' => $response->status(),
+                'relay_url' => $relayUrl,
+            ]);
             $this->error('Scaricamento relay fallito: HTTP '.$response->status());
 
             return self::FAILURE;
@@ -93,6 +104,10 @@ class PullRelayReports extends Command
         }
 
         $this->info('Report importati dal relay: '.count($acknowledged));
+        Log::info('[RelayPull] completato', [
+            'queued_reports' => count($response->json('reports', [])),
+            'imported_reports' => count($acknowledged),
+        ]);
 
         return self::SUCCESS;
     }
@@ -142,6 +157,13 @@ class PullRelayReports extends Command
             'severity' => $report['severity'] ?? null,
             'generated_at' => $report['generated_at'] ?? $queuedReport['generated_at'],
             'relay_received_at' => now(),
+        ]);
+
+        Log::info('[RelayPull] report salvato', [
+            'relay_uuid' => $queuedReport['uuid'] ?? null,
+            'machine_id' => $machine->machine_id,
+            'customer_id' => $machine->customer_id,
+            'report_type' => $report['report_type'] ?? 'periodic',
         ]);
 
         $machine->update([
