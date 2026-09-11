@@ -92,7 +92,7 @@ class PullRelayReportsTest extends TestCase
     }
 
     /** @return array<string, mixed> */
-    private function fakeQueuedReport(Machine $machine, string $uuid): array
+    private function fakeQueuedReport(Machine $machine, string $uuid, ?string $generatedAt = null): array
     {
         $encrypted = $this->encryptForRelay([
             'report' => [
@@ -101,7 +101,7 @@ class PullRelayReportsTest extends TestCase
                 'summary' => [],
                 'payload' => ['ram_used_percent_avg' => 42],
                 'severity' => null,
-                'generated_at' => now()->toIso8601String(),
+                'generated_at' => $generatedAt ?? now()->toIso8601String(),
             ],
         ]);
 
@@ -117,7 +117,7 @@ class PullRelayReportsTest extends TestCase
 
     public function test_it_imports_reports_and_updates_machine_status(): void
     {
-        $customer = Customer::factory()->create();
+        $customer = Customer::factory()->create(['data_collection_interval_hours' => 3]);
         $machine = Machine::factory()->for($customer)->create([
             'status' => 'offline',
             'is_online' => false,
@@ -142,6 +142,27 @@ class PullRelayReportsTest extends TestCase
         $this->assertSame('online', $machine->status);
         $this->assertTrue($machine->is_online);
         $this->assertTrue($machine->last_seen_at->greaterThan(now()->subMinute()));
+    }
+
+    public function test_it_keeps_the_original_generation_time_when_importing_a_backlog_report(): void
+    {
+        $customer = Customer::factory()->create(['data_collection_interval_hours' => 3]);
+        $machine = Machine::factory()->for($customer)->create();
+        $generatedAt = now()->subDay()->subHour();
+
+        Http::fake([
+            'relay.test/api/relay/control/reports*' => Http::response([
+                'reports' => [$this->fakeQueuedReport($machine, 'uuid-backlog', $generatedAt->toIso8601String())],
+            ], 200),
+            'relay.test/api/relay/control/reports/acknowledge' => Http::response([], 200),
+        ]);
+
+        $this->artisan('relay:pull-reports')->assertExitCode(0);
+
+        $machine->refresh();
+        $this->assertNotNull($machine->last_full_check_at);
+        $this->assertTrue($machine->last_full_check_at->lt(now()->subHours(24)));
+        $this->assertTrue($machine->shouldRunFullCheck());
     }
 
     public function test_it_does_not_crash_when_acknowledge_fails(): void

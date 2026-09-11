@@ -148,13 +148,13 @@ class Machine extends Model
      * pendente e registra il mese, così shouldRunFullCheck() torna a
      * false fino al mese prossimo (o alla prossima richiesta esplicita).
      */
-    public function markFullCheckCompleted(): void
+    public function markFullCheckCompleted(?CarbonInterface $completedAt = null): void
     {
         $this->update([
             'full_check_requested_at' => null,
             'full_check_period_from' => null,
             'full_check_period_to' => null,
-            'last_full_check_at' => now(),
+            'last_full_check_at' => $completedAt ?? now(),
         ]);
     }
 

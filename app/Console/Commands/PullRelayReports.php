@@ -5,6 +5,7 @@ namespace App\Console\Commands;
 use App\Models\Machine;
 use App\Models\MachineReport;
 use App\Support\RelayEnvelopeCryptor;
+use Carbon\Carbon;
 use Illuminate\Console\Attributes\Description;
 use Illuminate\Console\Attributes\Signature;
 use Illuminate\Console\Command;
@@ -177,6 +178,7 @@ class PullRelayReports extends Command
         // relay è sempre la scansione completa - toglie la richiesta
         // pendente e registra il mese (Machine::shouldRunFullCheck()). Il
         // prossimo relay:sync-machines porterà il flag aggiornato al proxy.
-        $machine->markFullCheckCompleted();
+        $generatedAt = $report['generated_at'] ?? $queuedReport['generated_at'] ?? null;
+        $machine->markFullCheckCompleted($generatedAt === null ? null : Carbon::parse($generatedAt));
     }
 }
