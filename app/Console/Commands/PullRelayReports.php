@@ -57,12 +57,25 @@ class PullRelayReports extends Command
         }
 
         if ($acknowledged !== []) {
-            Http::acceptJson()
-                ->withToken($controlToken)
-                ->timeout(20)
-                ->retry(3, 500)
-                ->post($relayUrl.'/api/relay/control/reports/acknowledge', ['uuids' => $acknowledged])
-                ->throw();
+            // La rete verso il relay (Tailscale) può avere blip intermittenti:
+            // se la conferma fallisce non deve far crashare l'intero comando
+            // (altrimenti lo scheduler lo segna fallito con eccezione non
+            // gestita, cosa che confonde chi fa debug - vedi troubleshooting
+            // 11/09/2026). I report sono già stati salvati; se la conferma
+            // fallisce, il relay li rimanderà al giro successivo e la
+            // deduplicazione su relay_uuid in storeReport() li ignorerà
+            // senza rifare danni, ritentando solo l'acknowledge.
+            try {
+                Http::acceptJson()
+                    ->withToken($controlToken)
+                    ->timeout(20)
+                    ->retry(3, 500)
+                    ->post($relayUrl.'/api/relay/control/reports/acknowledge', ['uuids' => $acknowledged])
+                    ->throw();
+            } catch (Throwable $exception) {
+                report($exception);
+                $this->warn('Conferma al relay fallita, verrà ritentata al prossimo giro: '.$exception->getMessage());
+            }
         }
 
         $this->info('Report importati dal relay: '.count($acknowledged));

@@ -1,0 +1,175 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\Models\Customer;
+use App\Models\Machine;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Http;
+use Tests\TestCase;
+
+class PullRelayReportsTest extends TestCase
+{
+    use RefreshDatabase;
+
+    private string $privateKeyPath;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+
+        $opensslOptions = [
+            'private_key_bits' => 2048,
+            'private_key_type' => OPENSSL_KEYTYPE_RSA,
+        ];
+        $bundledOpenSslConfig = dirname(PHP_BINARY).'/extras/ssl/openssl.cnf';
+        if (is_file($bundledOpenSslConfig)) {
+            $opensslOptions['config'] = $bundledOpenSslConfig;
+        }
+        $resource = openssl_pkey_new($opensslOptions);
+        openssl_pkey_export($resource, $privateKeyPem, null, $opensslOptions);
+        $publicKeyPem = openssl_pkey_get_details($resource)['key'];
+
+        $this->privateKeyPath = tempnam(sys_get_temp_dir(), 'relay_priv_').'.pem';
+        file_put_contents($this->privateKeyPath, $privateKeyPem);
+        $this->publicKeyPem = $publicKeyPem;
+
+        config([
+            'services.relay.url' => 'http://relay.test',
+            'services.relay.control_token' => 'test-token',
+            'services.relay.private_key_path' => $this->privateKeyPath,
+            'services.relay.private_key_passphrase' => null,
+        ]);
+    }
+
+    protected function tearDown(): void
+    {
+        if (is_file($this->privateKeyPath)) {
+            unlink($this->privateKeyPath);
+        }
+
+        parent::tearDown();
+    }
+
+    private string $publicKeyPem;
+
+    /**
+     * Cifra un payload esattamente come farebbe il proxy relay (RSA-OAEP +
+     * AES-256-GCM), cosicché RelayEnvelopeCryptor::decryptString() lo
+     * accetti nel comando sotto test.
+     *
+     * @param  array<string, mixed>  $payload
+     * @return array{envelope: array<string, mixed>, sha256: string}
+     */
+    private function encryptForRelay(array $payload): array
+    {
+        $plaintext = json_encode($payload, JSON_THROW_ON_ERROR);
+        $symmetricKey = random_bytes(32);
+        $nonce = random_bytes(12);
+
+        $ciphertext = openssl_encrypt(
+            $plaintext,
+            'aes-256-gcm',
+            $symmetricKey,
+            OPENSSL_RAW_DATA,
+            $nonce,
+            $tag,
+        );
+
+        $publicKey = openssl_pkey_get_public($this->publicKeyPem);
+        openssl_public_encrypt($symmetricKey, $wrappedKey, $publicKey, OPENSSL_PKCS1_OAEP_PADDING);
+
+        return [
+            'envelope' => [
+                'version' => 1,
+                'wrapped_key' => base64_encode($wrappedKey),
+                'nonce' => base64_encode($nonce),
+                'ciphertext' => base64_encode($ciphertext.$tag),
+            ],
+            'sha256' => hash('sha256', $plaintext),
+        ];
+    }
+
+    /** @return array<string, mixed> */
+    private function fakeQueuedReport(Machine $machine, string $uuid): array
+    {
+        $encrypted = $this->encryptForRelay([
+            'report' => [
+                'report_type' => 'periodic',
+                'status' => 'received',
+                'summary' => [],
+                'payload' => ['ram_used_percent_avg' => 42],
+                'severity' => null,
+                'generated_at' => now()->toIso8601String(),
+            ],
+        ]);
+
+        return [
+            'uuid' => $uuid,
+            'machine_id' => $machine->machine_id,
+            'external_customer_id' => $machine->customer_id,
+            'content_sha256' => $encrypted['sha256'],
+            'generated_at' => now()->toIso8601String(),
+            'envelope' => $encrypted['envelope'],
+        ];
+    }
+
+    public function test_it_imports_reports_and_updates_machine_status(): void
+    {
+        $customer = Customer::factory()->create();
+        $machine = Machine::factory()->for($customer)->create([
+            'status' => 'offline',
+            'is_online' => false,
+            'last_seen_at' => now()->subDays(2),
+        ]);
+
+        Http::fake([
+            'relay.test/api/relay/control/reports*' => Http::response([
+                'reports' => [$this->fakeQueuedReport($machine, 'uuid-1')],
+            ], 200),
+            'relay.test/api/relay/control/reports/acknowledge' => Http::response([], 200),
+        ]);
+
+        $this->artisan('relay:pull-reports')->assertExitCode(0);
+
+        $this->assertDatabaseHas('machine_reports', [
+            'relay_uuid' => 'uuid-1',
+            'machine_id' => $machine->id,
+        ]);
+
+        $machine->refresh();
+        $this->assertSame('online', $machine->status);
+        $this->assertTrue($machine->is_online);
+        $this->assertTrue($machine->last_seen_at->greaterThan(now()->subMinute()));
+    }
+
+    public function test_it_does_not_crash_when_acknowledge_fails(): void
+    {
+        // Riproduce il bug diagnosticato l'11/09/2026: un blip di rete verso
+        // il relay sulla sola chiamata di conferma non deve far uscire il
+        // comando con un'eccezione non gestita (exit code diverso da 0) -
+        // i report vanno comunque salvati e lo stato macchina aggiornato.
+        $customer = Customer::factory()->create();
+        $machine = Machine::factory()->for($customer)->create([
+            'status' => 'offline',
+            'is_online' => false,
+        ]);
+
+        Http::fake([
+            'relay.test/api/relay/control/reports*' => Http::response([
+                'reports' => [$this->fakeQueuedReport($machine, 'uuid-2')],
+            ], 200),
+            'relay.test/api/relay/control/reports/acknowledge' => Http::response([], 500),
+        ]);
+
+        $this->artisan('relay:pull-reports')->assertExitCode(0);
+
+        $this->assertDatabaseHas('machine_reports', [
+            'relay_uuid' => 'uuid-2',
+            'machine_id' => $machine->id,
+        ]);
+
+        $machine->refresh();
+        $this->assertSame('online', $machine->status);
+    }
+}
