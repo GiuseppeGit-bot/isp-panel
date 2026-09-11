@@ -150,11 +150,21 @@ class Machine extends Model
      */
     public function markFullCheckCompleted(?CarbonInterface $completedAt = null): void
     {
+        $completedAt ??= now();
+        // Non deve mai tornare indietro nel tempo: i report arretrati dal
+        // relay possono arrivare fuori ordine cronologico (l'ordine è quello
+        // di caricamento sul relay, non quello di generazione), quindi un
+        // report più vecchio processato dopo uno più recente non deve
+        // "resettare" last_full_check_at a una data precedente.
+        if ($this->last_full_check_at !== null && $completedAt->lt($this->last_full_check_at)) {
+            $completedAt = $this->last_full_check_at;
+        }
+
         $this->update([
             'full_check_requested_at' => null,
             'full_check_period_from' => null,
             'full_check_period_to' => null,
-            'last_full_check_at' => $completedAt ?? now(),
+            'last_full_check_at' => $completedAt,
         ]);
     }
 
