@@ -298,6 +298,14 @@ Route::middleware(['auth', 'verified'])->group(function () {
     Route::post('/monitoring-reports/{monitoringReport}/workflow/{transition}', [MonitoringReportWorkflowController::class, 'update'])
         ->name('monitoring-reports.workflow');
 
+    // Stessa idea di 'workflow' sopra: nessun middleware permission: qui,
+    // il permesso lo decide UpdateReportCustomerSettingsRequest::authorize()
+    // - servono ENTRAMBI clients.edit E monitoring_reports.view (il cliente
+    // resta l'owner del dato, ma si modifica solo da chi può anche vedere
+    // il report), un singolo middleware non potrebbe esprimere l'AND.
+    Route::patch('/monitoring-reports/{monitoringReport}/customer-settings', [MonitoringReportsController::class, 'updateCustomerSettings'])
+        ->name('monitoring-reports.customer-settings');
+
     Route::post('/system-alerts/{systemAlert}/work-order', [SystemAlertWorkOrderController::class, 'store'])
         ->name('system-alerts.work-order');
 

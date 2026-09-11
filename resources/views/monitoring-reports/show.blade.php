@@ -192,6 +192,15 @@
         @endcan
     </div>
 
+    {{-- Spostamento impostazioni report (richiesto esplicitamente,
+         11/09/2026): destinatari/branding/agente restano dati del CLIENTE
+         (stessa tabella, stessi campi di "Modifica cliente" - vedi
+         customer-settings.blade.php) - qui solo un punto d'accesso comodo
+         mentre si lavora sul report, non una seconda fonte. Sotto
+         "Gestione del report" per rispettare la gerarchia richiesta: prima
+         il report e il suo stato, poi la gestione, poi le configurazioni. --}}
+    @include('monitoring-reports.partials.customer-settings', ['customer' => $report->customer, 'customerBranding' => $customerBranding])
+
     <div id="single-pc-print-area"></div>
 @endsection
 

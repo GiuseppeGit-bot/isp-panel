@@ -4,7 +4,9 @@ namespace App\Http\Controllers;
 
 use App\Actions\ArchiveMonitoringReportRawData;
 use App\Actions\UpdateMonthlyMonitoringReport;
+use App\Http\Requests\UpdateReportCustomerSettingsRequest;
 use App\Models\MonitoringReport;
+use App\Support\BrandingManager;
 use App\Support\BusinessInsightArchiver;
 use App\Support\BusinessInsightDocumentRenderer;
 use Illuminate\Http\RedirectResponse;
@@ -15,7 +17,7 @@ use Symfony\Component\HttpFoundation\StreamedResponse;
 
 class MonitoringReportsController extends Controller
 {
-    public function show(MonitoringReport $monitoringReport, BusinessInsightArchiver $archiver): View
+    public function show(MonitoringReport $monitoringReport, BusinessInsightArchiver $archiver, BrandingManager $branding): View
     {
         $monitoringReport->load(['customer', 'preparer', 'approver', 'sender', 'autoSendAuthorizer']);
 
@@ -28,7 +30,58 @@ class MonitoringReportsController extends Controller
         return view('monitoring-reports.show', [
             'report' => $monitoringReport,
             'archivedItem' => $archiver->findArchivedItem($monitoringReport),
+            // Spostamento impostazioni report (richiesto esplicitamente,
+            // 11/09/2026): la pagina del singolo report diventa anche il
+            // punto operativo per destinatari/branding/agente - il cliente
+            // resta l'unica fonte dei dati (customer-settings.blade.php
+            // legge/scrive solo $monitoringReport->customer), qui si passa
+            // solo il branding già risolto per il riepilogo compatto.
+            'customerBranding' => $branding->resolve($monitoringReport->customer),
         ]);
+    }
+
+    /**
+     * Aggiorna le impostazioni del CLIENTE (destinatari email del report o
+     * Branding Business Insight) da dentro la pagina del report - non crea
+     * nessun dato nuovo, stessi campi/stessa tabella già usati da
+     * ClientsController::update() ("Modifica cliente" resta l'altra porta
+     * sullo stesso dato, non una fonte diversa). UpdateReportCustomerSettingsRequest
+     * limita $data ai soli campi della sezione inviata (mai i toggle
+     * dell'agente: un salvataggio "destinatari" non deve mai spegnere il
+     * monitoraggio, bug reale a cui si andrebbe incontro riusando
+     * ClientsController::update() così com'è).
+     */
+    public function updateCustomerSettings(UpdateReportCustomerSettingsRequest $request, MonitoringReport $monitoringReport, BrandingManager $branding): RedirectResponse
+    {
+        $customer = $monitoringReport->customer;
+        $data = $request->validated();
+        $section = $data['section'];
+        unset($data['section']);
+
+        // Stessa normalizzazione di ClientsController::update() - un campo
+        // colore HTML5 manda già il cancelletto, ma non ci si affida a
+        // quello.
+        foreach (['brand_primary_color', 'brand_secondary_color'] as $colorField) {
+            if (filled($data[$colorField] ?? null) && ! str_starts_with($data[$colorField], '#')) {
+                $data[$colorField] = '#'.$data[$colorField];
+            }
+        }
+
+        if ($request->boolean('remove_brand_logo')) {
+            $branding->deleteLogo($customer);
+            $data['brand_logo_path'] = null;
+        }
+        unset($data['remove_brand_logo']);
+
+        if ($request->hasFile('brand_logo')) {
+            $data['brand_logo_path'] = $branding->storeLogo($customer, $request->file('brand_logo'))['path'];
+        }
+        unset($data['brand_logo']);
+
+        $customer->update($data);
+
+        return redirect()->route('monitoring-reports.show', $monitoringReport)
+            ->with('status', $section === 'branding' ? 'Branding del report aggiornato.' : 'Destinatari email aggiornati.');
     }
 
     public function print(MonitoringReport $monitoringReport, BusinessInsightArchiver $archiver, BusinessInsightDocumentRenderer $renderer): View
