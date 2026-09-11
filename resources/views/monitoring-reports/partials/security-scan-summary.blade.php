@@ -9,7 +9,7 @@
     @param list<array{date: string, scanned_at: string, all_clean: bool, findings: array<int, array{hostname: string, message: string, resolved: bool}>}> $days
 --}}
 @if (! empty($days))
-    <h2 data-insight-key="safety_scanner" data-insight-value="Safety Scanner">Safety Scanner</h2>
+    <h2 id="safety-scanner" data-insight-key="safety_scanner" data-insight-value="Safety Scanner">Safety Scanner</h2>
     <table data-tutorial-point>
         <thead><tr><th data-insight-key="scan_day" data-insight-value="Giorno">Giorno</th><th data-insight-key="scan_time" data-insight-value="Scansione">Scansione</th><th data-insight-key="scan_result" data-insight-value="Esito">Esito</th></tr></thead>
         <tbody>

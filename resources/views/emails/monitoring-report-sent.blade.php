@@ -63,6 +63,10 @@
         </table>
     </td></tr>
     <tr><td style="padding:16px 20px; border-top:1px solid #e8edf3; color:#667085; font-size:12px; line-height:1.6;"><strong style="color:#334155;">Wi-Fire Panel</strong><br>La tua infrastruttura, più chiara ogni mese.</td></tr>
+    {{-- Tutela sull'interpretazione dei dati (sprint tutele/tutorial V2,
+         11/09/2026, sezione 1.4) - nota breve e discreta, non il testo
+         completo della sezione finale del report. --}}
+    <tr><td style="padding:0 20px 18px; color:#8892a6; font-size:11px; line-height:1.6; font-style:italic;">Il report allegato contiene indicatori tecnici sullo stato delle postazioni, sulla copertura del monitoraggio e sui controlli di sicurezza. I dati di attività digitale devono essere interpretati come rilevazioni tecniche dei sistemi monitorati e non come misurazione diretta della produttività o della presenza del personale.</td></tr>
 </table>
 <!--[if mso]></td></tr></table><![endif]-->
 </td></tr>

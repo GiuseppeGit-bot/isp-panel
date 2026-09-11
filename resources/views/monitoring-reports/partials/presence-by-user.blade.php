@@ -48,7 +48,7 @@
 --}}
 @if (! empty($presence))
     <h2>Attività utenti</h2>
-    <table class="presence-table v2-presence-table v2-semantic-table v2-reveal">
+    <table id="digital-activity-users" class="presence-table v2-presence-table v2-semantic-table v2-reveal">
         <thead>
             <tr>
                 <th data-insight-key="presence_user" data-insight-value="Utente">Utente</th>
@@ -161,4 +161,5 @@
             @endforeach
         </tbody>
     </table>
+    <p class="v2-data-note">{{ ($text ?? null)?->resolve('disclaimer.activity') }}</p>
 @endif

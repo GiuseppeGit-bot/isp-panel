@@ -144,6 +144,11 @@
         .exec-arrow-down { color: #b42318; font-weight: 700; }
         .exec-arrow-flat { color: #6b7385; font-weight: 700; }
         .exec-disclaimer { margin-top: 20px; font-size: 6.8pt; color: #6b7385; font-style: italic; }
+        .v2-interpretation-note { margin-top: 22px; padding: 14px 16px; border: 1px solid #e4e8f0; border-radius: 10px; background: #fafbfd; }
+        .v2-interpretation-note h3 { margin: 0 0 8px; font-size: 9.5pt; color: #384158; }
+        .v2-interpretation-note p { margin: 0 0 8px; font-size: 7.8pt; line-height: 1.5; color: #667085; }
+        .v2-interpretation-note p:last-child { margin-bottom: 0; }
+        .v2-data-note { margin-top: 8px; font-size: 7.2pt; color: #8892a6; font-style: italic; max-width: 68ch; }
 
         .chart-block { margin: 4px 0 20px; }
         .v2-chart-card { min-height: 210px; padding: 14px 16px 12px; border: 1px solid var(--v2-line); border-radius: 12px; background: #fff; box-shadow: 0 5px 16px rgba(15,42,94,.05); }
@@ -351,12 +356,29 @@
         .v2-tour-target { scroll-margin-top: 110px; }
         .v2-kpi-grid .glance-card, .v2-health-score { position: relative; overflow: hidden; }
         .v2-tutorial-selected { box-shadow: 0 0 0 2px rgba(17,62,168,.26) !important; }
+        {{-- Le spiegazioni funzionano SEMPRE, non serve più attivare una
+             modalità (richiesto esplicitamente, sprint tutele/tutorial V2,
+             11/09/2026) - segnale discreto sempre presente: cursore a
+             manina e una leggera evidenziazione al passaggio del mouse,
+             niente contorni ovunque. --}}
+        [data-insight-key] { cursor: pointer; }
+        [data-insight-key]:hover { box-shadow: 0 0 0 1px rgba(17,62,168,.16); }
         .v2-insight-popover { position: fixed; z-index: 30; width: min(320px, calc(100vw - 24px)); padding: 14px 16px 13px; border: 1px solid #dbe4f0; border-radius: 12px; background: #fff; color: #334155; box-shadow: 0 14px 36px rgba(15,42,94,.2); }
+        .v2-insight-popover.v2-insight-guide { position: fixed; left: 50%; top: 50%; transform: translate(-50%, -50%); width: min(360px, calc(100vw - 32px)); }
         .v2-insight-popover h3 { margin: 0 24px 6px 0; color: #171a2b; font-size: 11pt; }
         .v2-insight-popover p { margin: 5px 0; font-size: 8.8pt; line-height: 1.4; }
+        .v2-insight-status { display: inline-block; margin: 2px 0 8px; padding: 2px 9px; border-radius: 100px; font-size: 7.5pt; font-weight: 700; letter-spacing: .02em; text-transform: uppercase; }
+        .v2-insight-status-ok { background: #e3f5ea; color: #1b7a43; }
+        .v2-insight-status-warning { background: #fdf1d8; color: #92620a; }
+        .v2-insight-status-critical { background: #fbe4e1; color: #a3241f; }
+        .v2-insight-status-info { background: #e8edf9; color: #2a4a9e; }
+        .v2-insight-goto { display: inline-block; margin-top: 10px; border: 0; border-radius: 7px; background: var(--brand-primary); color: #fff; cursor: pointer; font: inherit; font-size: 8.3pt; font-weight: 700; padding: 7px 12px; }
         .v2-insight-close { position: absolute; top: 7px; right: 10px; border: 0; background: transparent; color: #64748b; cursor: pointer; font-size: 18pt; line-height: 1; }
-        body.v2-tutorial-active [data-tutorial-point] { cursor: help; }
-        body.v2-tutorial-active [data-tutorial-point]:hover { box-shadow: none; }
+        .v2-insight-guide-list { margin: 4px 0 0; padding-left: 18px; font-size: 8.6pt; line-height: 1.55; color: #475569; }
+        .v2-insight-guide-list li { margin-bottom: 4px; }
+        @keyframes v2-highlight-pulse { 0%, 100% { box-shadow: 0 0 0 0 rgba(17,62,168,0); } 15%, 70% { box-shadow: 0 0 0 3px rgba(17,62,168,.35); } }
+        .v2-highlight-target { animation: v2-highlight-pulse 2s ease; }
+        tr.v2-highlight-target td { background: #eef4ff; }
         .v2-presence-table tbody tr:hover td { background: #eef4ff !important; }
         .v2-presence-table summary { cursor: pointer; color: var(--brand-primary); font-weight: 700; padding: 7px 10px; transition: color .2s ease; }
         .v2-presence-table summary:hover { color: #0f2a5e; }
@@ -563,7 +585,7 @@
             </table>
         </div>
 
-        @include('monitoring-reports.partials.presence-by-user', ['presence' => $report->presence_summary ?? []])
+        @include('monitoring-reports.partials.presence-by-user', ['presence' => $report->presence_summary ?? [], 'text' => $text ?? null])
 
         <div id="comparison" class="v2-section v2-reveal">
             @include('monitoring-reports.partials.monthly-comparison', ['comparison' => $analyticsSections['monthly_comparison'] ?? null])
@@ -577,24 +599,21 @@
             @include('monitoring-reports.partials.v2.technical-tables', ['report' => $report])
         </div>
 
-        @include('monitoring-reports.partials.v2-conclusion', ['dashboard' => $dashboard ?? [], 'executiveSummary' => $executiveSummary ?? [], 'text' => $text ?? null])
+        @include('monitoring-reports.partials.v2-conclusion', ['dashboard' => $dashboard ?? [], 'executiveSummary' => $executiveSummary ?? [], 'text' => $text ?? null, 'branding' => $branding ?? []])
 
         <footer>
             Wi-Fire Panel · Report di monitoraggio per {{ ($branding['display_name'] ?? null) ?: $report->customer->name }}
             <span class="confidential">{{ $branding['footer_text'] ?? 'Documento riservato, uso esclusivo del destinatario' }}</span>
-            {{-- Contatti/sito e un eventuale disclaimer aggiuntivo del
-                 cliente (diverso dal disclaimer generale sull'attività
-                 digitale, quello resta nell'Executive Dashboard - questo è
-                 specifico dell'identità aziendale, es. una nota legale
-                 propria) - entrambi facoltativi, niente riga vuota se non
-                 configurati. --}}
+            {{-- Il Disclaimer del Branding Manager (se il cliente ne ha
+                 valorizzato uno proprio) è confluito nella sezione "Nota
+                 sull'interpretazione dei dati" sopra, invece che ripetuto
+                 qui in fondo - stesso testo, un solo posto (richiesto
+                 esplicitamente: "Non creare duplicati inutili"). Qui restano
+                 solo i contatti. --}}
             @if (($branding['contact_phone'] ?? null) || ($branding['contact_email'] ?? null) || ($branding['website'] ?? null))
                 <div style="margin-top: 4px;">
                     {{ collect([$branding['contact_phone'] ?? null, $branding['contact_email'] ?? null, $branding['website'] ?? null])->filter()->implode(' · ') }}
                 </div>
-            @endif
-            @if ($branding['disclaimer_text'] ?? null)
-                <div style="margin-top: 4px;">{{ $branding['disclaimer_text'] }}</div>
             @endif
         </footer>
     </main>

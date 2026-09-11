@@ -28,7 +28,7 @@
              dopo mese, con la formula dichiarata sotto invece di un
              punteggio "a scatola chiusa". --}}
         @if ($dashboard['health_score']['score'] !== null)
-            <div class="health-score health-score-{{ $dashboard['health_score']['tier'] }} v2-health-score" data-insight-key="digital_health_score" data-insight-value="{{ $dashboard['health_score']['score'] }}" data-insight-severity="{{ $dashboard['health_score']['tier'] }}">
+            <div class="health-score health-score-{{ $dashboard['health_score']['tier'] }} v2-health-score" data-insight-key="digital_health_score" data-insight-value="{{ $dashboard['health_score']['score'] }}" data-insight-severity="{{ $dashboard['health_score']['tier'] }}" data-insight-target="#kpi-summary">
                 <div class="health-score-number v2-health-score-number" data-target="{{ $dashboard['health_score']['score'] }}">{{ $dashboard['health_score']['score'] }}<span class="health-score-max">/100</span></div>
                 <div class="health-score-label">Digital Health Score</div>
                 @if ($dashboard['health_score']['trend'])
@@ -50,7 +50,7 @@
                 ARRAY_FILTER_USE_BOTH
             );
         @endphp
-        <table class="exec-kpi-table v2-kpi-grid">
+        <table id="kpi-summary" class="exec-kpi-table v2-kpi-grid">
             @foreach (array_chunk($directionalKpis, 5, true) as $chunk)
                 <tr>
                     @foreach ($chunk as $kpi)
@@ -60,15 +60,28 @@
                                 'attività digitale media giornaliera' => 'digital_activity',
                                 'inattività rilevata' => 'inactivity',
                                 'pc senza dati' => 'pc_without_data',
+                                'utenti con anomalie' => 'users_with_anomalies',
                                 'sicurezza' => 'safety_scanner',
                                 'attività digitale' => 'digital_activity',
                                 'presenza' => 'presence',
                                 'rete' => 'network_health',
                                 default => 'kpi',
                             };
+                            // Ogni KPI importante porta a dove si vede CHI o
+                            // COSA lo genera (richiesto esplicitamente,
+                            // sprint tutele/tutorial V2 11/09/2026) - solo
+                            // per le destinazioni che esistono davvero in
+                            // questo report, altrimenti niente pulsante.
+                            [$kpiTarget, $kpiFilter] = match ($kpiKey) {
+                                'monitoring_coverage', 'pc_without_data' => ['#pc-without-data', null],
+                                'inactivity' => ['#digital-activity-users', 'high-inactivity'],
+                                'users_with_anomalies' => ['#digital-activity-users', 'anomalies'],
+                                'safety_scanner' => ['#safety-scanner', null],
+                                default => [null, null],
+                            };
                         @endphp
                         <td style="width:20%">
-                            <div class="glance-card glance-{{ $kpi['tier'] }}" data-insight-key="{{ $kpiKey }}" data-insight-value="{{ $kpi['value'] }}" data-insight-severity="{{ $kpi['tier'] }}">
+                            <div class="glance-card glance-{{ $kpi['tier'] }}" data-insight-key="{{ $kpiKey }}" data-insight-value="{{ $kpi['value'] }}" data-insight-severity="{{ $kpi['tier'] }}" @if ($kpiTarget) data-insight-target="{{ $kpiTarget }}" @endif @if ($kpiFilter) data-insight-filter="{{ $kpiFilter }}" @endif>
                                 <span class="num" style="font-size:13pt;">{{ $kpi['value'] }}</span>
                                 <span class="lbl">{{ $kpi['label'] }}</span>
                                 @if ($kpi['trend'])
@@ -80,6 +93,7 @@
                 </tr>
             @endforeach
         </table>
+        <p class="v2-data-note">{{ ($text ?? null)?->resolve('disclaimer.activity') }}</p>
 
         {{-- Executive Scorecard: card vere (icona, colore, stato,
              descrizione), non semplici etichette - richiesto
@@ -91,8 +105,18 @@
         <table class="exec-scorecard">
             <tr>
                 @foreach ($dashboard['classifications'] as $card)
+                    @php
+                        $areaLabel = strtolower($card['label']);
+                        $areaTarget = match (true) {
+                            str_contains($areaLabel, 'salute') => '#pc-health-table',
+                            str_contains($areaLabel, 'copertura') => '#pc-without-data',
+                            str_contains($areaLabel, 'sicurezza') => '#safety-scanner',
+                            str_contains($areaLabel, 'attività') || str_contains($areaLabel, 'anomal') => '#digital-activity-users',
+                            default => null,
+                        };
+                    @endphp
                     <td style="width:20%">
-                        <div class="exec-card exec-card-{{ $card['tier'] }}" data-insight-key="executive_area" data-insight-value="{{ $card['label'] }}" data-insight-severity="{{ $card['tier'] }}">
+                        <div class="exec-card exec-card-{{ $card['tier'] }}" data-insight-key="executive_area" data-insight-value="{{ $card['label'] }}" data-insight-severity="{{ $card['tier'] }}" @if ($areaTarget) data-insight-target="{{ $areaTarget }}" @endif>
                             <span class="exec-card-icon">{{ $card['icon'] }}</span>
                             <span class="exec-card-title">{{ $card['label'] }}</span>
                             <span class="exec-card-status">{{ $card['value'] }}</span>

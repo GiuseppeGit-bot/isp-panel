@@ -34,4 +34,22 @@
     @endif
 
     <p class="exec-disclaimer">{{ ($text ?? null)?->resolve('disclaimer.activity') }}</p>
+
+    {{--
+        "Nota sull'interpretazione dei dati" (richiesto esplicitamente,
+        sprint tutele/tutorial V2, 11/09/2026) - sezione finale distinta dal
+        breve promemoria sopra: qui il testo completo su finalità del
+        Business Insight, anomalie da leggere nel contesto reale, privacy e
+        controlli a distanza. Il Disclaimer del Branding Manager
+        ($branding['disclaimer_text']), se il cliente ne ha scritto uno
+        proprio, sostituisce integralmente questo testo predefinito - non
+        viene mai mostrato due volte (vedi print.blade.php, footer).
+    --}}
+    <section class="v2-interpretation-note" data-insight-key="interpretation_note" data-insight-value="Nota sull'interpretazione dei dati">
+        <h3>{{ ($text ?? null)?->resolve('disclaimer.final_title') ?? "Nota sull'interpretazione dei dati" }}</h3>
+        @php($interpretationText = ($branding['disclaimer_text'] ?? null) ?: (($text ?? null)?->resolve('disclaimer.final') ?? ''))
+        @foreach (array_filter(explode("\n", $interpretationText)) as $paragraph)
+            <p>{{ $paragraph }}</p>
+        @endforeach
+    </section>
 </section>

@@ -123,6 +123,17 @@ class ReportMessageDefaults
 
             // --- Disclaimer ---
             'disclaimer.activity' => "I dati relativi all'attività digitale rappresentano esclusivamente informazioni tecniche rilevate attraverso le postazioni monitorate. Non costituiscono, isolatamente, una misura della produttività, della qualità o dell'effettiva durata della prestazione lavorativa: attività svolte telefonicamente, in riunione, presso clienti o su apparecchiature esterne potrebbero non essere rappresentate.",
+            // Sezione finale "Nota sull'interpretazione dei dati" (richiesta
+            // esplicitamente, sprint tutele/tutorial V2, 11/09/2026) - testo
+            // predefinito, sovrascritto dal Disclaimer del Branding Manager
+            // quando il cliente ne ha valorizzato uno proprio (vedi
+            // print.blade.php: $branding['disclaimer_text'] ha sempre la
+            // precedenza).
+            'disclaimer.final_title' => "Nota sull'interpretazione dei dati",
+            'disclaimer.final' => "Il Business Insight elabora dati tecnici provenienti dalle postazioni e dai sistemi monitorati con finalità di assistenza, sicurezza, continuità operativa e gestione dell'infrastruttura informatica.\n\nLe informazioni relative ad attività digitale, sessioni, accessi, inattività o utilizzo delle postazioni devono essere interpretate come indicatori tecnici e non come strumenti autonomi di valutazione della produttività, della presenza effettiva o della prestazione lavorativa dei singoli utenti.\n\nEventuali anomalie devono essere verificate nel contesto operativo reale, considerando assenze, riunioni, attività telefoniche, lavoro fuori postazione, problemi di rete, agent non comunicanti o dati incompleti.\n\nL'utilizzo del report deve avvenire nel rispetto delle informative privacy, delle policy aziendali e della normativa applicabile in materia di protezione dei dati personali e controlli a distanza.",
+            // Nota breve email (sezione 1.4) - discreta, sotto il corpo
+            // principale del messaggio.
+            'disclaimer.email' => 'Il report allegato contiene indicatori tecnici sullo stato delle postazioni, sulla copertura del monitoraggio e sui controlli di sicurezza. I dati di attività digitale devono essere interpretati come rilevazioni tecniche dei sistemi monitorati e non come misurazione diretta della produttività o della presenza del personale.',
         ];
     }
 }

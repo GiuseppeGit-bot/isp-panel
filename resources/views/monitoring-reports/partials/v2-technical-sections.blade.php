@@ -6,7 +6,7 @@
     @php($unavailable = $glance['unavailable'] ?? [])
     @if (! empty($glance))
         <h3>Salute PC ({{ count($pcDetails) }})</h3>
-        <table class="health-table v2-compact-table v2-semantic-table">
+        <table id="pc-health-table" class="health-table v2-compact-table v2-semantic-table">
             <thead><tr><th data-insight-key="pc_name" data-insight-value="Nome">Nome</th><th data-insight-key="pc_ip" data-insight-value="IP/DNS">IP/DNS</th><th data-insight-key="status_pc" data-insight-value="Stato">Stato</th><th data-insight-key="disk_free" data-insight-value="Disco libero">Disco libero</th><th data-insight-key="ram_usage" data-insight-value="RAM">RAM</th><th data-insight-key="cpu_usage" data-insight-value="CPU">CPU</th><th data-insight-key="active_problems" data-insight-value="Problemi attivi">Problemi attivi</th><th data-insight-key="status_description" data-insight-value="Descrizione stato">Descrizione stato</th></tr></thead>
             <tbody>
                 @foreach ($pcDetails as $pc)
@@ -42,7 +42,7 @@
         @endforeach
         @if (! empty($unavailable))
             <h3>PC senza dati ({{ count($unavailable) }})</h3>
-            <table class="health-table v2-compact-table v2-unavailable-table v2-semantic-table">
+            <table id="pc-without-data" class="health-table v2-compact-table v2-unavailable-table v2-semantic-table">
                 <thead><tr><th data-insight-key="pc_name" data-insight-value="Nome">Nome</th><th data-insight-key="status_description" data-insight-value="Descrizione stato">Descrizione stato</th><th data-insight-key="last_access" data-insight-value="Ultimo accesso">Ultimo accesso</th><th data-insight-key="recommended_action" data-insight-value="Prossimo controllo">Prossimo controllo</th></tr></thead>
                 <tbody>
                     @foreach ($unavailable as $pc)
