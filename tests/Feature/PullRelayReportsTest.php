@@ -5,6 +5,7 @@ namespace Tests\Feature;
 use App\Models\Customer;
 use App\Models\Machine;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Support\Facades\Http;
 use Tests\TestCase;
 
@@ -171,5 +172,22 @@ class PullRelayReportsTest extends TestCase
 
         $machine->refresh();
         $this->assertSame('online', $machine->status);
+    }
+
+    public function test_it_does_not_crash_when_the_initial_fetch_throws(): void
+    {
+        // Riproduce il secondo bug diagnosticato l'11/09/2026 (dopo il
+        // primo fix sull'acknowledge): un blip di rete sulla chiamata GET
+        // iniziale fa lanciare un'eccezione a Http::retry()/get() invece di
+        // restituire una response "failed" - anche questa non deve far
+        // crashare il comando.
+        Http::fake(function () {
+            throw new ConnectionException('Connessione al relay rifiutata.');
+        });
+
+        // FAILURE (1) è un esito gestito, non un crash: il codice arriva
+        // sempre da self::FAILURE nel comando, mai da un'eccezione sfuggita
+        // (che darebbe exit 255).
+        $this->artisan('relay:pull-reports')->assertExitCode(1);
     }
 }

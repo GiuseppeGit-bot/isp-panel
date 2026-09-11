@@ -26,12 +26,26 @@ class PullRelayReports extends Command
         }
 
         $limit = min(max((int) $this->option('limit'), 1), 100);
-        $response = Http::acceptJson()
-            ->withToken($controlToken)
-            ->connectTimeout(5)
-            ->timeout(30)
-            ->retry(3, 500)
-            ->get($relayUrl.'/api/relay/control/reports', ['limit' => $limit]);
+
+        try {
+            // La rete verso il relay (Tailscale) può avere blip a livello di
+            // connessione (non un semplice errore HTTP): in quel caso
+            // retry()/get() lancia un'eccezione invece di restituire una
+            // response "failed" - va catturata qui, altrimenti il comando
+            // crasha con eccezione non gestita (vedi troubleshooting
+            // 11/09/2026, stesso problema già risolto per l'acknowledge).
+            $response = Http::acceptJson()
+                ->withToken($controlToken)
+                ->connectTimeout(5)
+                ->timeout(30)
+                ->retry(3, 500)
+                ->get($relayUrl.'/api/relay/control/reports', ['limit' => $limit]);
+        } catch (Throwable $exception) {
+            report($exception);
+            $this->warn('Connessione al relay fallita, verrà ritentata al prossimo giro: '.$exception->getMessage());
+
+            return self::FAILURE;
+        }
 
         if ($response->failed()) {
             $this->error('Scaricamento relay fallito: HTTP '.$response->status());
