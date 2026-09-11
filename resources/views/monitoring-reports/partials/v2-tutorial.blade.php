@@ -52,6 +52,10 @@
         network_health: { label: 'Salute rete', thresholds: function (v, severity) { return severity === 'critical' ? 'critical' : (severity === 'warning' ? 'warning' : 'ok'); }, messages: { ok: 'La rete risulta regolare nei dati disponibili.', warning: 'La rete presenta un aspetto da controllare.', critical: 'La rete presenta una criticità.' }, actions: { ok: 'Continuare il monitoraggio.', warning: 'Controllare apparati e raggiungibilità.', critical: 'Richiedere una verifica tecnica.' } },
         pc_health: { label: 'Salute PC', thresholds: function (v, severity) { return severity === 'critical' ? 'critical' : (severity === 'warning' ? 'warning' : 'ok'); }, messages: { ok: 'La postazione è regolare.', warning: 'La postazione ha un valore da controllare.', critical: 'La postazione presenta una criticità.' }, actions: { ok: 'Nessuna azione immediata.', warning: 'Controllare la cella evidenziata.', critical: 'Richiedere una verifica tecnica.' } }
     };
+    rules.disk_type = { label: 'Tipo disco', thresholds: function () { return 'info'; }, messages: { info: 'SSD e NVMe usano memoria flash; un HDD usa dischi meccanici e può limitare le prestazioni.' }, actions: { info: 'Valutare il tipo di disco insieme a spazio libero e carico del PC.' } };
+    rules.disk_free.label = 'Disco: spazio libero e capacità';
+    rules.ram_usage.label = 'RAM: utilizzo e capacità';
+    rules.cpu_usage.label = 'CPU: carico e modello disponibile';
     function number(raw) { var match = String(raw || '').replace(',', '.').match(/-?\d+(?:\.\d+)?/); return match ? parseFloat(match[0]) : 0; }
     function closeInsight() { popover.hidden = true; document.querySelectorAll('.v2-tutorial-selected').forEach(function (item) { item.classList.remove('v2-tutorial-selected'); }); }
     function deactivate() { active = false; document.body.classList.remove('v2-tutorial-active'); document.querySelectorAll('[data-tutorial-toggle], [data-tutorial-open]').forEach(function (button) { button.setAttribute('aria-pressed', 'false'); button.textContent = button.dataset.tutorialOpen !== undefined ? 'Tutorial' : 'Tutorial'; }); closeInsight(); }

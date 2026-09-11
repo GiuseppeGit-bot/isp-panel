@@ -1198,7 +1198,7 @@ class WindowsHostReportRenderer
             .'</tr>';
     }
 
-    /** @return array<string, string> */
+    /** @return array<string, mixed> */
     private function healthRow(array $host, array $problems, int $score, string $label): array
     {
         $metrics = data_get($host, 'metrics', []);
@@ -1219,6 +1219,11 @@ class WindowsHostReportRenderer
             'problems' => $problems === [] ? 'Nessuno' : (string) count($problems),
             'problems_tier' => $this->problemsTier($problems),
             'description' => $description,
+            'hardware' => array_intersect_key($metrics, array_flip([
+                'disk_free_gb', 'disk_total_gb', 'disk_type',
+                'ram_used_gb', 'ram_total_gb', 'cpu_model', 'cpu_cores', 'cpu_threads',
+                'cpu_frequency_mhz', 'architecture', 'os', 'last_seen', 'agent_status',
+            ])),
         ];
     }
 

@@ -7,6 +7,29 @@ use Tests\TestCase;
 
 class WindowsHostReportRendererTest extends TestCase
 {
+    public function test_health_details_preserve_available_hardware_without_inventing_missing_values(): void
+    {
+        $payload = ['data' => ['zabbix_hosts' => [
+            ['hostid' => '1', 'host' => 'PC-HARDWARE', 'metrics' => [
+                'disk_free_percent' => 50, 'ram_used_percent' => 25, 'cpu_used_percent' => 10,
+                'disk_free_gb' => 100, 'disk_total_gb' => 200,
+                'ram_used_gb' => 4, 'ram_total_gb' => 16, 'os' => 'Windows',
+            ]],
+        ], 'zabbix_problems' => []]];
+
+        $hardware = $this->renderer()->healthDetails($payload)[0]['hardware'];
+
+        $this->assertSame(200, $hardware['disk_total_gb']);
+        $this->assertSame(4, $hardware['ram_used_gb']);
+        $this->assertSame('Windows', $hardware['os']);
+        $this->assertArrayNotHasKey('disk_type', $hardware);
+        $this->assertArrayNotHasKey('cpu_model', $hardware);
+        $html = view('monitoring-reports.partials.v2.hardware-value', ['pc' => ['hardware' => $hardware], 'kind' => 'disk'])->render();
+        $this->assertStringContainsString('100 GiB liberi / 200 GiB', $html);
+        $legacy = view('monitoring-reports.partials.v2.hardware-value', ['pc' => [], 'kind' => 'ram'])->render();
+        $this->assertStringNotContainsString('GiB', $legacy);
+    }
+
     private function renderer(): WindowsHostReportRenderer
     {
         return app(WindowsHostReportRenderer::class);

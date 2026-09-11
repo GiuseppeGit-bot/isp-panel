@@ -315,6 +315,8 @@
         .v2-hero h1 { font-size: 20pt; margin: 0; }
         .v2-hero-meta { margin: 5px 0 0; font-size: 10pt; opacity: .82; }
         .v2-section { scroll-margin-top: 86px; }
+        .v2-hardware-value { display:block; font-size:7pt; line-height:1.4; font-weight:400; overflow-wrap:anywhere; }
+        .v2-hardware-detail { margin:8px 0; border:1px solid #d9dce7; border-radius:8px; }
         .v2-executive { padding: 24px 26px; border: 1px solid var(--v2-line); border-radius: 18px; background: var(--v2-surface); box-shadow: 0 8px 26px rgba(15,42,94,.06); }
         .v2-eyebrow { margin: 0 0 5px; color: var(--brand-primary); font-size: 8pt; font-weight: 800; letter-spacing: .12em; text-transform: uppercase; }
         .v2-lead { max-width: 680px; margin: 4px 0 18px; color: var(--v2-muted); font-size: 10.5pt; }
@@ -772,6 +774,7 @@
             window.print();
         }
         window.addEventListener('beforeprint', function () {
+            document.querySelectorAll('.v2-hardware-detail').forEach(function (detail) { detail.dataset.wasOpen = detail.open ? '1' : '0'; detail.open = true; });
             if (!document.body.classList.contains('printing-full-detail')) {
                 return;
             }
@@ -787,6 +790,9 @@
             var all = document.querySelectorAll('details');
             Array.prototype.forEach.call(all, function (d, i) { d.open = detailsOpenBeforeFullPrint[i] ?? false; });
             detailsOpenBeforeFullPrint = null;
+        });
+        window.addEventListener('afterprint', function () {
+            document.querySelectorAll('.v2-hardware-detail').forEach(function (detail) { detail.open = detail.dataset.wasOpen === '1'; });
         });
     </script>
 </body>
