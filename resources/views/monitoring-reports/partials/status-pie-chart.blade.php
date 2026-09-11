@@ -26,7 +26,7 @@
     // resta invariato: qui è una valutazione reale sullo stato del PC, non
     // un giudizio più morbido come per la qualità delle sessioni.
     $segments = [
-        ['label' => 'Perfetto', 'value' => (int) $summary['ok'], 'color' => '#16a34a'],
+        ['label' => 'Normale', 'value' => (int) $summary['ok'], 'color' => '#16a34a'],
         ['label' => 'Buono', 'value' => (int) $summary['medium'], 'color' => '#e8a800'],
         ['label' => 'Critico', 'value' => (int) $summary['critical'], 'color' => '#b42318'],
         ['label' => 'N/D', 'value' => (int) $summary['nd'], 'color' => '#8b95a8'],

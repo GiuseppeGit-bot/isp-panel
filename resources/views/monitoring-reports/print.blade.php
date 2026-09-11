@@ -543,7 +543,7 @@
                 <table class="glance-table">
                     <tr>
                         <td style="width:20%"><div class="glance-card glance-total" data-insight-key="pc_total" data-insight-value="{{ $glance['total'] }}"><span class="num">{{ $glance['total'] }}</span><span class="lbl">PC monitorati</span></div></td>
-                        <td style="width:20%"><div class="glance-card glance-ok" data-insight-key="pc_perfect" data-insight-value="{{ $glance['ok'] }}"><span class="num">{{ $glance['ok'] }}</span><span class="lbl">Perfetto</span></div></td>
+                        <td style="width:20%"><div class="glance-card glance-ok" data-insight-key="pc_perfect" data-insight-value="{{ $glance['ok'] }}"><span class="num">{{ $glance['ok'] }}</span><span class="lbl">Normale</span></div></td>
                         <td style="width:20%"><div class="glance-card glance-medium" data-insight-key="pc_good" data-insight-value="{{ $glance['medium'] }}"><span class="num">{{ $glance['medium'] }}</span><span class="lbl">Buono</span></div></td>
                         <td style="width:20%"><div class="glance-card glance-critical" data-insight-key="pc_critical" data-insight-value="{{ $glance['critical'] }}"><span class="num">{{ $glance['critical'] }}</span><span class="lbl">Critico</span></div></td>
                         <td style="width:20%"><div class="glance-card glance-nd" data-insight-key="pc_without_data" data-insight-value="{{ $glance['nd'] }}" data-insight-severity="{{ ($glance['nd'] ?? 0) > 0 ? 'warning' : 'ok' }}"><span class="num">{{ $glance['nd'] }}</span><span class="lbl">N/D</span></div></td>
