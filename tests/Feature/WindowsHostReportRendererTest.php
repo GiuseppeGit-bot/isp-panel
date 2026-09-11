@@ -310,8 +310,12 @@ class WindowsHostReportRendererTest extends TestCase
 
         // Una sola tabella con una riga per PC, non una tabella per host.
         $this->assertSame(1, substr_count($html, '<table'));
+        // "RAM media"/"CPU media" (richiesto esplicitamente, 11/09/2026:
+        // il Business Insight è mensile, RAM/CPU vanno mostrate come media
+        // del periodo, non come singola lettura) - "Disco libero" resta
+        // invariato, è sempre l'ultima rilevazione, mai una media.
         $this->assertStringContainsString(
-            '<th>Nome</th><th>IP/DNS</th><th>Stato</th><th>Disco libero</th><th>RAM</th><th>CPU</th><th>Problemi attivi</th><th>Descrizione stato</th>',
+            '<th>Nome</th><th>IP/DNS</th><th>Stato</th><th>Disco libero</th><th>RAM media</th><th>CPU media</th><th>Problemi attivi</th><th>Descrizione stato</th>',
             $html
         );
         $this->assertStringContainsString('<td>WIN-PROD-RDP</td>', $html);

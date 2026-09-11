@@ -105,6 +105,125 @@ class MonitoringReportWorkflowTest extends TestCase
     }
 
     /**
+     * Chiarimento calcolo dati hardware (richiesto esplicitamente,
+     * 11/09/2026): "il Business Insight è un report mensile" - RAM e CPU
+     * devono essere la media REALE delle rilevazioni del periodo, il disco
+     * libero deve restare l'ultima rilevazione. Tre letture nello stesso
+     * periodo per lo stesso PC: RAM 60/90/30 (media 60, ultima 30 - numeri
+     * scelti apposta diversi, per non confondere "media" con "ultimo
+     * valore" per coincidenza), CPU 10/20/30 (media 20, ultima 30), disco
+     * 90/50/10 (deve restare 10, l'ultima - MAI 50, la media che si
+     * otterrebbe sbagliando).
+     */
+    public function test_ram_and_cpu_are_averaged_over_the_period_while_disk_stays_the_latest_reading(): void
+    {
+        $customer = Customer::factory()->create();
+        $machine = Machine::query()->create([
+            'customer_id' => $customer->id, 'machine_id' => 'win-avg', 'hostname' => 'WIN-AVG', 'platform' => 'windows',
+        ]);
+
+        // Date fisse nel passato rispetto ad "adesso" (11/09/2026) - il
+        // periodo di calcolo si ferma al momento della generazione (vedi il
+        // test dedicato più sotto per il caso "report generato a mese non
+        // ancora finito").
+        $readings = [
+            ['at' => '2026-09-01 08:00:00', 'ram' => 60.0, 'cpu' => 10.0, 'disk' => 90.0],
+            ['at' => '2026-09-03 08:00:00', 'ram' => 90.0, 'cpu' => 20.0, 'disk' => 50.0],
+            ['at' => '2026-09-05 08:00:00', 'ram' => 30.0, 'cpu' => 30.0, 'disk' => 10.0],
+        ];
+        foreach ($readings as $reading) {
+            MachineReport::query()->create([
+                'customer_id' => $customer->id,
+                'machine_id' => $machine->id,
+                'payload' => [
+                    'hostname' => 'WIN-AVG',
+                    'data' => [
+                        'zabbix_hosts' => [[
+                            'hostid' => '1', 'host' => 'WIN-AVG',
+                            'interfaces' => [['ip' => '10.0.0.5', 'type' => '1']],
+                            'metrics' => ['disk_free_percent' => $reading['disk'], 'ram_used_percent' => $reading['ram'], 'cpu_used_percent' => $reading['cpu']],
+                        ]],
+                        'zabbix_problems' => [],
+                    ],
+                ],
+                'generated_at' => $reading['at'],
+            ]);
+        }
+
+        $report = MonitoringReport::query()->where('customer_id', $customer->id)->sole();
+        $pc = collect($report->pc_status_summary['details'])->firstOrFail();
+
+        // Media reale: (60+90+30)/3 = 60 - se fosse rimasta l'ultima
+        // lettura sarebbe stato 30.0%.
+        $this->assertSame('60.0%', $pc['ram']);
+        // Media reale: (10+20+30)/3 = 20 - se fosse rimasta l'ultima
+        // lettura sarebbe stato 30.0%.
+        $this->assertSame('20.0%', $pc['cpu']);
+        // Disco: SOLO l'ultima rilevazione (10), mai una media (che
+        // sarebbe stata 50.0%).
+        $this->assertSame('10.0%', $pc['disk']);
+
+        $documentHtml = app(BusinessInsightArchiver::class)->readArchivedHtml($report) ?? '';
+        $this->assertStringContainsString('RAM media', $documentHtml);
+        $this->assertStringContainsString('CPU media', $documentHtml);
+    }
+
+    /**
+     * "Se il report viene generato prima della fine del mese, la media
+     * deve arrivare fino al giorno/ora di generazione del report"
+     * (richiesto esplicitamente, 11/09/2026) - una rilevazione datata
+     * DOPO il momento in cui il report viene generato (es. mese non
+     * ancora finito quando qualcuno guarda il report) non deve entrare
+     * nella media, anche se cade nello stesso mese.
+     */
+    public function test_the_average_period_stops_at_generation_time_not_at_month_end(): void
+    {
+        $this->travelTo('2026-09-15 09:00:00');
+
+        $customer = Customer::factory()->create();
+        $machine = Machine::query()->create([
+            'customer_id' => $customer->id, 'machine_id' => 'win-cutoff', 'hostname' => 'WIN-CUTOFF', 'platform' => 'windows',
+        ]);
+
+        foreach ([
+            ['at' => '2026-09-01 08:00:00', 'ram' => 40.0], // prima di "ora" - dentro la media
+            ['at' => '2026-09-10 08:00:00', 'ram' => 80.0], // prima di "ora" - dentro la media
+        ] as $reading) {
+            MachineReport::query()->create([
+                'customer_id' => $customer->id,
+                'machine_id' => $machine->id,
+                'payload' => ['hostname' => 'WIN-CUTOFF', 'data' => ['zabbix_hosts' => [[
+                    'hostid' => '1', 'host' => 'WIN-CUTOFF', 'interfaces' => [['ip' => '10.0.0.9', 'type' => '1']],
+                    'metrics' => ['disk_free_percent' => 50.0, 'ram_used_percent' => $reading['ram'], 'cpu_used_percent' => 5.0],
+                ]], 'zabbix_problems' => []]],
+                'generated_at' => $reading['at'],
+            ]);
+        }
+
+        $report = MonitoringReport::query()->where('customer_id', $customer->id)->sole();
+        // Media di 40 e 80 = 60 - le uniche due rilevazioni esistenti finora.
+        $this->assertSame('60.0%', collect($report->pc_status_summary['details'])->firstOrFail()['ram']);
+
+        // Una terza rilevazione arriva DOPO "ora" (20/09, ma "ora" è ancora
+        // il 15/09) - non deve entrare nella media appena ricalcolata.
+        $this->travelTo('2026-09-20 08:00:01');
+        MachineReport::query()->create([
+            'customer_id' => $customer->id,
+            'machine_id' => $machine->id,
+            'payload' => ['hostname' => 'WIN-CUTOFF', 'data' => ['zabbix_hosts' => [[
+                'hostid' => '1', 'host' => 'WIN-CUTOFF', 'interfaces' => [['ip' => '10.0.0.9', 'type' => '1']],
+                'metrics' => ['disk_free_percent' => 50.0, 'ram_used_percent' => 100.0, 'cpu_used_percent' => 5.0],
+            ]], 'zabbix_problems' => []]],
+            'generated_at' => '2026-09-20 08:00:00',
+        ]);
+
+        $report->refresh();
+        // Ora la media include anche la terza lettura, perché "adesso" è
+        // arrivato al 20/09: (40+80+100)/3 = 73,3.
+        $this->assertSame('73.3%', collect($report->pc_status_summary['details'])->firstOrFail()['ram']);
+    }
+
+    /**
      * Bug reale segnalato dall'utente ("perché c'è solo mario.guerra?"):
      * con l'agente per-PC, ogni report porta solo le sessioni del PROPRIO
      * PC - se "presence_summary" prendesse solo l'ultima sorgente arrivata,

@@ -963,6 +963,21 @@ class WindowsHostReportRenderer
     }
 
     /**
+     * RAM/CPU visualizzate come media del periodo (richiesto
+     * esplicitamente, 11/09/2026: "il Business Insight è un report
+     * mensile") - preferisce ram_used_percent_avg/cpu_used_percent_avg
+     * (calcolate da UpdateMonthlyMonitoringReport::withMonthlyHardwareAverages()
+     * su tutte le rilevazioni della postazione nel periodo), con ripiego
+     * sulla lettura istantanea SOLO se la media non è disponibile (mai
+     * inventare un dato mancante). Il disco libero NON passa da qui: resta
+     * sempre la lettura più recente, per scelta esplicita.
+     */
+    private function monthlyOrInstant(array $metrics, string $metricKey): mixed
+    {
+        return data_get($metrics, "{$metricKey}_avg") ?? data_get($metrics, $metricKey);
+    }
+
+    /**
      * Chiamata solo da renderHostRow(), quindi solo per PC con un punteggio
      * vero (score non null): no_telemetry/collection_failed portano sempre
      * a metriche tutte null, quindi a un punteggio null (vedi rating()) - un
@@ -974,6 +989,8 @@ class WindowsHostReportRenderer
 
         $messages = [];
 
+        // Il disco libero resta l'ULTIMA rilevazione - una foto dello stato
+        // attuale della postazione, non una media (richiesto esplicitamente).
         $diskFree = data_get($metrics, 'disk_free_percent');
         $messages[] = match (true) {
             ! is_numeric($diskFree) => 'Il dato sul disco principale non è disponibile.',
@@ -982,7 +999,7 @@ class WindowsHostReportRenderer
             default => 'Lo spazio disponibile sul disco principale è adeguato.',
         };
 
-        $ramUsed = data_get($metrics, 'ram_used_percent');
+        $ramUsed = $this->monthlyOrInstant($metrics, 'ram_used_percent');
         $messages[] = match (true) {
             ! is_numeric($ramUsed) => 'Il dato sulla memoria RAM non è disponibile.',
             (float) $ramUsed >= 80 => 'La memoria RAM richiede attenzione.',
@@ -993,7 +1010,7 @@ class WindowsHostReportRenderer
         // descrizione, richiesto esplicitamente per non riempirla di
         // conferme ovvie - a differenza di disco/RAM sopra, sempre
         // menzionati anche quando vanno bene.
-        $cpuUsed = data_get($metrics, 'cpu_used_percent');
+        $cpuUsed = $this->monthlyOrInstant($metrics, 'cpu_used_percent');
         if (is_numeric($cpuUsed) && (float) $cpuUsed >= 80) {
             $messages[] = 'Il carico del processore richiede attenzione.';
         }
@@ -1139,8 +1156,12 @@ class WindowsHostReportRenderer
             return '';
         }
 
+        // "Disco libero" = ultima rilevazione, "RAM/CPU media" = media
+        // mensile del periodo - etichette distinte richieste esplicitamente
+        // (11/09/2026), il cliente deve capire che sono due tipi di dato
+        // diversi.
         $head = '<thead><tr><th>Nome</th><th>IP/DNS</th><th>Stato</th>'
-            .'<th>Disco libero</th><th>RAM</th><th>CPU</th><th>Problemi attivi</th><th>Descrizione stato</th></tr></thead>';
+            .'<th>Disco libero</th><th>RAM media</th><th>CPU media</th><th>Problemi attivi</th><th>Descrizione stato</th></tr></thead>';
 
         $rows = collect($withData)->map(
             fn (array $item) => $this->renderHostRow($item[0], $item[1], $item[2], $item[3])
@@ -1161,11 +1182,13 @@ class WindowsHostReportRenderer
         $interface = data_get($host, 'interfaces.0', []);
         $name = e((string) (data_get($host, 'name') ?: data_get($host, 'host') ?: 'PC'));
         $ip = e((string) (data_get($interface, 'ip') ?? data_get($interface, 'dns') ?? 'N/D'));
+        // Disco = ultima rilevazione; RAM/CPU = media del periodo
+        // quando disponibile (richiesto esplicitamente, 11/09/2026).
         $diskFreePercent = data_get($metrics, 'disk_free_percent');
         $disk = $this->percentOrNd($diskFreePercent);
-        $ramUsedPercent = data_get($metrics, 'ram_used_percent');
+        $ramUsedPercent = $this->monthlyOrInstant($metrics, 'ram_used_percent');
         $ram = $this->percentOrNd($ramUsedPercent);
-        $cpuUsedPercent = data_get($metrics, 'cpu_used_percent');
+        $cpuUsedPercent = $this->monthlyOrInstant($metrics, 'cpu_used_percent');
         $cpu = $this->percentOrNd($cpuUsedPercent);
 
         $description = "{$label} (rating {$score}/5). ".$this->evaluation($host, $problems);
@@ -1210,20 +1233,36 @@ class WindowsHostReportRenderer
             'ip' => (string) (data_get($interface, 'ip') ?? data_get($interface, 'dns') ?? 'N/D'),
             'score' => (string) $score,
             'score_tier' => 'status-square-'.$score,
+            // Disco = ultima rilevazione (stato attuale della postazione);
+            // RAM/CPU = media del periodo quando disponibile,
+            // altrimenti l'ultima rilevazione (mai un dato inventato) -
+            // richiesto esplicitamente, 11/09/2026.
             'disk' => $this->percentOrNd(data_get($metrics, 'disk_free_percent')),
             'disk_tier' => $this->diskFreeTier(data_get($metrics, 'disk_free_percent')),
-            'ram' => $this->percentOrNd(data_get($metrics, 'ram_used_percent')),
-            'ram_tier' => $this->ramUsedTier(data_get($metrics, 'ram_used_percent')),
-            'cpu' => $this->percentOrNd(data_get($metrics, 'cpu_used_percent')),
-            'cpu_tier' => $this->cpuUsedTier(data_get($metrics, 'cpu_used_percent')),
+            'ram' => $this->percentOrNd($this->monthlyOrInstant($metrics, 'ram_used_percent')),
+            'ram_tier' => $this->ramUsedTier($this->monthlyOrInstant($metrics, 'ram_used_percent')),
+            'cpu' => $this->percentOrNd($this->monthlyOrInstant($metrics, 'cpu_used_percent')),
+            'cpu_tier' => $this->cpuUsedTier($this->monthlyOrInstant($metrics, 'cpu_used_percent')),
             'problems' => $problems === [] ? 'Nessuno' : (string) count($problems),
             'problems_tier' => $this->problemsTier($problems),
             'description' => $description,
-            'hardware' => array_intersect_key($metrics, array_flip([
-                'disk_free_gb', 'disk_total_gb', 'disk_type',
-                'ram_used_gb', 'ram_total_gb', 'cpu_model', 'cpu_cores', 'cpu_threads',
-                'cpu_frequency_mhz', 'architecture', 'os', 'last_seen', 'agent_status',
-            ])),
+            'hardware' => array_filter(
+                array_intersect_key($metrics, array_flip([
+                    'disk_free_gb', 'disk_total_gb', 'disk_type',
+                    'ram_used_gb', 'ram_total_gb', 'cpu_model', 'cpu_cores', 'cpu_threads',
+                    'cpu_frequency_mhz', 'architecture', 'os', 'last_seen', 'agent_status',
+                ])) + [
+                    // Ripetuti qui in forma leggibile ("40,5%") per il
+                    // dettaglio hardware del singolo PC (richiesto
+                    // esplicitamente, sezione 7) - non ends_with('_gb'),
+                    // quindi il partial li stampa così come sono, senza
+                    // bisogno di formattarli lì.
+                    'ram_used_percent_avg' => $this->percentOrNd($this->monthlyOrInstant($metrics, 'ram_used_percent')),
+                    'cpu_used_percent_avg' => $this->percentOrNd($this->monthlyOrInstant($metrics, 'cpu_used_percent')),
+                    'disk_free_percent' => $this->percentOrNd(data_get($metrics, 'disk_free_percent')),
+                ],
+                fn ($value) => $value !== null && $value !== ''
+            ),
         ];
     }
 

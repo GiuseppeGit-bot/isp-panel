@@ -15,6 +15,7 @@ use App\Support\WindowsHostReportRenderer;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\Relation;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Collection;
 
 class UpdateMonthlyMonitoringReport
 {
@@ -333,10 +334,78 @@ class UpdateMonthlyMonitoringReport
         }
 
         $enriched = $this->enrichWithZabbix($payload, $source, $periodStart, $periodEnd);
+        $enriched = $this->withMonthlyHardwareAverages($enriched, $source, $periodStart, $periodEnd);
         $this->enrichedPayloadCache = $enriched;
         $this->enrichedPayloadCacheSourceId = $source->id;
 
         return $enriched;
+    }
+
+    /**
+     * Chiarimento calcolo dati hardware (richiesto esplicitamente,
+     * 11/09/2026): il Business Insight è un report MENSILE - RAM e CPU
+     * devono rappresentare la media del periodo, non l'ultima lettura
+     * istantanea (quella resta corretta per il disco libero e per lo stato
+     * generale della postazione, invariati qui). Inietta
+     * ram_used_percent_avg/cpu_used_percent_avg per ogni host del payload,
+     * media delle rilevazioni della STESSA postazione nel periodo,
+     * abbinate per NOME host (non per riga MachineReport: un vecchio
+     * agente "a giro WMI" può riportare più PC nella stessa riga,
+     * condividendo lo stesso machine_id del collector - il nome del
+     * singolo host resta l'unico modo corretto di seguirlo nel tempo).
+     *
+     * Il punteggio 1-5 della postazione (rating(), quindi anche "Stato
+     * PC"/Digital Health Score) e la descrizione dei problemi restano
+     * legati alla lettura più recente - deciso così perché segnalano
+     * criticità ORA, non un andamento medio che ne attenuerebbe i picchi;
+     * la richiesta riguardava solo il DATO mostrato come "RAM"/"CPU", non
+     * la logica di criticità già esistente.
+     */
+    private function withMonthlyHardwareAverages(array $payload, MachineReport $source, Carbon $periodStart, Carbon $periodEnd): array
+    {
+        $hosts = data_get($payload, 'data.zabbix_hosts');
+        if (! is_array($hosts) || $hosts === []) {
+            return $payload;
+        }
+
+        // Se il report viene generato prima della fine del mese, la media
+        // arriva fino ad ADESSO, non fino alla fine del mese (che non è
+        // ancora successa) - richiesto esplicitamente, 11/09/2026: "se il
+        // report viene generato prima della fine del mese, la media deve
+        // arrivare fino al giorno/ora di generazione del report". Stesso
+        // principio già usato per activity_period_to sopra in
+        // enrichWithZabbix().
+        $historyHosts = MachineReport::query()
+            ->where('customer_id', $source->customer_id)
+            ->where('machine_id', $source->machine_id)
+            ->whereBetween('generated_at', [$periodStart, $periodEnd->copy()->endOfDay()->min(now())])
+            ->pluck('payload')
+            ->flatMap(fn (?array $historyPayload) => data_get($historyPayload, 'data.zabbix_hosts', []));
+
+        foreach ($hosts as $index => $host) {
+            $hostName = (string) (data_get($host, 'name') ?: data_get($host, 'host'));
+            $sameHost = $historyHosts->filter(
+                fn (array $historyHost): bool => (string) (data_get($historyHost, 'name') ?: data_get($historyHost, 'host')) === $hostName
+            );
+
+            $payload['data']['zabbix_hosts'][$index]['metrics']['ram_used_percent_avg'] = $this->averageMetric($sameHost, 'ram_used_percent');
+            $payload['data']['zabbix_hosts'][$index]['metrics']['cpu_used_percent_avg'] = $this->averageMetric($sameHost, 'cpu_used_percent');
+        }
+
+        return $payload;
+    }
+
+    /**
+     * @param  Collection<int, array<string, mixed>>  $hosts
+     */
+    private function averageMetric(Collection $hosts, string $metricKey): ?float
+    {
+        $values = $hosts
+            ->map(fn (array $host) => data_get($host, "metrics.{$metricKey}"))
+            ->filter(fn ($value): bool => is_numeric($value))
+            ->map(fn ($value): float => (float) $value);
+
+        return $values->isEmpty() ? null : round((float) $values->avg(), 1);
     }
 
     /**
