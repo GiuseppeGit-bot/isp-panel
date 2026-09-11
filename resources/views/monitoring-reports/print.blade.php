@@ -22,11 +22,9 @@
            A4 eseguita direttamente dal browser. */
         @page {
             size: A4;
-            margin: 24px 0 30px;
+            margin: 14mm 12mm 16mm;
         }
-        @page:first {
-            margin-top: 0;
-        }
+        @page:first { margin-top: 8mm; }
         * { box-sizing: border-box; }
         body {
             background: #ffffff;
@@ -489,8 +487,20 @@
         @keyframes v2-splash-out { to { opacity: 0; visibility: hidden; } }
         @media (max-width: 700px) { .v2-app-shell { padding: 14px 12px 40px; } .v2-hero { grid-template-columns: 1fr; } .v2-nav { overflow-x: auto; white-space: nowrap; } }
         @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation-duration: .01ms !important; animation-iteration-count: 1 !important; scroll-behavior: auto !important; transition-duration: .01ms !important; } }
-        @media print { .v2-splash, .v2-nav { display: none !important; } .v2-app-shell { max-width: none; padding: 0; } .v2-hero, .v2-executive { box-shadow: none; } .v2-reveal { opacity: 1; transform: none; } .chart-row svg rect, .chart-row svg path, .chart-row svg circle { animation: none !important; } }
-        @media print { body.v2-user-modal-open::before { display: none; } details.v2-user-modal[open] { position: static; width: auto; max-height: none; overflow: visible; transform: none; box-shadow: none; } }
+        @media print {
+            .v2-splash, .v2-nav, .v2-tutorial-root, .print-actions, .v2-detail-trigger,
+            .pc-print-button, .v2-insight-popover, .no-print { display: none !important; }
+            .v2-app-shell, .document-content { max-width: none; padding: 0; }
+            .v2-hero, .v2-executive, .v2-chart-card, .v2-pc-summary, .v2-technical-section { box-shadow: none; break-inside: avoid; }
+            .v2-reveal { opacity: 1; transform: none; }
+            .chart-row svg rect, .chart-row svg path, .chart-row svg circle { animation: none !important; }
+            .chart-block, .v2-presence-table, .health-table { break-inside: auto; }
+            tr, td, th { break-inside: avoid; }
+            h2, h3 { break-after: avoid-page; }
+            details.v2-user-modal[open] { position: static; width: auto; max-height: none; overflow: visible; transform: none; box-shadow: none; }
+            body.v2-user-modal-open::before { display: none; }
+            footer { margin-top: 18px; }
+        }
 
         @media screen {
             body { margin: 0; padding: 0 0 40px; }
@@ -683,6 +693,37 @@
         window.addEventListener('afterprint', function () {
             document.body.classList.remove('printing-single-pc');
         });
+
+        // La stampa deve ricevere lo stato finale anche se l'utente stampa
+        // prima che il contatore o il grafico siano entrati nel viewport.
+        (function () {
+            function point(angle, radius) { var radians = angle * Math.PI / 180; return [100 + radius * Math.cos(radians), 100 + radius * Math.sin(radians)]; }
+            function piePath(start, end, radius) {
+                var first = point(start, radius), last = point(end, radius), largeArc = (end - start) > 180 ? 1 : 0;
+                return 'M 100,100 L ' + first[0] + ',' + first[1] + ' A ' + radius + ',' + radius + ' 0 ' + largeArc + ' 1 ' + last[0] + ',' + last[1] + ' Z';
+            }
+            function completeChartsForPrint() {
+                document.querySelectorAll('.chart-row svg path[data-pie-start]').forEach(function (slice) {
+                    slice.setAttribute('d', piePath(parseFloat(slice.dataset.pieStart), parseFloat(slice.dataset.pieEnd), 90));
+                    slice.style.opacity = '1';
+                });
+                document.querySelectorAll('.chart-row svg .v2-pie-full').forEach(function (circle) {
+                    circle.style.stroke = circle.getAttribute('fill');
+                    circle.style.strokeWidth = '180';
+                    circle.style.strokeDasharray = '565';
+                    circle.style.strokeDashoffset = '0';
+                    circle.style.transform = 'rotate(-90deg)';
+                    circle.style.transformOrigin = 'center';
+                });
+                document.querySelectorAll('.chart-row svg .v2-pie-label').forEach(function (label) { label.style.opacity = '1'; });
+                document.querySelectorAll('.chart-row svg rect').forEach(function (bar) { bar.style.transform = 'scaleY(1)'; bar.style.opacity = '1'; });
+                document.querySelectorAll('.chart-row svg .v2-chart-number').forEach(function (number) { number.textContent = number.dataset.target || '0'; });
+                document.querySelectorAll('.v2-kpi-grid .num, .v2-health-score-number').forEach(function (number) {
+                    if (number.dataset.v2Original) number.textContent = number.dataset.v2Original;
+                });
+            }
+            window.addEventListener('beforeprint', completeChartsForPrint);
+        }());
 
         window.v2BootQueue.push(function () {
             var elements = document.querySelectorAll('.v2-reveal');
