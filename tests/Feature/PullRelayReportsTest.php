@@ -207,6 +207,41 @@ class PullRelayReportsTest extends TestCase
         $this->assertSame('online', $machine->status);
     }
 
+    public function test_it_does_not_crash_when_the_post_import_sync_fails(): void
+    {
+        // Riproduce il bug diagnosticato il 14/09/2026: dopo l'import,
+        // relay:pull-reports richiama relay:sync-machines via
+        // callSilently() per spegnere subito run_full_check sul relay - un
+        // blip di rete lì (SyncRelayMachines::handle() lanciava
+        // un'eccezione non gestita) risaliva e crashava anche questo
+        // comando con exit 255, cancellando il report già salvato.
+        $customer = Customer::factory()->create();
+        $machine = Machine::factory()->for($customer)->create([
+            'status' => 'offline',
+            'is_online' => false,
+        ]);
+
+        Http::fake([
+            'relay.test/api/relay/control/reports*' => Http::response([
+                'reports' => [$this->fakeQueuedReport($machine, 'uuid-sync-fail')],
+            ], 200),
+            'relay.test/api/relay/control/reports/acknowledge' => Http::response([], 200),
+            'relay.test/api/relay/control/machines/sync' => function (): void {
+                throw new ConnectionException('Connessione al relay rifiutata.');
+            },
+        ]);
+
+        $this->artisan('relay:pull-reports')->assertExitCode(0);
+
+        $this->assertDatabaseHas('machine_reports', [
+            'relay_uuid' => 'uuid-sync-fail',
+            'machine_id' => $machine->id,
+        ]);
+
+        $machine->refresh();
+        $this->assertSame('online', $machine->status);
+    }
+
     public function test_it_does_not_crash_when_the_initial_fetch_throws(): void
     {
         // Riproduce il secondo bug diagnosticato l'11/09/2026 (dopo il

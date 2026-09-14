@@ -5,6 +5,7 @@ namespace Tests\Feature;
 use App\Models\Customer;
 use App\Models\Machine;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\Client\Request;
 use Illuminate\Support\Facades\Http;
 use Tests\TestCase;
@@ -48,5 +49,18 @@ class SyncRelayMachinesTest extends TestCase
                 && is_array($request->data())
                 && array_key_exists('machines', $request->data());
         });
+    }
+
+    public function test_it_does_not_crash_when_the_relay_connection_fails(): void
+    {
+        // Riproduce il bug diagnosticato il 14/09/2026: relay:pull-reports
+        // richiama questo comando via callSilently() subito dopo ogni
+        // import - un blip di rete qui non deve crashare con un'eccezione
+        // non gestita (altrimenti risale e fa crashare anche il chiamante).
+        Http::fake(function (): void {
+            throw new ConnectionException('Connessione al relay rifiutata.');
+        });
+
+        $this->artisan('relay:sync-machines')->assertExitCode(1);
     }
 }

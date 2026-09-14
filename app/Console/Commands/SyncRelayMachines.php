@@ -7,6 +7,7 @@ use Illuminate\Console\Attributes\Description;
 use Illuminate\Console\Attributes\Signature;
 use Illuminate\Console\Command;
 use Illuminate\Support\Facades\Http;
+use Throwable;
 
 #[Signature('relay:sync-machines')]
 #[Description('Sincronizza sul proxy cloud le macchine autorizzate e i relativi hash token')]
@@ -58,15 +59,28 @@ class SyncRelayMachines extends Command
         // relay Python non riesce a leggerlo correttamente - risponde comunque
         // "ok" ma i dati (incluso il flag run_full_check per "manda ora i
         // dati") non arrivano mai davvero agli agenti.
-        $response = Http::acceptJson()->asJson()
-            ->withToken($controlToken)
-            ->connectTimeout(5)
-            ->timeout(20)
-            ->retry(3, 500)
-            ->post($relayUrl.'/api/relay/control/machines/sync', [
-                'replace' => true,
-                'machines' => $machines,
-            ]);
+        try {
+            // BUG REALE trovato il 14/09/2026: questa chiamata è invocata
+            // anche da PullRelayReports via callSilently() subito dopo ogni
+            // import - senza try/catch, un blip di rete qui faceva risalire
+            // l'eccezione fino a relay:pull-reports e crashava anche quello
+            // (exit 255), stesso problema già risolto altrove per lo stesso
+            // motivo (vedi troubleshooting 11/09/2026).
+            $response = Http::acceptJson()->asJson()
+                ->withToken($controlToken)
+                ->connectTimeout(5)
+                ->timeout(20)
+                ->retry(3, 500)
+                ->post($relayUrl.'/api/relay/control/machines/sync', [
+                    'replace' => true,
+                    'machines' => $machines,
+                ]);
+        } catch (Throwable $exception) {
+            report($exception);
+            $this->warn('Connessione al relay fallita, verrà ritentata al prossimo giro: '.$exception->getMessage());
+
+            return self::FAILURE;
+        }
 
         if ($response->failed()) {
             $this->error('Sincronizzazione relay fallita: HTTP '.$response->status());
