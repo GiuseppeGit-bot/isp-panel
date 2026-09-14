@@ -223,7 +223,7 @@ class ZabbixApiService
     /**
      * Problemi/allarmi attivi di TUTTO il gruppo host della sede, nella
      * stessa forma che WindowsHostReportRenderer si aspetta (name, clock,
-     * hosts[].hostid) - una sola chiamata invece di una per host.
+     * hosts[].hostid).
      *
      * @return list<array<string, mixed>>
      */
@@ -239,14 +239,17 @@ class ZabbixApiService
                 return [];
             }
 
-            return $this->call($site, 'problem.get', [
-                'output' => ['name', 'clock'],
+            $hosts = $this->call($site, 'host.get', [
+                'output' => ['hostid'],
                 'groupids' => [$groupId],
-                'selectHosts' => ['hostid'],
-                'acknowledged' => false,
-                'sortfield' => ['eventid'],
-                'sortorder' => 'DESC',
             ]) ?? [];
+
+            return collect($hosts)
+                ->pluck('hostid')
+                ->filter()
+                ->flatMap(fn (string $hostId): array => $this->findActiveProblems($site, $hostId))
+                ->values()
+                ->all();
         } catch (Throwable $exception) {
             Log::warning('Zabbix non raggiungibile per i problemi attivi del gruppo.', [
                 'customer_site_id' => $site->id,
@@ -564,14 +567,21 @@ class ZabbixApiService
         }
 
         try {
-            return $this->call($site, 'problem.get', [
+            $problems = $this->call($site, 'problem.get', [
                 'output' => ['name', 'clock'],
                 'hostids' => [$hostId],
-                'selectHosts' => ['hostid'],
                 'acknowledged' => false,
                 'sortfield' => ['eventid'],
                 'sortorder' => 'DESC',
             ]) ?? [];
+
+            return collect($problems)
+                ->map(function (array $problem) use ($hostId): array {
+                    $problem['hosts'] = $problem['hosts'] ?? [['hostid' => $hostId]];
+
+                    return $problem;
+                })
+                ->all();
         } catch (Throwable $exception) {
             Log::warning('Zabbix non raggiungibile per i problemi attivi.', [
                 'customer_site_id' => $site->id,

@@ -173,12 +173,12 @@ class ZabbixApiServiceTest extends TestCase
         $this->assertSame('update_available', $host['metrics']['firmware_update_status']);
     }
 
-    public function test_find_active_problems_returns_the_raw_zabbix_list(): void
+    public function test_find_active_problems_keeps_host_context_without_select_hosts(): void
     {
         $site = CustomerSite::factory()->create(['zabbix_url' => 'http://zabbix.internal/api_jsonrpc.php']);
         Http::fake(fn () => Http::response([
             'jsonrpc' => '2.0',
-            'result' => [['name' => 'Servizio non attivo', 'clock' => 1746701200, 'hosts' => [['hostid' => '101']]]],
+            'result' => [['name' => 'Servizio non attivo', 'clock' => 1746701200]],
             'id' => 1,
         ]));
 
@@ -186,6 +186,35 @@ class ZabbixApiServiceTest extends TestCase
 
         $this->assertCount(1, $problems);
         $this->assertSame('Servizio non attivo', $problems[0]['name']);
+        $this->assertSame('101', $problems[0]['hosts'][0]['hostid']);
+        Http::assertSent(fn ($request): bool => ! str_contains($request->body(), 'selectHosts'));
+    }
+
+    public function test_find_active_problems_for_group_uses_hostids_without_select_hosts(): void
+    {
+        $site = CustomerSite::factory()->create([
+            'zabbix_url' => 'http://zabbix.internal/api_jsonrpc.php',
+            'zabbix_host_group' => 'De Vivo s.r.l.',
+        ]);
+
+        Http::fake(fn ($request) => match (true) {
+            str_contains($request->body(), '"hostgroup.get"') => Http::response(['jsonrpc' => '2.0', 'result' => [['groupid' => '31']], 'id' => 1]),
+            str_contains($request->body(), '"host.get"') => Http::response(['jsonrpc' => '2.0', 'result' => [
+                ['hostid' => '101'],
+                ['hostid' => '102'],
+            ], 'id' => 1]),
+            str_contains($request->body(), '"hostids":["101"]') => Http::response(['jsonrpc' => '2.0', 'result' => [
+                ['name' => 'Agente non disponibile', 'clock' => 1746701200],
+            ], 'id' => 1]),
+            str_contains($request->body(), '"hostids":["102"]') => Http::response(['jsonrpc' => '2.0', 'result' => [], 'id' => 1]),
+            default => Http::response(['jsonrpc' => '2.0', 'result' => [], 'id' => 1]),
+        });
+
+        $problems = $this->service()->findActiveProblemsForGroup($site);
+
+        $this->assertCount(1, $problems);
+        $this->assertSame('101', $problems[0]['hosts'][0]['hostid']);
+        Http::assertSent(fn ($request): bool => ! str_contains($request->body(), 'selectHosts'));
     }
 
     public function test_find_activity_hours_computes_downtime_intervals_from_agent_availability_events(): void
