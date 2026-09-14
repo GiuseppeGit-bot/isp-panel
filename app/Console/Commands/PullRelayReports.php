@@ -22,6 +22,18 @@ class PullRelayReports extends Command
 {
     public function handle(RelayEnvelopeCryptor $cryptor): int
     {
+        // BUG REALE trovato il 14/09/2026, poco dopo il rilascio del retry
+        // su lock MySQL transitori (vedi DB::transaction(..., 3) sotto):
+        // "Allowed memory size of 134217728 bytes exhausted" - alcuni report
+        // (es. macchine con un log attività Windows molto grande, migliaia
+        // di eventi) hanno un payload JSON già pesante di suo; il retry
+        // dell'intera transazione fino a 3 volte su quello stesso payload
+        // moltiplica il picco di memoria necessario, superando il limite
+        // di 128MB di default della CLI PHP. Non tocchiamo il limite
+        // globale di php.ini (impatterebbe ogni comando artisan): lo
+        // alziamo solo qui, dove sappiamo che può servire.
+        ini_set('memory_limit', '256M');
+
         $relayUrl = rtrim((string) config('services.relay.url'), '/');
         $controlToken = (string) config('services.relay.control_token');
         if ($relayUrl === '' || $controlToken === '') {
