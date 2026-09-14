@@ -196,12 +196,17 @@ class PullRelayReports extends Command
         // machines') sopra) che faceva mandare al bot un report completo
         // ogni 5 minuti invece che ogni data_collection_interval_hours -
         // se dovesse ripresentarsi, non deve più intasare la coda con
-        // decine di righe quasi identiche. Una minaccia trovata dal Safety
-        // Scanner (data.security_scan_alerts) NON viene mai scartata,
-        // indipendentemente da quanto è vicina al report precedente:
-        // quel dato non deve mai andare perso.
+        // decine di righe quasi identiche. Due eccezioni, mai scartate
+        // indipendentemente da quanto sono vicine al report precedente:
+        // 1) una minaccia trovata dal Safety Scanner (quel dato non deve
+        //    mai andare perso) 2) una richiesta esplicita "Manda ora i
+        //    dati" ancora in sospeso (full_check_requested_at) - altrimenti
+        //    il tecnico clicca il pulsante, il report arriva ma viene
+        //    scartato perché troppo vicino al precedente, e il pulsante
+        //    sembra non funzionare.
         $hasSecurityFindings = collect(data_get($report['payload'], 'data.security_scan_alerts', []))->isNotEmpty();
-        if (! $hasSecurityFindings && $this->isTooSoonAfterPreviousReport($machine, $generatedAt)) {
+        $wasExplicitlyRequested = $machine->full_check_requested_at !== null;
+        if (! $hasSecurityFindings && ! $wasExplicitlyRequested && $this->isTooSoonAfterPreviousReport($machine, $generatedAt)) {
             $machine->update([
                 'status' => 'online',
                 'license_valid' => true,

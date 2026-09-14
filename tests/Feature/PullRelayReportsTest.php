@@ -4,6 +4,7 @@ namespace Tests\Feature;
 
 use App\Models\Customer;
 use App\Models\Machine;
+use App\Models\MachineReport;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\Client\Request;
@@ -225,6 +226,49 @@ class PullRelayReportsTest extends TestCase
 
         $this->assertDatabaseHas('machine_reports', ['relay_uuid' => 'uuid-early-2']);
         $this->assertDatabaseHas('machine_reports', ['relay_uuid' => 'uuid-threat']);
+    }
+
+    public function test_it_never_discards_a_report_that_fulfills_a_pending_manual_request(): void
+    {
+        // Richiesto esplicitamente il 14/09/2026 (giustamente sollevato
+        // dopo aver visto il filtro anti-duplicati): se un tecnico clicca
+        // "Manda ora i dati" poco dopo un report normale, la risposta
+        // dell'agente potrebbe arrivare entro la finestra "troppo vicino"
+        // e venire scartata per errore, vanificando il pulsante - il
+        // tecnico clicca, aspetta, e non vede nessun aggiornamento. Una
+        // richiesta esplicita ancora in sospeso (full_check_requested_at)
+        // deve sempre passare, indipendentemente da quanto è vicina al
+        // report precedente.
+        //
+        // Il report precedente è seminato direttamente nel database (non
+        // messo in coda insieme al secondo): elaborarli insieme nello
+        // stesso giro avrebbe fatto sì che il primo, salvato normalmente,
+        // cancellasse già da solo full_check_requested_at prima ancora di
+        // arrivare al secondo, invalidando il test.
+        $customer = Customer::factory()->create(['data_collection_interval_hours' => 3]);
+        $machine = Machine::factory()->for($customer)->create([
+            'full_check_requested_at' => now()->subMinute(),
+        ]);
+        MachineReport::factory()->for($machine)->for($customer)->create([
+            'generated_at' => now()->subMinutes(10),
+        ]);
+
+        Http::fake([
+            'relay.test/api/relay/control/reports*' => Http::response([
+                'reports' => [$this->fakeQueuedReport($machine, 'uuid-manual-request')],
+            ], 200),
+            'relay.test/api/relay/control/reports/acknowledge' => Http::response(['acknowledged' => 1], 200),
+            'relay.test/api/relay/control/machines/sync' => Http::response(['status' => 'ok'], 200),
+        ]);
+
+        $this->artisan('relay:pull-reports')->assertExitCode(0);
+
+        $this->assertDatabaseHas('machine_reports', ['relay_uuid' => 'uuid-manual-request']);
+
+        // Deve aver tolto full_check_requested_at, come ogni report normale
+        // che completa davvero una scansione.
+        $machine->refresh();
+        $this->assertNull($machine->full_check_requested_at);
     }
 
     public function test_it_keeps_the_original_generation_time_when_importing_a_backlog_report(): void
