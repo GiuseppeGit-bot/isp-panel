@@ -131,6 +131,15 @@ fino a 30+ minuti dopo.
   Confermato attivo in produzione dalle 11:36: sta scartando
   correttamente decine di duplicati residui del 12/09, accelerando molto
   lo smaltimento dell'arretrato.
+- **Seconda eccezione (14/09/2026, commit `0b42925`)**: individuato un
+  caso limite dall'utente ("ma mica me lo scarta se faccio manda dati
+  ora?") - un report generato subito dopo aver premuto "Manda ora i
+  dati" dal pannello arriva volutamente prima dell'intervallo
+  configurato, e rischiava di essere scartato dalla rete di sicurezza
+  sopra. Ora il report non viene mai scartato nemmeno quando la
+  macchina ha `full_check_requested_at` valorizzato (richiesta manuale
+  ancora in sospeso), oltre al caso Safety Scanner già gestito. Test
+  dedicato in `PullRelayReportsTest`.
 
 ### Causa #6 — scritture non atomiche: report orfani ✅ RISOLTO (14/09/2026)
 Scoperta importante: `MachineReport::create()` e `$machine->update()` in
