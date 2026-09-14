@@ -111,6 +111,40 @@ WHERE delivered_at IS NULL AND created_at < ?  -- cutoff: ora - 10 minuti
 ```
 Risultato: 3708 righe marcate, coda scesa da 3676/3729 a **47**.
 
+### Causa #10 (14/09/2026) — lucchetto manuale mancante, VM saturata ✅ RISOLTO (commit `f1c4a0b`)
+Tentativo di smaltire più in fretta il backlog storico lanciando
+`relay:pull-reports` manualmente in loop (`docker compose exec app php
+artisan relay:pull-reports --limit=100` ripetuto senza pausa). Bug
+reale: `withoutOverlapping()` in `routes/console.php` protegge SOLO le
+esecuzioni schedulate dal cron di Laravel, non un lancio manuale - ogni
+iterazione del loop poteva partire mentre la precedente girava ancora.
+Risultato osservato: **oltre 10 processi `relay:pull-reports`
+sovrapposti**, alcuni in esecuzione da 7-16 minuti, CPU della VM del
+gestionale al **101% su 2 core** (saturazione totale), blocco di fatto
+di ogni progresso reale (query MySQL in coda dietro le altre).
+- Fix immediato: `docker compose restart app` per terminare tutti i
+  processi bloccati.
+- Fix strutturale: `PullRelayReports::handle()` ora prende un lucchetto
+  atomico condiviso (`Cache::lock('relay-pull-reports-running', 300)`,
+  via cache `database` - persiste tra processi) PRIMA di fare qualunque
+  lavoro, indipendente dallo scheduler. Una seconda esecuzione
+  (schedulata o manuale) esce subito invece di accodarsi o duplicare
+  lavoro. Nuovo test verifica che con il lucchetto già preso non parta
+  nemmeno la chiamata HTTP al relay.
+- Occasione colta per alzare anche le risorse delle due VM coinvolte
+  (via Proxmox, `qm set <vmid> ...` + riavvio, stesso pattern già usato
+  per la RAM del gestionale in Causa precedente): RAM del proxy relay
+  (VM 111) raddoppiata da 2GB a 4GB (era all'89% di utilizzo, rischio
+  OOM sul processo Python); core CPU del gestionale (VM 304) da
+  valutare/alzare se il problema di saturazione dovesse ripresentarsi
+  con `--limit=100` a regime.
+
+**Lezione per il futuro**: non lanciare mai `relay:pull-reports`
+manualmente in loop stretto per "recuperare più in fretta" - ora è
+sicuro farlo (il lucchetto lo impedisce comunque), ma il modo giusto
+per accelerare un catch-up resta alzare `--limit` (già fatto, tetto
+100) o pazientare, non moltiplicare i lanci.
+
 ---
 
 ## 1. Flusso dati: bot → proxy relay → gestionale Laravel
