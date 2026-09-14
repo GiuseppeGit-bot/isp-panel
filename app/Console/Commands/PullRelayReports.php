@@ -10,6 +10,7 @@ use Carbon\Carbon;
 use Illuminate\Console\Attributes\Description;
 use Illuminate\Console\Attributes\Signature;
 use Illuminate\Console\Command;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Storage;
@@ -21,6 +22,37 @@ use Throwable;
 class PullRelayReports extends Command
 {
     public function handle(RelayEnvelopeCryptor $cryptor): int
+    {
+        // BUG REALE trovato il 14/09/2026: withoutOverlapping() nello
+        // scheduler (routes/console.php) protegge SOLO le esecuzioni
+        // partite dal cron di Laravel - un lancio manuale via
+        // `docker compose exec app php artisan relay:pull-reports` (es.
+        // per smaltire più in fretta un backlog) lo ignora completamente
+        // e può partire in parallelo alla schedulata, o a un altro lancio
+        // manuale. Osservato in produzione: un loop manuale di catch-up
+        // ha accumulato più di 10 processi sovrapposti nel giro di
+        // un'ora, ognuno a contendersi le stesse righe `machines` via
+        // MySQL, saturando la CPU della VM (101% su 2 core) e bloccando
+        // di fatto ogni progresso reale. Il lucchetto atomico qui sotto
+        // (condiviso, via cache 'database') protegge da QUALUNQUE fonte
+        // di esecuzione concorrente, schedulata o manuale che sia -
+        // niente attesa: se un'altra esecuzione è già in corso, questa
+        // esce subito invece di accodarsi.
+        $lock = Cache::lock('relay-pull-reports-running', 300);
+        if (! $lock->get()) {
+            $this->warn('Un\'altra esecuzione di relay:pull-reports è già in corso, esco subito.');
+
+            return self::SUCCESS;
+        }
+
+        try {
+            return $this->pull($cryptor);
+        } finally {
+            $lock->release();
+        }
+    }
+
+    private function pull(RelayEnvelopeCryptor $cryptor): int
     {
         // BUG REALE trovato il 14/09/2026, poco dopo il rilascio del retry
         // su lock MySQL transitori (vedi DB::transaction(..., 3) sotto):

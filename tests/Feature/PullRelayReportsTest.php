@@ -8,6 +8,7 @@ use App\Models\MachineReport;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\Client\Request;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
 use Tests\TestCase;
@@ -458,5 +459,28 @@ class PullRelayReportsTest extends TestCase
         // sempre da self::FAILURE nel comando, mai da un'eccezione sfuggita
         // (che darebbe exit 255).
         $this->artisan('relay:pull-reports')->assertExitCode(1);
+    }
+
+    public function test_it_exits_immediately_instead_of_overlapping_a_concurrent_execution(): void
+    {
+        // BUG REALE trovato il 14/09/2026: withoutOverlapping() nello
+        // scheduler protegge solo le esecuzioni schedulate, non un lancio
+        // manuale (es. un loop di catch-up del backlog via `docker
+        // compose exec`) - in produzione più lanci manuali si sono
+        // accumulati in parallelo per oltre un'ora, saturando la CPU
+        // della VM (101% su 2 core). Il comando ora prende un lucchetto
+        // atomico condiviso ('relay-pull-reports-running') indipendente
+        // dallo scheduler: se è già preso, esce subito con successo
+        // invece di accodarsi o fare lavoro duplicato.
+        $lock = Cache::lock('relay-pull-reports-running', 300);
+        $this->assertTrue($lock->get(), 'Precondizione: il lucchetto deve essere libero prima del test.');
+
+        Http::fake(function (): void {
+            $this->fail('Nessuna chiamata HTTP al relay deve partire se il lucchetto è già preso.');
+        });
+
+        $this->artisan('relay:pull-reports')->assertExitCode(0);
+
+        $lock->release();
     }
 }
