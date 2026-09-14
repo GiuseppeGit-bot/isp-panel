@@ -209,6 +209,17 @@ class PullRelayReports extends Command
         // ancora appena finito questo giro).
         $this->lastQueuedCount = count($queuedReports);
 
+        // BUG DI PRODOTTO trovato il 14/09/2026, richiesto esplicitamente
+        // dall'utente ("non ci deve stare neanche un secondo sul proxy"):
+        // prima l'acknowledge partiva UNA VOLTA SOLA, alla fine, per
+        // TUTTO il lotto insieme - un lotto da 100 poteva impiegare
+        // minuti (un report che innesca l'arricchimento Zabbix basta a
+        // rallentare l'intero giro), e finché il lotto non finiva
+        // nessuno dei 100 spariva dalla coda del relay, anche quelli già
+        // salvati con successo da tempo. Ora ogni report viene confermato
+        // SUBITO dopo essere stato processato (acknowledgeOne() sotto),
+        // non alla fine: un report lento non tiene più in ostaggio i 99
+        // dietro di lui.
         $acknowledged = [];
         foreach ($queuedReports as $queuedReport) {
             try {
@@ -220,6 +231,7 @@ class PullRelayReports extends Command
                 $decoded = json_decode($plaintext, true, flags: JSON_THROW_ON_ERROR);
                 $this->storeReport($queuedReport, $decoded);
                 $acknowledged[] = $queuedReport['uuid'];
+                $this->acknowledgeOne($queuedReport['uuid'], $relayUrl, $controlToken);
             } catch (Throwable $exception) {
                 report($exception);
                 $this->warn('Report relay non importato: '.($queuedReport['uuid'] ?? 'senza UUID'));
@@ -227,53 +239,6 @@ class PullRelayReports extends Command
         }
 
         if ($acknowledged !== []) {
-            // La rete verso il relay (Tailscale) può avere blip intermittenti:
-            // se la conferma fallisce non deve far crashare l'intero comando
-            // (altrimenti lo scheduler lo segna fallito con eccezione non
-            // gestita, cosa che confonde chi fa debug - vedi troubleshooting
-            // 11/09/2026). I report sono già stati salvati; se la conferma
-            // fallisce, il relay li rimanderà al giro successivo e la
-            // deduplicazione su relay_uuid in storeReport() li ignorerà
-            // senza rifare danni, ritentando solo l'acknowledge.
-            try {
-                // BUG REALE trovato l'11/09/2026: senza ->asJson() il body
-                // parte come form-urlencoded, non JSON - il relay Python
-                // risponde comunque "200 ok" ma con acknowledged:0 perché
-                // non riesce a leggere 'uuids' dal body, quindi non toglie
-                // mai il report dalla sua coda (resta "delivered_at IS
-                // NULL" per sempre, e il relay lo ripropone identico ad
-                // ogni giro senza generare mai un errore lato Laravel).
-                $acknowledgeResponse = RelayHttpClient::pending()->asJson()
-                    ->withToken($controlToken)
-                    ->timeout(20)
-                    ->retry(3, 500)
-                    ->post($relayUrl.'/api/relay/control/reports/acknowledge', ['uuids' => $acknowledged])
-                    ->throw();
-
-                // BUG REALE trovato il 14/09/2026: un HTTP 200 non garantisce
-                // che il relay abbia davvero tolto TUTTI questi report dalla
-                // sua coda - osservato in produzione un batch da 25 con
-                // risposta "200 ok" ma dove 4 report restavano "delivered_at
-                // IS NULL" sul relay (mai spariti dalla coda), pur essendo
-                // stati salvati correttamente qui. Il corpo della risposta
-                // porta il conteggio reale ({"acknowledged": N}) che prima
-                // non controllavamo mai: un valore inferiore a quanto
-                // richiesto va quantomeno loggato, per avere finalmente dati
-                // concreti la prossima volta che ricapita invece di scoprirlo
-                // per caso mesi dopo.
-                $reallyAcknowledged = (int) $acknowledgeResponse->json('acknowledged', count($acknowledged));
-                if ($reallyAcknowledged < count($acknowledged)) {
-                    Log::warning('[RelayPull] il relay ha confermato meno report di quanti richiesti', [
-                        'richiesti' => count($acknowledged),
-                        'confermati_dal_relay' => $reallyAcknowledged,
-                        'uuids' => $acknowledged,
-                    ]);
-                }
-            } catch (Throwable $exception) {
-                report($exception);
-                $this->warn('Conferma al relay fallita, verrà ritentata al prossimo giro: '.$exception->getMessage());
-            }
-
             // Appena il report completo viene salvato, la macchina locale
             // viene marcata come aggiornata e shouldRunFullCheck() torna
             // false. Il relay però non lo sa finché non riceve un nuovo
@@ -307,6 +272,56 @@ class PullRelayReports extends Command
         ]);
 
         return self::SUCCESS;
+    }
+
+    /**
+     * Conferma UN report al relay, subito dopo averlo salvato - non più
+     * accumulato con gli altri del lotto per un'unica chiamata finale
+     * (vedi il commento più esteso nel chiamante). Stessa identica logica
+     * di prima (Content-Type JSON esplicito, conteggio reale della
+     * risposta, mai un'eccezione che risale), solo su un singolo uuid.
+     */
+    private function acknowledgeOne(string $uuid, string $relayUrl, string $controlToken): void
+    {
+        try {
+            // La rete verso il relay (Tailscale) può avere blip intermittenti:
+            // se la conferma fallisce non deve far crashare l'intero comando
+            // (altrimenti lo scheduler lo segna fallito con eccezione non
+            // gestita, cosa che confonde chi fa debug - vedi troubleshooting
+            // 11/09/2026). Il report è già stato salvato; se la conferma
+            // fallisce, il relay lo rimanderà al giro successivo e la
+            // deduplicazione su relay_uuid in storeReport() lo ignorerà
+            // senza rifare danni, ritentando solo l'acknowledge.
+            //
+            // BUG REALE trovato l'11/09/2026: senza ->asJson() il body
+            // parte come form-urlencoded, non JSON - il relay Python
+            // risponde comunque "200 ok" ma con acknowledged:0 perché
+            // non riesce a leggere 'uuids' dal body, quindi non toglie
+            // mai il report dalla sua coda (resta "delivered_at IS
+            // NULL" per sempre, e il relay lo ripropone identico ad
+            // ogni giro senza generare mai un errore lato Laravel).
+            $acknowledgeResponse = RelayHttpClient::pending()->asJson()
+                ->withToken($controlToken)
+                ->timeout(20)
+                ->retry(3, 500)
+                ->post($relayUrl.'/api/relay/control/reports/acknowledge', ['uuids' => [$uuid]])
+                ->throw();
+
+            // BUG REALE trovato il 14/09/2026: un HTTP 200 non garantisce
+            // che il relay abbia davvero tolto questo report dalla sua
+            // coda - osservato in produzione una risposta "200 ok" con
+            // "acknowledged: 0" pur essendo stato salvato correttamente
+            // qui. Il corpo della risposta porta il conteggio reale, va
+            // quantomeno loggato per avere dati concreti invece di
+            // scoprirlo per caso mesi dopo.
+            $reallyAcknowledged = (int) $acknowledgeResponse->json('acknowledged', 1);
+            if ($reallyAcknowledged < 1) {
+                Log::warning('[RelayPull] il relay non ha confermato il report', ['uuid' => $uuid]);
+            }
+        } catch (Throwable $exception) {
+            report($exception);
+            $this->warn('Conferma al relay fallita per '.$uuid.', verrà ritentata al prossimo giro: '.$exception->getMessage());
+        }
     }
 
     /**

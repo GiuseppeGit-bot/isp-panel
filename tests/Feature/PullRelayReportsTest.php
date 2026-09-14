@@ -402,10 +402,14 @@ class PullRelayReportsTest extends TestCase
 
         $this->artisan('relay:pull-reports')->assertExitCode(0);
 
+        // Messaggio aggiornato il 14/09/2026: l'acknowledge ora parte per
+        // ogni report SUBITO dopo averlo salvato, non più accumulato per
+        // un'unica chiamata a fine lotto (vedi acknowledgeOne()) - quindi
+        // il log riguarda un singolo uuid, non più un conteggio "richiesti/
+        // confermati" sull'intero lotto.
         Log::shouldHaveReceived('warning')
-            ->withArgs(fn (string $message, array $context): bool => $message === '[RelayPull] il relay ha confermato meno report di quanti richiesti'
-                && $context['richiesti'] === 1
-                && $context['confermati_dal_relay'] === 0)
+            ->withArgs(fn (string $message, array $context): bool => $message === '[RelayPull] il relay non ha confermato il report'
+                && $context['uuid'] === 'uuid-partial-ack')
             ->once();
     }
 
