@@ -5,6 +5,7 @@ namespace App\Services;
 use App\Models\CustomerSite;
 use Carbon\Carbon;
 use Carbon\CarbonInterface;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
 use Throwable;
@@ -170,6 +171,28 @@ class ZabbixApiService
             return [];
         }
 
+        // BUG REALE trovato il 14/09/2026: enrichWithZabbix() (chiamato da
+        // MachineReportObserver::created() per OGNI report accettato di un
+        // cliente con diagnostica di rete attiva) rifaceva da zero questa
+        // chiamata - una richiesta HTTP per ogni host del gruppo Zabbix -
+        // senza alcuna cache. Durante un recupero backlog, più report dello
+        // stesso cliente vengono accettati in rapida successione: un ciclo
+        // di relay:pull-reports --limit=100 ha impiegato oltre 21 minuti
+        // (osservato in produzione, log dello scheduler) invece del
+        // ~1 minuto atteso, perché la stessa interrogazione Zabbix (stessi
+        // host, dati praticamente identici) veniva ripetuta decine di
+        // volte in pochi minuti. 5 minuti di cache per sito è un
+        // compromesso sicuro: i dati Zabbix in un report non hanno mai
+        // bisogno di essere aggiornati al secondo.
+        return Cache::remember(
+            "zabbix.hosts-in-group.{$site->id}",
+            300,
+            fn (): array => $this->findAllHostsInGroupUncached($site),
+        );
+    }
+
+    private function findAllHostsInGroupUncached(CustomerSite $site): array
+    {
         try {
             $groupId = $this->findGroupId($site, $site->zabbix_host_group);
             if ($groupId === null) {
@@ -233,6 +256,18 @@ class ZabbixApiService
             return [];
         }
 
+        // Stessa cache di 5 minuti di findAllHostsInGroup() sopra, stesso
+        // motivo (bug reale del 14/09/2026: enrichWithZabbix() la
+        // richiamava da zero per ogni report accettato).
+        return Cache::remember(
+            "zabbix.active-problems-in-group.{$site->id}",
+            300,
+            fn (): array => $this->findActiveProblemsForGroupUncached($site),
+        );
+    }
+
+    private function findActiveProblemsForGroupUncached(CustomerSite $site): array
+    {
         try {
             $groupId = $this->findGroupId($site, $site->zabbix_host_group);
             if ($groupId === null) {
@@ -280,6 +315,20 @@ class ZabbixApiService
             return [];
         }
 
+        // Stessa cache di 5 minuti delle altre due sopra, stesso motivo.
+        // Chiave per periodo oltre che per sito: $from/$to cambiano poco
+        // (sempre "dal primo del mese a oggi", vedi enrichWithZabbix()),
+        // ma includerli evita di servire dati di un periodo diverso per
+        // errore se in futuro cambia chi chiama questo metodo.
+        return Cache::remember(
+            "zabbix.activity-hours-in-group.{$site->id}.{$from->timestamp}.{$to->timestamp}",
+            300,
+            fn (): array => $this->findActivityHoursForGroupUncached($site, $from, $to),
+        );
+    }
+
+    private function findActivityHoursForGroupUncached(CustomerSite $site, CarbonInterface $from, CarbonInterface $to): array
+    {
         try {
             $groupId = $this->findGroupId($site, $site->zabbix_host_group);
             if ($groupId === null) {
