@@ -130,6 +130,7 @@ class PullRelayReportsTest extends TestCase
                 'reports' => [$this->fakeQueuedReport($machine, 'uuid-1')],
             ], 200),
             'relay.test/api/relay/control/reports/acknowledge' => Http::response([], 200),
+            'relay.test/api/relay/control/machines/sync' => Http::response(['status' => 'ok'], 200),
         ]);
 
         $this->artisan('relay:pull-reports')->assertExitCode(0);
@@ -150,6 +151,7 @@ class PullRelayReportsTest extends TestCase
         // riesce a leggere 'uuids' - il report non spariva mai dalla coda.
         Http::assertSent(fn (Request $request): bool => ! str_contains((string) $request->url(), 'acknowledge')
             || $request->hasHeader('Content-Type', 'application/json'));
+        Http::assertSent(fn (Request $request): bool => $request->url() === 'http://relay.test/api/relay/control/machines/sync');
     }
 
     public function test_it_keeps_the_original_generation_time_when_importing_a_backlog_report(): void
@@ -163,6 +165,7 @@ class PullRelayReportsTest extends TestCase
                 'reports' => [$this->fakeQueuedReport($machine, 'uuid-backlog', $generatedAt->toIso8601String())],
             ], 200),
             'relay.test/api/relay/control/reports/acknowledge' => Http::response([], 200),
+            'relay.test/api/relay/control/machines/sync' => Http::response(['status' => 'ok'], 200),
         ]);
 
         $this->artisan('relay:pull-reports')->assertExitCode(0);
@@ -190,6 +193,7 @@ class PullRelayReportsTest extends TestCase
                 'reports' => [$this->fakeQueuedReport($machine, 'uuid-2')],
             ], 200),
             'relay.test/api/relay/control/reports/acknowledge' => Http::response([], 500),
+            'relay.test/api/relay/control/machines/sync' => Http::response(['status' => 'ok'], 200),
         ]);
 
         $this->artisan('relay:pull-reports')->assertExitCode(0);

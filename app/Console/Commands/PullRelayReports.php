@@ -109,6 +109,20 @@ class PullRelayReports extends Command
                 report($exception);
                 $this->warn('Conferma al relay fallita, verrà ritentata al prossimo giro: '.$exception->getMessage());
             }
+
+            // Appena il report completo viene salvato, la macchina locale
+            // viene marcata come aggiornata e shouldRunFullCheck() torna
+            // false. Il relay però non lo sa finché non riceve un nuovo
+            // sync: aspettare il job schedulato ogni 5 minuti può far
+            // vedere ancora run_full_check=true all'agente, che nel
+            // frattempo produce 2-3 report completi duplicati. Sincronizza
+            // subito lo stato aggiornato per spegnere il comando sul proxy.
+            $syncExitCode = $this->callSilently('relay:sync-machines');
+            if ($syncExitCode !== self::SUCCESS) {
+                Log::warning('[RelayPull] sync immediato dopo import non riuscito', [
+                    'exit_code' => $syncExitCode,
+                ]);
+            }
         }
 
         $this->info('Report importati dal relay: '.count($acknowledged));
