@@ -150,13 +150,7 @@ class UpdateMonthlyMonitoringReport
             ->latest('generated_at')
             ->first();
 
-        $latestMachineReports = MachineReport::query()
-            ->where('customer_id', $customer->id)
-            ->whereBetween('generated_at', [$report->period_start, $report->period_end->copy()->endOfDay()])
-            ->orderByDesc('generated_at')
-            ->get()
-            ->unique('machine_id')
-            ->sortBy('machine_id');
+        $latestMachineReports = $this->latestMachineReportsForPeriod($customer, $report->period_start, $report->period_end);
 
         // Il Business Insight è un documento generato automaticamente dal
         // motore (separazione dall'Editor Documentale, 10/09/2026): niente
@@ -256,6 +250,28 @@ class UpdateMonthlyMonitoringReport
         }
 
         return $html;
+    }
+
+    /**
+     * @return Collection<int, MachineReport>
+     */
+    private function latestMachineReportsForPeriod(Customer $customer, Carbon $periodStart, Carbon $periodEnd): Collection
+    {
+        $latestIds = MachineReport::query()
+            ->select(['id', 'machine_id', 'generated_at'])
+            ->where('customer_id', $customer->id)
+            ->whereBetween('generated_at', [$periodStart, $periodEnd->copy()->endOfDay()])
+            ->orderByDesc('generated_at')
+            ->orderByDesc('id')
+            ->get()
+            ->unique('machine_id')
+            ->pluck('id');
+
+        return MachineReport::query()
+            ->whereIn('id', $latestIds)
+            ->with(['customer', 'machine'])
+            ->orderBy('machine_id')
+            ->get();
     }
 
     private function archiveGeneratedDocument(MonitoringReport $report, string $generatedHtml): void
@@ -379,6 +395,8 @@ class UpdateMonthlyMonitoringReport
             ->where('customer_id', $source->customer_id)
             ->where('machine_id', $source->machine_id)
             ->whereBetween('generated_at', [$periodStart, $periodEnd->copy()->endOfDay()->min(now())])
+            ->select(['payload'])
+            ->cursor()
             ->pluck('payload')
             ->flatMap(fn (?array $historyPayload) => data_get($historyPayload, 'data.zabbix_hosts', []));
 

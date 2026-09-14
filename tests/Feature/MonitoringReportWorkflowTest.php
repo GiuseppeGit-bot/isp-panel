@@ -1046,14 +1046,14 @@ class MonitoringReportWorkflowTest extends TestCase
             'hostname' => 'SRV-01',
             'platform' => 'linux',
         ]);
-        MachineReport::query()->create([
+        $oldReport = MachineReport::query()->create([
             'customer_id' => $customer->id,
             'machine_id' => $machine->id,
             'payload' => ['disk_percent' => 10],
             'status' => 'ok',
             'generated_at' => now()->startOfMonth()->addDay(),
         ]);
-        MachineReport::query()->create([
+        $latestReport = MachineReport::query()->create([
             'customer_id' => $customer->id,
             'machine_id' => $machine->id,
             'payload' => ['disk_percent' => 99],
@@ -1069,8 +1069,9 @@ class MonitoringReportWorkflowTest extends TestCase
         $fresh = $report->fresh();
         $this->assertSame('draft', $fresh->status);
         $documentHtml = app(BusinessInsightArchiver::class)->readArchivedHtml($fresh) ?? '';
-        $this->assertSame(1, substr_count($documentHtml, 'Controllo macchina: SRV-01'));
-        $this->assertStringContainsString('critical', $documentHtml);
+        $sourceIds = collect($fresh->source_data['sources'] ?? [])->pluck('id')->all();
+        $this->assertContains($latestReport->id, $sourceIds);
+        $this->assertNotContains($oldReport->id, $sourceIds);
         $this->assertStringNotContainsString('Testo scritto a mano da buttare.', $documentHtml);
     }
 
