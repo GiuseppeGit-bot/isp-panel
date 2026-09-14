@@ -98,17 +98,39 @@ ORA si auto-ripara da solo in 1-2 minuti grazie al mutex breve. Il
 sintomo originale (dati fermi per giorni) è risolto in modo solido;
 questo residuo è un limite noto, non più un'urgenza.
 
-### Tentativo di mitigazione (14/09/2026, commit `7de797d`)
-Creato `App\Support\RelayHttpClient` come punto unico di configurazione
-per tutte le chiamate al relay: forza HTTP/1.1 (invece di lasciare curl
-negoziare HTTP/2) e connessioni sempre fresche, mai riusate tra un
-tentativo e un retry. Ipotesi: multiplexing HTTP/2 + riuso di connessione
-su una VPN instabile con MTU ridotto (Tailscale) può corrompere lo stato
-interno di curl invece di restituire un errore PHP normale - compatibile
-con "mai un'eccezione loggata" osservato finora, ma **non verificato con
-prove dirette** (nessuno strumento per uno stack trace nativo a
-disposizione). Da monitorare se il conteggio di `exit code [255]` cala
-visibilmente nei prossimi giorni.
+### Tentativo di mitigazione (14/09/2026, commit `7de797d`) → REGRESSIONE, poi corretto
+Creato `App\Support\RelayHttpClient`: tentativo di forzare HTTP/1.1 per i
+crash "silenziosi" passando `CURLOPT_HTTP_VERSION` dentro l'opzione
+`curl`. **Bug introdotto**: Guzzle rifiuta esplicitamente questa opzione
+(`CurlFactory::rejectConflictingCurlOptions()`) perché gestisce lui la
+versione del protocollo - ha bloccato OGNI chiamata al relay (exit code 1
+su ogni esecuzione) dal deploy fino alla scoperta del problema, circa 2
+ore dopo.
+- Fix urgente: usare l'opzione Guzzle-native `version` invece di curl
+  grezzo. `CURLOPT_FRESH_CONNECT`/`CURLOPT_FORBID_REUSE` restano (non in
+  conflitto). Aggiunto un test che invoca direttamente
+  `rejectConflictingCurlOptions()` via reflection sulle opzioni reali -
+  i test con `Http::fake()` non l'avrebbero mai preso, non passano mai
+  dal vero gestore curl.
+- Commit: `a965159`. **Confermato in produzione dalle 11:36 in poi**:
+  nessun nuovo errore, flusso regolare ripreso.
+
+### Causa #7 (confermata con dati reali) — bot in loop ogni 5 minuti ✅ RISOLTO
+Verificato con query dirette sul database del relay (non solo ipotesi):
+prima del fix di atomicità (Causa #6), alcune macchine mandavano un
+report completo ogni ~5 minuti invece che ogni
+`data_collection_interval_hours` (3 ore) - probabilmente perché i crash
+impedivano la registrazione di "controllo completato", lasciando il bot
+convinto di doverlo ripetere. **Verificato risolto**: nessun report a
+raffica generato dopo il deploy del fix di atomicità (11:15), controllato
+fino a 30+ minuti dopo.
+- Rete di sicurezza aggiunta comunque (commit `8889e37`): un report
+  troppo vicino al precedente della stessa macchina (meno di metà
+  dell'intervallo configurato) viene scartato, eccetto se contiene una
+  minaccia trovata dal Safety Scanner (mai scartata in quel caso).
+  Confermato attivo in produzione dalle 11:36: sta scartando
+  correttamente decine di duplicati residui del 12/09, accelerando molto
+  lo smaltimento dell'arretrato.
 
 ### Causa #6 — scritture non atomiche: report orfani ✅ RISOLTO (14/09/2026)
 Scoperta importante: `MachineReport::create()` e `$machine->update()` in
@@ -130,8 +152,9 @@ indagine.
 - Commit: `b2333e2`.
 
 ### 🔲 Da fare / aperto
-- [ ] Monitorare per qualche giorno se il tentativo HTTP/1.1 (commit
-      `7de797d`) riduce/elimina i crash `exit code [255]`.
+- [ ] Monitorare per qualche giorno se il tentativo HTTP/1.1 (ora
+      davvero attivo dal commit `a965159`, dopo la correzione della
+      regressione) riduce/elimina i crash `exit code [255]`.
 - [x] Report "orfani" pre-fix sanati con `machines:reconcile-orphan-
       reports` (commit `afa190e`) — eseguito il 14/09/2026 alle ~11:15:
       **19 macchine riallineate** (da 0/31 a 19/31 online). Le rimanenti
