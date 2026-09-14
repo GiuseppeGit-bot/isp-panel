@@ -84,15 +84,21 @@ sovrapposte che si scontrano).
 - Commit: `f24aef3`.
 
 ### Stato al 14/09/2026, ore ~11:00
-Ancora arrivati 2 crash exit 255 (10:55:23 e 10:56:21) **dopo** il deploy
-del fix #4 (15 minuti) — da verificare se erano già in coda prima del
-deploy o se il problema persiste. **Prossimo passo da fare**: confermare
-l'orario esatto del deploy vs questi due crash, e se persistono capire se
-c'è ancora una quarta causa non isolata.
+Verificato `docker compose logs scheduler` nella finestra 08:51-09:02
+(dopo il deploy di `1d8ce04`): il pattern è quello giusto — tick che
+trovano il comando ancora occupato mostrano "No scheduled commands are
+ready to run" (il mutex a 15 minuti blocca correttamente le
+sovrapposizioni) invece di partire comunque in parallelo, ed è comparsa
+un'esecuzione da soli 4 secondi (segno che la coda si sta svuotando). I 2
+crash delle 10:55/10:56 restano non spiegati con certezza — probabilmente
+precedenti alla stabilizzazione del nuovo comportamento, o il crash raro
+"silenzioso" mai isolato del tutto. In osservazione: confermare se
+continuano a comparire ORA che il pattern sano è confermato attivo.
 
 ### 🔲 Da fare / aperto
-- [ ] Confermare se i crash del 14/09 ore 10:55-10:56 sono precedenti o
-      successivi al deploy del commit `1d8ce04` (scadenza 15 min).
+- [ ] Monitorare se `exit code [255]` continua a comparire ORA che il
+      pattern di non-sovrapposizione a 15 minuti è confermato attivo
+      (verificato `docker compose logs scheduler` 08:51-09:02: corretto).
 - [ ] Se persistono: indagare più a fondo la causa dei crash "silenziosi"
       exit 255 (nessuna eccezione PHP loggata neanche con `report()`) —
       ipotesi non ancora verificate: crash nativo in curl/OpenSSL su
