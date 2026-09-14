@@ -5,6 +5,8 @@ namespace Tests\Feature;
 use App\Models\AuditReport;
 use App\Models\Customer;
 use App\Models\CustomerSite;
+use App\Models\Machine;
+use App\Models\MachineReport;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
@@ -54,6 +56,35 @@ class ClientsControllerTest extends TestCase
         $response = $this->actingAs($admin)->get(route('clients.show', $customer));
 
         $response->assertOk()->assertSee('La prima raccolta dati creerà automaticamente la bozza del mese.');
+    }
+
+    public function test_client_page_does_not_load_machine_report_payloads_in_the_machine_list(): void
+    {
+        $admin = User::factory()->create(['role' => 'root']);
+        $customer = Customer::factory()->create(['agent_monitoring_enabled' => true]);
+        $machine = Machine::query()->create([
+            'customer_id' => $customer->id,
+            'machine_id' => 'pc-heavy',
+            'hostname' => 'PC-HEAVY',
+            'platform' => 'windows',
+        ]);
+
+        MachineReport::query()->create([
+            'customer_id' => $customer->id,
+            'machine_id' => $machine->id,
+            'payload' => ['raw' => str_repeat('x', 256_000)],
+            'generated_at' => '2026-09-14 07:30:00',
+        ]);
+
+        $response = $this->actingAs($admin)->get(route('clients.show', $customer));
+
+        $response
+            ->assertOk()
+            ->assertSee('PC-HEAVY')
+            ->assertSee('14/09/2026');
+
+        $loadedReport = $response->viewData('customer')->machines->first()->reports->first();
+        $this->assertFalse(array_key_exists('payload', $loadedReport->getAttributes()));
     }
 
     public function test_client_list_shows_green_indicator_only_for_wifire_connectivity_customers(): void

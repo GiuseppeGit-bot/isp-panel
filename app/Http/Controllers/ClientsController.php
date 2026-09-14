@@ -70,11 +70,20 @@ class ClientsController extends Controller
             'sites.ipAssignments.ipAddress',
             'sites.activeAssetAssignments.asset.profile',
             'auditReports',
-            'monitoringReports.preparer',
-            'monitoringReports.approver',
-            'monitoringReports.sender',
-            'systemAlerts.machine',
-            'systemAlerts.workOrder',
+            'monitoringReports' => fn ($query) => $query
+                ->select([
+                    'id', 'customer_id', 'period_start', 'period_end', 'status',
+                    'prepared_by', 'approved_by', 'sent_by',
+                    'prepared_at', 'approved_at', 'sent_at',
+                ])
+                ->with(['preparer', 'approver', 'sender'])
+                ->latest('period_start')
+                ->limit(24),
+            'systemAlerts' => fn ($query) => $query
+                ->where('title', 'Minaccia rilevata (Safety Scanner)')
+                ->latest('detected_at')
+                ->limit(50)
+                ->with(['machine', 'workOrder']),
             'reportTemplate',
             // Niente orderBy() qui insieme a withCount(): con decine di
             // macchine per cliente (rollout agenti del 9 settembre 2026),
@@ -89,7 +98,10 @@ class ClientsController extends Controller
             // con l'agente che manda dati più volte al giorno, 5 bastavano
             // a malapena per un solo giorno) - la vista fa il
             // raggruppamento, qui serve solo caricare abbastanza storico.
-            'machines.reports' => fn ($query) => $query->latest('generated_at')->limit(30),
+            'machines.reports' => fn ($query) => $query
+                ->select(['id', 'customer_id', 'machine_id', 'generated_at'])
+                ->latest('generated_at')
+                ->limit(30),
         ]);
         $customer->setRelation('machines', $customer->machines->sortBy('hostname')->values());
 
