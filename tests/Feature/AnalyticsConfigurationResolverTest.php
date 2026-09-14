@@ -18,7 +18,11 @@ class AnalyticsConfigurationResolverTest extends TestCase
 
         $this->assertTrue($configuration['historical_trend']);
         $this->assertTrue($configuration['monthly_comparison']);
-        $this->assertCount(9, $configuration);
+        // 8, non più 9: la chiave "network" è stata rimossa insieme alla
+        // raccolta dispositivi di rete dal Business Insight (commit
+        // 2a9ec52, "Remove network device collection from Business
+        // Insight") - questo test era rimasto non aggiornato.
+        $this->assertCount(8, $configuration);
     }
 
     public function test_global_configuration_applies_to_customers_without_an_override(): void

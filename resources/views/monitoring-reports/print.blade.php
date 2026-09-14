@@ -611,7 +611,7 @@
         @php
             $branding = $branding ?? [];
         @endphp
-        @include('monitoring-reports.partials.v2.hero', ['branding' => $branding, 'report' => $report])
+        @include('monitoring-reports.partials.v2.hero', ['branding' => $branding, 'report' => $report, 'text' => $text ?? null])
         @include('monitoring-reports.partials.v2.executive-overview', ['dashboard' => $dashboard ?? null, 'executiveSummary' => $executiveSummary ?? [], 'text' => $text ?? null])
 
         @php

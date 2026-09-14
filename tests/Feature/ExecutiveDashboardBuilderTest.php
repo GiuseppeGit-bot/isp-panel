@@ -128,7 +128,10 @@ class ExecutiveDashboardBuilderTest extends TestCase
 
         $actions = $this->builder()->build($report)['recommended_actions'];
 
-        $this->assertContains("Verificare le postazioni che non stanno inviando dati (alimentazione, connettività, stato dell'agente).", $actions);
+        // Testo allineato al commit b78ef38 ("Use cautious wording in
+        // business insight reports", 14/09/2026) - ReportMessageDefaults
+        // è stato aggiornato, questo test era rimasto con la frase vecchia.
+        $this->assertContains('Verificare le postazioni che non stanno inviando dati (alimentazione e connettività).', $actions);
         $this->assertContains('Controllare la postazione segnalata come critica.', $actions);
     }
 
@@ -167,7 +170,9 @@ class ExecutiveDashboardBuilderTest extends TestCase
 
         $this->assertNotEmpty($paragraphs);
         $this->assertStringContainsString('5 postazioni', $paragraphs[0]);
-        // Nessuna criticità -> deve dirlo esplicitamente, non inventare altro.
-        $this->assertStringContainsString('Non sono state rilevate criticità', implode(' ', $paragraphs));
+        // Nessuna criticità -> deve dirlo esplicitamente, non inventare
+        // altro. Testo allineato al commit b78ef38 ("Use cautious wording
+        // in business insight reports", 14/09/2026).
+        $this->assertStringContainsString('Dai dati disponibili non emergono criticità', implode(' ', $paragraphs));
     }
 }
