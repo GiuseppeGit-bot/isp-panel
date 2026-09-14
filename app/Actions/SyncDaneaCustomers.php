@@ -6,6 +6,7 @@ use App\Models\Customer;
 use App\Models\DaneaSyncCommand;
 use App\Models\DaneaSyncRun;
 use App\Support\CustomerFolder;
+use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
@@ -33,32 +34,8 @@ class SyncDaneaCustomers
             foreach ($rows as $row) {
                 $profile = $row['profile'];
                 $daneaCode = trim($row['danea_code']);
-                $extra1 = $this->nullableString($profile['extra1'] ?? null);
 
-                $customer = Customer::query()->firstOrNew(['danea_code' => $daneaCode]);
-                $wasExisting = $customer->exists;
-                $wasExcludedByDanea = $customer->danea_excluded_at !== null;
-                $email = $this->validEmailOrNull($profile['email'] ?? null);
-
-                $customer->fill([
-                    'name' => trim($profile['name']),
-                    'vat_number' => $this->nullableString($profile['vat_number'] ?? null)
-                        ?? $this->nullableString($profile['fiscal_code'] ?? null),
-                    'email' => $email ?? ($wasExisting ? $customer->email : null),
-                    'phone' => $this->nullableString($profile['phone'] ?? null)
-                        ?? $this->nullableString($profile['mobile'] ?? null),
-                    'danea_internal_id' => $row['danea_internal_id'],
-                    'danea_extra1' => $extra1,
-                    'has_connectivity_services' => Str::upper($extra1 ?? '') === 'WIFIRE',
-                    'danea_synced_at' => $syncedAt,
-                    'danea_excluded_at' => null,
-                ]);
-
-                if (! $wasExisting || $wasExcludedByDanea) {
-                    $customer->status = 'active';
-                }
-
-                $customer->save();
+                [$customer, $wasExisting] = $this->upsertCustomer($daneaCode, $profile, $row, $syncedAt);
 
                 $customer->daneaProfile()->updateOrCreate([], [
                     ...$profile,
@@ -223,6 +200,63 @@ class SyncDaneaCustomers
         $customer->daneaContacts()
             ->whereNotIn('danea_contact_key', $receivedKeys)
             ->delete();
+    }
+
+    /**
+     * Bug reale trovato in code review il 14/09/2026: firstOrNew()+save()
+     * non è atomico. Due sincronizzazioni concorrenti per lo stesso cliente
+     * nuovo (es. lo script Python che rilancia dopo un timeout mentre la
+     * prima richiesta sta ancora processando) potevano entrambe non trovare
+     * il cliente esistente e provare a crearlo - senza un vincolo unique sul
+     * database finivano per creare due righe con lo stesso danea_code.
+     * Ora customers.danea_code ha un vincolo unique: se scatta la corsa,
+     * una delle due chiamate a save() fallisce con un'eccezione dedicata,
+     * che qui viene ritentata UNA volta sola (a quel punto l'altro processo
+     * ha già fatto il commit, quindi il retry trova il cliente e fa un
+     * update invece di un altro insert).
+     *
+     * @param  array<string, mixed>  $profile
+     * @param  array{danea_code: string, danea_internal_id: int, profile: array<string, mixed>, sites?: array<int, array<string, mixed>>, contacts?: array<int, array<string, mixed>>}  $row
+     * @return array{0: Customer, 1: bool}
+     */
+    private function upsertCustomer(string $daneaCode, array $profile, array $row, Carbon $syncedAt): array
+    {
+        $extra1 = $this->nullableString($profile['extra1'] ?? null);
+        $email = $this->validEmailOrNull($profile['email'] ?? null);
+
+        for ($attempt = 0; true; $attempt++) {
+            $customer = Customer::query()->firstOrNew(['danea_code' => $daneaCode]);
+            $wasExisting = $customer->exists;
+            $wasExcludedByDanea = $customer->danea_excluded_at !== null;
+
+            $customer->fill([
+                'name' => trim($profile['name']),
+                'vat_number' => $this->nullableString($profile['vat_number'] ?? null)
+                    ?? $this->nullableString($profile['fiscal_code'] ?? null),
+                'email' => $email ?? ($wasExisting ? $customer->email : null),
+                'phone' => $this->nullableString($profile['phone'] ?? null)
+                    ?? $this->nullableString($profile['mobile'] ?? null),
+                'danea_internal_id' => $row['danea_internal_id'],
+                'danea_extra1' => $extra1,
+                'has_connectivity_services' => Str::upper($extra1 ?? '') === 'WIFIRE',
+                'danea_synced_at' => $syncedAt,
+                'danea_excluded_at' => null,
+            ]);
+
+            if (! $wasExisting || $wasExcludedByDanea) {
+                $customer->status = 'active';
+            }
+
+            try {
+                $customer->save();
+
+                return [$customer, $wasExisting];
+            } catch (UniqueConstraintViolationException $exception) {
+                if ($attempt >= 1) {
+                    throw $exception;
+                }
+            }
+        }
     }
 
     private function nullableString(mixed $value): ?string
