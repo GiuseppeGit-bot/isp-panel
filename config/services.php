@@ -66,4 +66,12 @@ return [
         'private_key_passphrase' => env('RELAY_PRIVATE_KEY_PASSPHRASE'),
     ],
 
+    // Preview locale del Business Insight V2 con dati fittizi (richiesto
+    // esplicitamente, 14/09/2026: lavorare sul layout senza deploy e
+    // senza dati cliente veri) - la route è comunque disponibile in
+    // ambiente 'local' di suo; questo flag serve solo per abilitarla
+    // ESPLICITAMENTE anche fuori da 'local' (es. un ambiente di staging),
+    // mai per abilitarla in produzione di default.
+    'business_insight_preview' => env('BUSINESS_INSIGHT_PREVIEW', false),
+
 ];

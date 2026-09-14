@@ -14,6 +14,7 @@ use App\Http\Controllers\CustomerSiteDiagnosticsController;
 use App\Http\Controllers\CustomerSiteUcmController;
 use App\Http\Controllers\DaneaController;
 use App\Http\Controllers\DashboardController;
+use App\Http\Controllers\Dev\BusinessInsightPreviewController;
 use App\Http\Controllers\DiagnosticsController;
 use App\Http\Controllers\FreeRadiusSettingsController;
 use App\Http\Controllers\InterventionReportsController;
@@ -30,6 +31,15 @@ use App\Http\Controllers\WorkOrdersController;
 use Illuminate\Support\Facades\Route;
 
 Route::get('/', fn () => redirect()->route('login'));
+
+// Preview locale del Business Insight V2 con dati fittizi (richiesto
+// esplicitamente, 14/09/2026) - FUORI dal gruppo 'auth' apposta: serve a
+// chi sviluppa il layout in locale, senza bisogno di loggarsi con un
+// utente vero. La protezione vera è dentro il controller stesso
+// (ambiente 'local' o config('services.business_insight_preview')
+// esplicito) - vedi BusinessInsightPreviewController.
+Route::get('/dev/business-insight-preview', BusinessInsightPreviewController::class)
+    ->name('dev.business-insight-preview');
 
 Route::middleware(['auth', 'verified'])->group(function () {
 
