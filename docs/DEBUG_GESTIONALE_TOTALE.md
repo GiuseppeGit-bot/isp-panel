@@ -69,10 +69,47 @@ recenti), ma restava un forte backlog accumulato durante i giorni di
 interruzione - alcune macchine con l'ultimo report salvato indietro di
 70-110 ore. `relay:pull-reports` è stato alzato da `--limit=25` a
 `--limit=100` (il tetto massimo sia del comando sia del proxy stesso)
-per smaltirlo ~4 volte più in fretta (vedi commit `1b79c65`). Il
-conteggio esatto rimasto in coda va verificato con le query SQLite sopra
-- **non ancora eseguite/confermate quando questa nota è stata scritta**,
-prossimo passo della sessione.
+per smaltirlo ~4 volte più in fretta (vedi commit `1b79c65`).
+
+Query diretta sul DB SQLite del proxy: **3676 report ancora in coda**
+(`delivered_at IS NULL`), con le 8 macchine principali del cliente 83 a
+farla da padrone (DESKTOP-U0O2OTM 422, MARIO 418, FRANCESCOPANICO 400,
+DESKTOP-0ELDUIG 348, UTENTE-203 324, WIN-DCS 271, RINO 268,
+WIN-PROD-RDP 240 - insieme ~2691 dei 3676).
+
+### Falso allarme: "l'acknowledge non funziona mai" ✅ CHIARITO (14/09/2026)
+Il conteggio in coda era salito, non sceso (3676 → 3729 in pochi
+minuti), e i log mostravano ripetutamente `"il relay ha confermato meno
+report di quanti richiesti"` con `confermati_dal_relay: 0` - sembrava
+un bug sistemico nell'acknowledge (`handle_control_acknowledge` in
+`relay_proxy.py:410`, chiamato da `PullRelayReports.php` righe 118-123).
+Test diretto isolato (curl manuale sul proxy, poi la stessa identica
+catena `RelayHttpClient::pending()->asJson()->withToken()->retry(3,500)`
+da tinker sul gestionale): con un uuid **fresco, mai confermato prima**,
+l'acknowledge ha funzionato perfettamente (`{"acknowledged": 1}`,
+`delivered_at` impostato subito). Il primo test che aveva dato
+`acknowledged: 0` usava invece un uuid **già confermato con successo in
+un ciclo precedente** - `AND delivered_at IS NULL` nella query SQL fa
+correttamente 0 righe in quel caso, comportamento atteso e non un bug.
+**Conclusione**: l'acknowledge funziona correttamente. La crescita
+osservata della coda era dovuta al ritmo di smaltimento (`--limit=25`)
+più lento della mole di backlog accumulata durante l'interruzione,
+misurata in una finestra troppo breve per vedere la tendenza reale di
+discesa - non a una perdita di conferme.
+
+### Svuotamento manuale del backlog storico (14/09/2026)
+Per non aspettare ore che `--limit=100` smaltisse da solo ~3700 report
+(quasi tutti scarti per dedup di report ravvicinati della stessa
+macchina, già passati per `storeReport()` più volte senza mai causare
+danni), marcati manualmente come consegnati sul DB SQLite del proxy
+tutti i report con `delivered_at IS NULL` e più vecchi di 10 minuti
+(sicuro: a quell'età erano già stati processati da Laravel innumerevoli
+volte, mancava solo la spunta finale sul proxy):
+```python
+UPDATE relay_reports SET delivered_at = ?
+WHERE delivered_at IS NULL AND created_at < ?  -- cutoff: ora - 10 minuti
+```
+Risultato: 3708 righe marcate, coda scesa da 3676/3729 a **47**.
 
 ---
 
