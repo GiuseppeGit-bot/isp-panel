@@ -8,6 +8,74 @@ Cliente di riferimento usato nei test: `customer_id = 83` (De Vivo).
 
 ---
 
+## 0. Proxy relay Python — dove si trova, come si ispeziona
+
+Il proxy relay (`wifire-relay-proxy`) è un servizio **separato**, FUORI da
+questo repo Laravel, installato su una VM diversa nella rete del cliente
+(host `wifire-relay`). Riceve i report cifrati dagli agenti Windows e li
+tiene in coda finché il gestionale non li scarica via rete privata
+Tailscale (`/api/relay/control/reports`, autenticato con
+`RELAY_CONTROL_TOKEN`).
+
+- **Percorso sulla VM del relay**: `~/wifire-relay-proxy/` (root)
+  - `relay_proxy.py` — unico file Python, nessuna dipendenza pip, server
+    integrato senza nginx davanti.
+  - `docker-compose.yml` — un solo servizio `relay`, porta `8080`,
+    volume Docker `relay_data` montato su `/app/data` dentro il
+    container (container: `relay_proxy`).
+- **Database**: SQLite dentro il volume Docker, NON visibile con un
+  `find` diretto sul filesystem della VM (è dentro il volume, non un
+  bind mount). Path dentro il container:
+  `/app/data/relay.sqlite3` (`DB_PATH` in `relay_proxy.py:32`, override
+  possibile con `RELAY_DB_PATH`).
+- **Tabelle rilevanti** (`relay_proxy.py:73` e `:94`):
+  - `relay_machines` — include anche `run_full_check`,
+    `full_check_period_from/to` (usate da "manda ora i dati" nel
+    gestionale, `Machine::requestFullCheck()`).
+  - `relay_reports` — colonne chiave: `uuid`, `relay_machine_id`,
+    `envelope` (cifrato), `generated_at`, **`delivered_at`** (NULL =
+    ancora in coda, non ancora confermato/scaricato dal gestionale),
+    `created_at`. Indice su `(delivered_at, created_at)` pensato apposta
+    per interrogare i pending.
+
+### Come vedere quanti report mancano ancora (dal proxy, non dal gestionale)
+L'endpoint `/api/relay/control/reports` del proxy limita SEMPRE la
+risposta a un massimo hardcoded (verificato: anche chiedendo
+`limit=100000` torna al massimo 100 righe) - quindi il conteggio reale
+del backlog non si può leggere da lì, va interrogato il DB SQLite
+direttamente sulla VM del relay:
+
+```bash
+# Totale report ancora in coda (mai confermati dal gestionale)
+docker compose exec relay sqlite3 /app/data/relay.sqlite3 \
+  "SELECT COUNT(*) FROM relay_reports WHERE delivered_at IS NULL;"
+
+# Dettaglio per macchina: quanti in coda e il più vecchio non ancora
+# consegnato
+docker compose exec relay sqlite3 /app/data/relay.sqlite3 "
+SELECT m.machine_id, COUNT(*) AS in_coda, MIN(r.generated_at) AS piu_vecchio
+FROM relay_reports r
+JOIN relay_machines m ON m.id = r.relay_machine_id
+WHERE r.delivered_at IS NULL
+GROUP BY m.machine_id
+ORDER BY in_coda DESC;
+"
+```
+
+### Stato backlog al 14/09/2026 (~14:40)
+Dopo le fix della Causa #8 (lock retry) e Causa #9 (observer dopo
+commit), la pipeline è tornata stabile (nessun "gone away" nei log
+recenti), ma restava un forte backlog accumulato durante i giorni di
+interruzione - alcune macchine con l'ultimo report salvato indietro di
+70-110 ore. `relay:pull-reports` è stato alzato da `--limit=25` a
+`--limit=100` (il tetto massimo sia del comando sia del proxy stesso)
+per smaltirlo ~4 volte più in fretta (vedi commit `1b79c65`). Il
+conteggio esatto rimasto in coda va verificato con le query SQLite sopra
+- **non ancora eseguite/confermate quando questa nota è stata scritta**,
+prossimo passo della sessione.
+
+---
+
 ## 1. Flusso dati: bot → proxy relay → gestionale Laravel
 
 ### Sintomo iniziale (11/09/2026)
