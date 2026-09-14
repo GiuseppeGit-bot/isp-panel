@@ -2,7 +2,7 @@
 
 namespace App\Observers;
 
-use App\Actions\UpdateMonthlyMonitoringReport;
+use App\Jobs\UpdateMonthlyMonitoringReportJob;
 use App\Models\Machine;
 use App\Models\MachineReport;
 use App\Models\MachineSecurityScanDay;
@@ -36,17 +36,44 @@ use Illuminate\Support\Facades\Notification;
  * l'intero observer a DOPO il commit della transazione che lo ha
  * innescato: le chiamate a Zabbix restano lente quanto vogliono, ma non
  * tengono più aperta nessuna transazione né nessun lock sul database.
+ *
+ * BUG DI PRODOTTO trovato il 14/09/2026, richiesto esplicitamente
+ * dall'utente: "scaricare un report dal proxy non deve MAI dipendere da
+ * Zabbix". ShouldHandleEventsAfterCommit da solo sposta QUANDO
+ * l'observer scatta (dopo il commit invece che dentro la transazione),
+ * ma resta comunque nello STESSO processo PHP di relay:pull-reports -
+ * updateMonthlyReport->execute() (incluso tutto il lavoro Zabbix)
+ * finiva PRIMA che PullRelayReports potesse confermare quel report al
+ * relay e passare al successivo. Un cliente con Zabbix lento bloccava
+ * quindi ancora la conferma (e la coda sul relay) per minuti, esattamente
+ * il sintomo "la coda non scende" osservato in produzione anche dopo
+ * l'acknowledge per-report (b8a663c).
+ *
+ * Primo tentativo (scartato): far implementare ShouldQueue a TUTTO
+ * questo observer. Rompeva 13 test con "No query results for model
+ * [MonitoringReport]" - combinato con ShouldHandleEventsAfterCommit,
+ * Laravel aspetta un COMMIT vero prima di accodare il job, e sotto
+ * RefreshDatabase quel commit non avviene mai davvero (stesso limite
+ * già documentato per DB::transaction() nei test, vedi
+ * PullRelayReportsTest). Soluzione più chirurgica: l'observer resta
+ * sincrono per tutto il resto (alert, stato scansione sicurezza,
+ * utente suggerito - lavoro veloce, niente Zabbix, va bene restare
+ * immediato), SOLO la chiamata che tocca Zabbix
+ * (UpdateMonthlyMonitoringReportJob sotto) va su una coda vera, gestita
+ * da un worker separato (`relay-queue-worker` in docker-compose.yml).
+ * Con QUEUE_CONNECTION=sync (test) il job gira comunque subito, stesso
+ * comportamento di sempre nei test; con QUEUE_CONNECTION=database
+ * (produzione) e un worker attivo, gira per conto suo in background -
+ * scarica-e-conferma da proxy a gestionale non aspetta mai Zabbix.
  */
 class MachineReportObserver implements ShouldHandleEventsAfterCommit
 {
     private const ALERT_SEVERITIES = ['critical', 'warning'];
 
-    public function __construct(private UpdateMonthlyMonitoringReport $updateMonthlyReport) {}
-
     public function created(MachineReport $report): void
     {
         $report->loadMissing(['customer', 'machine']);
-        $this->updateMonthlyReport->execute($report->customer, $report);
+        UpdateMonthlyMonitoringReportJob::dispatch($report->customer, $report);
         $this->alertOnSecurityScanFindings($report);
         $this->storeSecurityScanStatus($report);
         $this->suggestAssignedUsers($report);

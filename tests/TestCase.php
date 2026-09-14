@@ -2,6 +2,7 @@
 
 namespace Tests;
 
+use App\Jobs\UpdateMonthlyMonitoringReportJob;
 use Database\Seeders\PermissionSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Foundation\Testing\TestCase as BaseTestCase;
@@ -22,7 +23,20 @@ abstract class TestCase extends BaseTestCase
         // fragile, e rischia un ban dell'IP per troppe richieste (Nominatim
         // limita a 1 req/sec). Un test che vuole verificare un job dispatchato
         // può comunque usare Queue::assertPushed(...) come al solito.
-        Queue::fake();
+        //
+        // Eccezione, 14/09/2026: UpdateMonthlyMonitoringReportJob (accodato
+        // da MachineReportObserver per non far dipendere lo scaricamento
+        // report dal proxy relay da Zabbix, vedi il commento esteso lì) fa
+        // solo chiamate HTTP verso Zabbix, già SEMPRE mockate con
+        // Http::fake() in ogni test che le esercita - nessun rischio di
+        // chiamate reali o ban IP come per GeocodeCustomerSiteJob. Escluso
+        // dal fake globale: con QUEUE_CONNECTION=sync (vedi phpunit.xml)
+        // gira comunque subito, esattamente come faceva prima che questa
+        // logica passasse da una chiamata diretta a un job - altrimenti
+        // decine di test che verificano il contenuto del Business Insight
+        // (creato proprio da questo job) smettono di funzionare, perché
+        // Queue::fake() intercetta il job senza mai eseguirlo davvero.
+        Queue::fake()->except([UpdateMonthlyMonitoringReportJob::class]);
 
         // I permessi (clients.view, work_orders.create, ecc. - vedi
         // App\Support\PermissionCatalog) devono esistere nel DB di test
