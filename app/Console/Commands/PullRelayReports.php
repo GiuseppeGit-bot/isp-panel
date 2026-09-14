@@ -62,8 +62,34 @@ class PullRelayReports extends Command
             return self::SUCCESS;
         }
 
+        // BUG REALE trovato il 14/09/2026: il blocco `finally` sotto (che
+        // rilascia il lucchetto) gira SOLO su un return normale o
+        // un'eccezione non gestita - PHP NON lo esegue su SIGTERM, il
+        // segnale che Docker manda per fermare/riavviare un container
+        // ("docker compose restart"/"stop", vedi timestamp "Stopped...
+        // 10.4s" osservati - quei 10 secondi sono la grazia prima del
+        // SIGKILL). Risultato osservato in produzione: OGNI riavvio del
+        // container "relay-poller" lasciava il lucchetto occupato per
+        // un'ora intera (il TTL della Causa #13), il container successivo
+        // lo trovava già preso, usciva subito con SUCCESS, Docker lo
+        // considerava "fermato" e lo faceva ripartire per via di
+        // "restart: unless-stopped" - un ciclo di crash-restart
+        // infinito ("Restarting (0)"), niente MAI davvero in esecuzione.
+        // pcntl_async_signals + un gestore per SIGTERM/SIGINT che si
+        // limita a segnare "basta" fa uscire dal ciclo in modo pulito al
+        // PROSSIMO controllo (al massimo dopo IDLE_SLEEP_SECONDS), così
+        // il `finally` gira sempre, anche su un riavvio del container.
+        $shouldStop = false;
+        pcntl_async_signals(true);
+        pcntl_signal(SIGTERM, function () use (&$shouldStop): void {
+            $shouldStop = true;
+        });
+        pcntl_signal(SIGINT, function () use (&$shouldStop): void {
+            $shouldStop = true;
+        });
+
         try {
-            while (true) {
+            while (! $shouldStop) {
                 $this->pull($cryptor);
                 // Rinnova il lucchetto ad ogni giro invece di fidarsi
                 // solo dell'unica ora iniziale - un processo "--loop" per
@@ -72,13 +98,15 @@ class PullRelayReports extends Command
                 // categoria di bug della Causa #10/13, stavolta prevenuta
                 // invece che scoperta dopo).
                 $lock->get();
-                if ($this->lastQueuedCount === 0) {
+                if (! $shouldStop && $this->lastQueuedCount === 0) {
                     sleep(self::IDLE_SLEEP_SECONDS);
                 }
             }
         } finally {
             $lock->release();
         }
+
+        return self::SUCCESS;
     }
 
     private function handleOnce(RelayEnvelopeCryptor $cryptor): int
