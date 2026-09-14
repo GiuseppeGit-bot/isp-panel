@@ -110,13 +110,39 @@ prove dirette** (nessuno strumento per uno stack trace nativo a
 disposizione). Da monitorare se il conteggio di `exit code [255]` cala
 visibilmente nei prossimi giorni.
 
+### Causa #6 — scritture non atomiche: report orfani ✅ RISOLTO (14/09/2026)
+Scoperta importante: `MachineReport::create()` e `$machine->update()` in
+`storeReport()` **non erano nella stessa transazione**. Confermato in
+produzione: 3 report salvati in 10 minuti, un `exit code [255]` loggato a
+ridosso di ciascuno, le macchine corrispondenti ancora "offline" con
+`last_seen_at` fermo a giorni prima. Il crash "silenzioso" capitava
+esattamente tra le due scritture - il report restava salvato per sempre
+ma la macchina non si aggiornava mai, e nessuna esecuzione successiva se
+ne accorgeva (la deduplicazione su `relay_uuid` salta silenziosamente un
+report già presente). Questo spiega la maggior parte dei casi di "il
+report c'è ma la macchina risulta offline" visti più volte durante questa
+indagine.
+- Fix: le due scritture ora sono in un'unica `DB::transaction()` - se il
+  crash capita a metà, nessuna delle due resta, il relay ripropone lo
+  stesso report (mai confermato) e una qualunque esecuzione successiva
+  che non crasha le salva entrambe insieme.
+- Test che riproduce lo scenario con un'eccezione vera durante l'update.
+- Commit: `b2333e2`.
+
 ### 🔲 Da fare / aperto
 - [ ] Monitorare per qualche giorno se il tentativo HTTP/1.1 (commit
       `7de797d`) riduce/elimina i crash `exit code [255]`.
-- [ ] Se non cambia nulla: isolare la causa esatta richiederebbe strumenti
-      fuori dalla portata di PHP/Laravel (strace, core dump sul
-      container) - da fare solo se il ritmo dei crash dovesse peggiorare
-      visibilmente, non prioritario col sintomo critico già risolto.
+- [ ] Verificare che, con la Causa #6 risolta, i report "orfani" già
+      presenti nel database (creati PRIMA di questo fix, con macchina
+      mai aggiornata) vengano sanati: NON succede da soli, perché la
+      deduplicazione li salta per sempre. Potrebbe servire uno script una
+      tantum che trova i MachineReport più recenti di last_seen_at sulla
+      loro macchina e riallinea manualmente lo stato.
+- [ ] Se i crash `exit code [255]` continuano: isolare la causa esatta
+      richiederebbe strumenti fuori dalla portata di PHP/Laravel (strace,
+      core dump sul container) - da fare solo se il ritmo dovesse
+      peggiorare, non prioritario ora che il loro effetto collaterale
+      più dannoso (report orfani) è chiuso.
 - [ ] Verificare stabilità della connessione Tailscale gestionale ↔ relay
       nel lungo periodo (mai fatta un'indagine di rete approfondita, solo
       sintomi applicativi).
