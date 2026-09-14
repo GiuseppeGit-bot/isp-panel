@@ -38,7 +38,21 @@ class PullRelayReports extends Command
         // di esecuzione concorrente, schedulata o manuale che sia -
         // niente attesa: se un'altra esecuzione è già in corso, questa
         // esce subito invece di accodarsi.
-        $lock = Cache::lock('relay-pull-reports-running', 300);
+        // BUG REALE trovato il 14/09/2026, poche ore dopo l'introduzione
+        // di questo lucchetto: il TTL era 300 secondi (5 minuti), ma
+        // durante un recupero backlog il comando può impiegare
+        // legittimamente molto più tempo (osservato in produzione: oltre
+        // 18 minuti ancora in corso) - il lucchetto scadeva da solo A
+        // META' ESECUZIONE, permettendo al giro schedulato successivo di
+        // acquisirlo di nuovo e partire IN PARALLELO a quello vecchio
+        // ancora vivo - lo stesso identico sintomo della Causa #10 (CPU
+        // saturata, coda che cresce invece di scendere), stavolta
+        // causato dal fix di quella causa invece che risolto da esso.
+        // Un'ora di margine: il comando stesso resta sicuro anche se
+        // gira più a lungo (ogni report e' comunque una transazione
+        // atomica indipendente), quindi un TTL lungo qui non rischia
+        // nulla - rischiava tutto essere troppo corto.
+        $lock = Cache::lock('relay-pull-reports-running', 3600);
         if (! $lock->get()) {
             $this->warn('Un\'altra esecuzione di relay:pull-reports è già in corso, esco subito.');
 
