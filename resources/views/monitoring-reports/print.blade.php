@@ -526,6 +526,62 @@
             footer { margin-top: 18px; }
         }
 
+        /* Dashboard V2 a riquadri (14/09/2026, richiesto esplicitamente:
+           "a video non deve più comportarsi come una lunga pagina da
+           scorrere" - una piccola web app con riquadri cliccabili che
+           aprono un popup grande per sezione). Il contenuto di ogni
+           sezione (tabelle, grafici, tutorial) resta esattamente lo
+           stesso partial/markup di sempre - qui lo si nasconde solo a
+           SCHERMO dentro un contenitore modale, riaperto pari pari in
+           stampa: la stampa NON deve mai vedere questa dashboard, solo il
+           report lineare completo come prima, quindi ogni regola qui è
+           annullata dentro @media print (vedi il blocco @media print
+           dedicato più sotto, stesso principio già usato sopra per
+           #single-pc-print-area/details.v2-user-modal). */
+        .v2-tile-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 14px; margin: 4px 0 26px; }
+        .v2-tile {
+            display: flex; flex-direction: column; gap: 8px; text-align: left;
+            border: 1px solid var(--v2-line); border-radius: 14px; background: var(--v2-surface);
+            box-shadow: 0 6px 18px rgba(15,42,94,.06); padding: 16px 16px 14px; cursor: pointer;
+            font: inherit; color: inherit; transition: transform .18s ease, box-shadow .18s ease, border-color .18s ease;
+        }
+        .v2-tile:hover, .v2-tile:focus-visible { transform: translateY(-3px); box-shadow: 0 12px 26px rgba(15,42,94,.14); border-color: var(--brand-primary); outline: none; }
+        .v2-tile-icon { font-size: 20pt; line-height: 1; }
+        .v2-tile-title { font-size: 10.5pt; font-weight: 700; color: #171a2b; }
+        .v2-tile-caption { font-size: 8pt; color: var(--v2-muted); line-height: 1.4; }
+        .v2-tile-status { align-self: flex-start; margin-top: auto; padding: 3px 10px; border-radius: 100px; font-size: 7.4pt; font-weight: 700; text-transform: uppercase; letter-spacing: .03em; }
+        .v2-tile-status-ok { background: #e3f5ea; color: #1b7a43; }
+        .v2-tile-status-warning { background: #fdf1d8; color: #92620a; }
+        .v2-tile-status-critical { background: #fbe4e1; color: #a3241f; }
+        .v2-tile-status-info { background: #e8edf9; color: #2a4a9e; }
+
+        /* Contenitore modale: nascosto a schermo finché non riceve
+           .is-open (aggiunta/tolta da JS, vedi script in fondo alla
+           pagina) - la stessa identica sezione, invariata dentro. */
+        .v2-modal-section { display: none; }
+        .v2-modal-section.is-open {
+            display: block; position: fixed; z-index: 50; inset: 4vh 4vw;
+            overflow-y: auto; border-radius: 16px; background: var(--v2-surface);
+            box-shadow: 0 30px 80px rgba(15,23,42,.32); padding: 26px 30px 30px;
+        }
+        .v2-modal-backdrop { display: none; }
+        .v2-modal-backdrop.is-open { display: block; position: fixed; z-index: 45; inset: 0; background: rgba(15,23,42,.4); }
+        .v2-modal-close-bar { display: flex; justify-content: flex-end; margin-bottom: 6px; }
+        .v2-modal-close-bar button { border: 0; background: transparent; color: #64748b; cursor: pointer; font-size: 22pt; line-height: 1; }
+        body.v2-modal-open { overflow: hidden; }
+        @media (max-width: 700px) { .v2-modal-section.is-open { inset: 2vh 3vw; padding: 18px 16px 20px; } }
+
+        @media print {
+            /* La dashboard non deve mai comparire in stampa - solo il
+               report lineare, esattamente come prima di questo cambio. */
+            .v2-tile-grid, .v2-modal-backdrop, .v2-modal-close-bar { display: none !important; }
+            .v2-modal-section {
+                display: block !important; position: static !important; inset: auto !important;
+                overflow: visible !important; box-shadow: none !important; padding: 0 !important;
+            }
+            body.v2-modal-open { overflow: visible !important; }
+        }
+
         @media screen {
             body { margin: 0; padding: 0 0 40px; }
         }
@@ -548,7 +604,7 @@
     </div>
     <div class="v2-app-shell">
         <nav class="v2-nav no-print" aria-label="Navigazione Business Insight">
-            <a href="#overview">Panoramica</a><a href="#comparison">Confronto</a><a href="#trend">Trend</a><a href="#details">Dettagli</a>
+            <a href="#overview">Panoramica</a><a href="#modal-comparison" data-v2-modal-open="modal-comparison">Confronto</a><a href="#modal-trend" data-v2-modal-open="modal-trend">Trend</a><a href="#modal-details" data-v2-modal-open="modal-details">Dettagli</a>
             <button type="button" class="v2-tutorial-nav-button" data-tutorial-open>Tutorial</button>
         </nav>
     <main class="document-content">
@@ -561,45 +617,108 @@
         @php
             $glance = $report->pc_status_summary ?? ['total' => 0, 'ok' => 0, 'medium' => 0, 'critical' => 0, 'nd' => 0];
         @endphp
-        @if (($glance['total'] ?? 0) > 0)
-            <section class="v2-pc-summary v2-reveal" data-tutorial-point>
-                <div class="v2-block-heading" data-insight-key="pc_summary" data-insight-value="Riepilogo PC"><h2>Riepilogo PC</h2><span>Composizione tecnica del parco monitorato</span></div>
-                <table class="glance-table">
+
+        {{-- Dashboard a riquadri (solo schermo - vedi @media print sopra):
+             ogni riquadro apre la sezione corrispondente dentro una modal
+             grande. Il contenuto delle sezioni sotto è IDENTICO a prima,
+             solo racchiuso in un contenitore .v2-modal-section invece che
+             mostrato in linea nella pagina. --}}
+        <section class="v2-tile-grid no-print" aria-label="Sezioni del report">
+            <button type="button" class="v2-tile" data-v2-modal-open="modal-health">
+                <span class="v2-tile-icon">🖥️</span>
+                <span class="v2-tile-title">Salute infrastruttura</span>
+                <span class="v2-tile-caption">Riepilogo parco PC e distribuzione stati</span>
+                <span class="v2-tile-status v2-tile-status-{{ ($glance['critical'] ?? 0) > 0 ? 'critical' : (($glance['medium'] ?? 0) > 0 ? 'warning' : 'ok') }}">{{ $glance['total'] ?? 0 }} PC monitorati</span>
+            </button>
+            <button type="button" class="v2-tile" data-v2-modal-open="modal-details">
+                <span class="v2-tile-icon">🧾</span>
+                <span class="v2-tile-title">Dettagli tecnici</span>
+                <span class="v2-tile-caption">Tabella Salute PC, PC senza dati, Safety Scanner</span>
+                <span class="v2-tile-status v2-tile-status-{{ (($glance['nd'] ?? 0) > 0) ? 'warning' : 'ok' }}">{{ $glance['total'] ?? 0 }} postazioni</span>
+            </button>
+            <button type="button" class="v2-tile" data-v2-modal-open="modal-activity">
+                <span class="v2-tile-icon">📊</span>
+                <span class="v2-tile-title">Attività PC</span>
+                <span class="v2-tile-caption">Ore rilevate e presenze per postazione</span>
+                <span class="v2-tile-status v2-tile-status-info">Andamento periodo</span>
+            </button>
+            <button type="button" class="v2-tile" data-v2-modal-open="modal-comparison">
+                <span class="v2-tile-icon">🔁</span>
+                <span class="v2-tile-title">Confronto mensile</span>
+                <span class="v2-tile-caption">Cosa è cambiato rispetto al mese precedente</span>
+                <span class="v2-tile-status v2-tile-status-info">Confronto</span>
+            </button>
+            <button type="button" class="v2-tile" data-v2-modal-open="modal-trend">
+                <span class="v2-tile-icon">📈</span>
+                <span class="v2-tile-title">Trend storico</span>
+                <span class="v2-tile-caption">Andamento nel tempo degli indicatori</span>
+                <span class="v2-tile-status v2-tile-status-info">Storico</span>
+            </button>
+            <button type="button" class="v2-tile" data-v2-modal-open="modal-notes">
+                <span class="v2-tile-icon">📄</span>
+                <span class="v2-tile-title">Note e disclaimer</span>
+                <span class="v2-tile-caption">Come interpretare i dati di questo report</span>
+                <span class="v2-tile-status v2-tile-status-info">Informativo</span>
+            </button>
+        </section>
+        <div class="v2-modal-backdrop no-print" data-v2-modal-backdrop></div>
+
+        <div id="modal-health" class="v2-modal-section v2-section" data-v2-modal>
+            <div class="v2-modal-close-bar no-print"><button type="button" data-v2-modal-close aria-label="Chiudi">×</button></div>
+            @if (($glance['total'] ?? 0) > 0)
+                <section class="v2-pc-summary v2-reveal" data-tutorial-point>
+                    <div class="v2-block-heading" data-insight-key="pc_summary" data-insight-value="Riepilogo PC"><h2>Riepilogo PC</h2><span>Composizione tecnica del parco monitorato</span></div>
+                    <table class="glance-table">
+                        <tr>
+                            <td style="width:20%"><div class="glance-card glance-total" data-insight-key="pc_total" data-insight-value="{{ $glance['total'] }}"><span class="num">{{ $glance['total'] }}</span><span class="lbl">PC monitorati</span></div></td>
+                            <td style="width:20%"><div class="glance-card glance-ok" data-insight-key="pc_perfect" data-insight-value="{{ $glance['ok'] }}"><span class="num">{{ $glance['ok'] }}</span><span class="lbl">Normale</span></div></td>
+                            <td style="width:20%"><div class="glance-card glance-medium" data-insight-key="pc_good" data-insight-value="{{ $glance['medium'] }}"><span class="num">{{ $glance['medium'] }}</span><span class="lbl">Buono</span></div></td>
+                            <td style="width:20%"><div class="glance-card glance-critical" data-insight-key="pc_critical" data-insight-value="{{ $glance['critical'] }}"><span class="num">{{ $glance['critical'] }}</span><span class="lbl">Critico</span></div></td>
+                            <td style="width:20%"><div class="glance-card glance-nd" data-insight-key="pc_without_data" data-insight-value="{{ $glance['nd'] }}" data-insight-severity="{{ ($glance['nd'] ?? 0) > 0 ? 'warning' : 'ok' }}"><span class="num">{{ $glance['nd'] }}</span><span class="lbl">N/D</span></div></td>
+                        </tr>
+                    </table>
+                </section>
+            @endif
+            <div class="chart-block v2-reveal" data-v2-animate="chart">
+                <table class="chart-row">
                     <tr>
-                        <td style="width:20%"><div class="glance-card glance-total" data-insight-key="pc_total" data-insight-value="{{ $glance['total'] }}"><span class="num">{{ $glance['total'] }}</span><span class="lbl">PC monitorati</span></div></td>
-                        <td style="width:20%"><div class="glance-card glance-ok" data-insight-key="pc_perfect" data-insight-value="{{ $glance['ok'] }}"><span class="num">{{ $glance['ok'] }}</span><span class="lbl">Normale</span></div></td>
-                        <td style="width:20%"><div class="glance-card glance-medium" data-insight-key="pc_good" data-insight-value="{{ $glance['medium'] }}"><span class="num">{{ $glance['medium'] }}</span><span class="lbl">Buono</span></div></td>
-                        <td style="width:20%"><div class="glance-card glance-critical" data-insight-key="pc_critical" data-insight-value="{{ $glance['critical'] }}"><span class="num">{{ $glance['critical'] }}</span><span class="lbl">Critico</span></div></td>
-                        <td style="width:20%"><div class="glance-card glance-nd" data-insight-key="pc_without_data" data-insight-value="{{ $glance['nd'] }}" data-insight-severity="{{ ($glance['nd'] ?? 0) > 0 ? 'warning' : 'ok' }}"><span class="num">{{ $glance['nd'] }}</span><span class="lbl">N/D</span></div></td>
+                        <td>@include('monitoring-reports.partials.status-pie-chart', ['summary' => $report->pc_status_summary])</td>
                     </tr>
                 </table>
-            </section>
-        @endif
-
-        <div class="chart-block v2-reveal" data-v2-animate="chart">
-            <table class="chart-row">
-                <tr>
-                    <td>@include('monitoring-reports.partials.status-pie-chart', ['summary' => $report->pc_status_summary])</td>
-                    <td>@include('monitoring-reports.partials.activity-histogram-chart', ['summary' => $report->activity_summary])</td>
-                </tr>
-            </table>
+            </div>
         </div>
 
-        @include('monitoring-reports.partials.presence-by-user', ['presence' => $report->presence_summary ?? [], 'text' => $text ?? null])
-
-        <div id="comparison" class="v2-section v2-reveal">
-            @include('monitoring-reports.partials.monthly-comparison', ['comparison' => $analyticsSections['monthly_comparison'] ?? null])
-        </div>
-
-        <div id="trend" class="v2-section v2-reveal">
-            @include('monitoring-reports.partials.historical-trend', ['trend' => $analyticsSections['historical_trend'] ?? null])
-        </div>
-
-        <div id="details" class="v2-section v2-reveal">
+        <div id="modal-details" class="v2-modal-section v2-section" data-v2-modal>
+            <div class="v2-modal-close-bar no-print"><button type="button" data-v2-modal-close aria-label="Chiudi">×</button></div>
             @include('monitoring-reports.partials.v2.technical-tables', ['report' => $report])
         </div>
 
-        @include('monitoring-reports.partials.v2-conclusion', ['dashboard' => $dashboard ?? [], 'executiveSummary' => $executiveSummary ?? [], 'text' => $text ?? null, 'branding' => $branding ?? []])
+        <div id="modal-activity" class="v2-modal-section v2-section" data-v2-modal>
+            <div class="v2-modal-close-bar no-print"><button type="button" data-v2-modal-close aria-label="Chiudi">×</button></div>
+            <div class="chart-block v2-reveal" data-v2-animate="chart">
+                <table class="chart-row">
+                    <tr>
+                        <td>@include('monitoring-reports.partials.activity-histogram-chart', ['summary' => $report->activity_summary])</td>
+                    </tr>
+                </table>
+            </div>
+            @include('monitoring-reports.partials.presence-by-user', ['presence' => $report->presence_summary ?? [], 'text' => $text ?? null])
+        </div>
+
+        <div id="modal-comparison" class="v2-modal-section v2-section" data-v2-modal>
+            <div class="v2-modal-close-bar no-print"><button type="button" data-v2-modal-close aria-label="Chiudi">×</button></div>
+            @include('monitoring-reports.partials.monthly-comparison', ['comparison' => $analyticsSections['monthly_comparison'] ?? null])
+        </div>
+
+        <div id="modal-trend" class="v2-modal-section v2-section" data-v2-modal>
+            <div class="v2-modal-close-bar no-print"><button type="button" data-v2-modal-close aria-label="Chiudi">×</button></div>
+            @include('monitoring-reports.partials.historical-trend', ['trend' => $analyticsSections['historical_trend'] ?? null])
+        </div>
+
+        <div id="modal-notes" class="v2-modal-section v2-section" data-v2-modal>
+            <div class="v2-modal-close-bar no-print"><button type="button" data-v2-modal-close aria-label="Chiudi">×</button></div>
+            @include('monitoring-reports.partials.v2-conclusion', ['dashboard' => $dashboard ?? [], 'executiveSummary' => $executiveSummary ?? [], 'text' => $text ?? null, 'branding' => $branding ?? []])
+        </div>
 
         <footer>
             Wi-Fire Panel · Report di monitoraggio per {{ ($branding['display_name'] ?? null) ?: $report->customer->name }}
@@ -633,6 +752,59 @@
     <div id="single-pc-print-area"></div>
     @include('monitoring-reports.partials.v2-tutorial')
     <script>
+        // Dashboard a riquadri (14/09/2026): apre/chiude le .v2-modal-section
+        // esistenti già nel DOM (contenuto invariato, solo racchiuso in un
+        // contenitore nascosto di default via CSS) - stesso principio già
+        // usato da details.v2-user-modal per la modal della singola persona,
+        // ma qui su <div> semplici perché i blocchi da racchiudere sono
+        // sezioni intere già esistenti, non nativamente <details>.
+        (function () {
+            var backdrop = document.querySelector('[data-v2-modal-backdrop]');
+
+            function openModal(id) {
+                var modal = document.getElementById(id);
+                if (!modal || !modal.classList.contains('v2-modal-section')) return;
+                modal.classList.add('is-open');
+                if (backdrop) backdrop.classList.add('is-open');
+                document.body.classList.add('v2-modal-open');
+            }
+
+            function closeModal(modal) {
+                modal.classList.remove('is-open');
+                var stillOpen = document.querySelector('.v2-modal-section.is-open');
+                if (!stillOpen) {
+                    if (backdrop) backdrop.classList.remove('is-open');
+                    document.body.classList.remove('v2-modal-open');
+                }
+            }
+
+            function closeAllModals() {
+                document.querySelectorAll('.v2-modal-section.is-open').forEach(closeModal);
+            }
+
+            document.addEventListener('click', function (event) {
+                var opener = event.target.closest('[data-v2-modal-open]');
+                if (opener) {
+                    event.preventDefault();
+                    openModal(opener.getAttribute('data-v2-modal-open'));
+                    return;
+                }
+                var closer = event.target.closest('[data-v2-modal-close]');
+                if (closer) {
+                    var modal = closer.closest('.v2-modal-section');
+                    if (modal) closeModal(modal);
+                    return;
+                }
+                if (event.target === backdrop) {
+                    closeAllModals();
+                }
+            });
+
+            document.addEventListener('keydown', function (event) {
+                if (event.key === 'Escape') closeAllModals();
+            });
+        }());
+
         window.v2BootQueue = window.v2BootQueue || [];
         window.v2NumberQueue = window.v2NumberQueue || [];
         (function () {
