@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Admin;
 
 use App\Http\Controllers\Controller;
+use Carbon\Carbon;
 use Illuminate\Http\Request;
 use Illuminate\Support\Collection;
 use Illuminate\View\View;
@@ -95,7 +96,13 @@ class SystemLogController extends Controller
                     $entries->push($current);
                 }
                 $current = [
-                    'timestamp' => $matches['timestamp'],
+                    // config('app.timezone') è UTC (config/app.php): senza
+                    // conversione, la pagina mostrava orari con 1-2 ore di
+                    // scarto rispetto all'ora italiana - richiesto
+                    // esplicitamente il 14/09/2026.
+                    'timestamp' => Carbon::createFromFormat('Y-m-d\TH:i:s', str_replace(' ', 'T', $matches['timestamp']), 'UTC')
+                        ->timezone('Europe/Rome')
+                        ->format('d/m/Y H:i:s'),
                     'level' => strtolower($matches['level']),
                     'message' => $matches['message'],
                 ];
