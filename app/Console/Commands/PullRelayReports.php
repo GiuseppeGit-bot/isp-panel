@@ -117,11 +117,22 @@ class PullRelayReports extends Command
             // vedere ancora run_full_check=true all'agente, che nel
             // frattempo produce 2-3 report completi duplicati. Sincronizza
             // subito lo stato aggiornato per spegnere il comando sul proxy.
-            $syncExitCode = $this->callSilently('relay:sync-machines');
-            if ($syncExitCode !== self::SUCCESS) {
-                Log::warning('[RelayPull] sync immediato dopo import non riuscito', [
-                    'exit_code' => $syncExitCode,
-                ]);
+            //
+            // Doppia sicurezza (bug reale trovato il 14/09/2026): il try/
+            // catch qui non deve MAI mancare, anche se relay:sync-machines
+            // dovesse tornare a lanciare un'eccezione non gestita per
+            // qualunque motivo - non deve mai poter trascinare giù un
+            // import di report già riuscito.
+            try {
+                $syncExitCode = $this->callSilently('relay:sync-machines');
+                if ($syncExitCode !== self::SUCCESS) {
+                    Log::warning('[RelayPull] sync immediato dopo import non riuscito', [
+                        'exit_code' => $syncExitCode,
+                    ]);
+                }
+            } catch (Throwable $exception) {
+                report($exception);
+                $this->warn('Sync immediato dopo import fallito, verrà ritentato al prossimo giro: '.$exception->getMessage());
             }
         }
 
