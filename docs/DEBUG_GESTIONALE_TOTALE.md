@@ -145,6 +145,45 @@ sicuro farlo (il lucchetto lo impedisce comunque), ma il modo giusto
 per accelerare un catch-up resta alzare `--limit` (già fatto, tetto
 100) o pazientare, non moltiplicare i lanci.
 
+### Causa #11 (14/09/2026) — la coda cresceva davvero: Zabbix senza cache ✅ RISOLTO (commit `a7bb259`)
+Dopo il fix della Causa #10, log dello scheduler (`docker compose logs
+scheduler`) hanno mostrato la prova definitiva di un vero collo di
+bottiglia: **un solo ciclo di `relay:pull-reports --limit=100` ha
+impiegato oltre 21 minuti** per finire, invece del ~1 minuto atteso.
+Con il lucchetto della Causa #10 che impedisce (giustamente) le
+sovrapposizioni, il ritmo di smaltimento reale era quindi ~100 report
+ogni 21 minuti, non ogni minuto - più lento della velocità con cui gli
+agenti generano nuovi report, per questo la coda sul relay cresceva
+invece di scendere (osservato: 68 → 97 in 5 minuti).
+
+Causa reale: `enrichWithZabbix()` (chiamato da
+`MachineReportObserver::created()` per OGNI report accettato di un
+cliente con diagnostica di rete attiva - vedi anche Causa #9) rifaceva
+da zero l'intera interrogazione Zabbix (una chiamata HTTP per ogni host
+del gruppo, `findAllHostsInGroup()`/`findActiveProblemsForGroup()`/
+`findActivityHoursForGroup()` in `ZabbixApiService.php`) **senza
+nessuna cache**. La Causa #9 aveva tolto Zabbix dalla transazione
+database (giusto, risolveva i lock MySQL), ma quelle chiamate girano
+comunque nello STESSO processo PHP di `relay:pull-reports`, solo dopo
+il commit invece che prima - quindi bloccano ancora il comando stesso.
+Durante un recupero backlog, molti report dello stesso cliente vengono
+accettati in rapida successione: ognuno ripeteva da capo la stessa
+identica interrogazione Zabbix (stessi host, dati quasi identici).
+
+- Fix: cache di 5 minuti per sito (`Cache::remember`) sulle tre
+  chiamate costose in `ZabbixApiService.php`. I dati Zabbix in un
+  report non hanno mai bisogno di essere aggiornati al secondo.
+- Test nuovo: verifica che una seconda chiamata entro 5 minuti non
+  rifaccia richieste HTTP. `ZabbixApiServiceTest`: 15/15.
+- **Nota per il futuro**: non esiste un vero queue worker
+  (`queue:work`) nel `docker-compose.yml`, solo lo `scheduler`
+  (`schedule:work`) - `QUEUE_CONNECTION=database` è configurato e
+  alcuni Job (`GeocodeCustomerSiteJob`, `SyncCustomerToZammadJob`)
+  implementano già `ShouldQueue`, ma senza un worker attivo questi Job
+  probabilmente si accumulano nella tabella `jobs` senza mai essere
+  processati - da verificare separatamente, non toccato in questa
+  sessione.
+
 ---
 
 ## 1. Flusso dati: bot → proxy relay → gestionale Laravel
