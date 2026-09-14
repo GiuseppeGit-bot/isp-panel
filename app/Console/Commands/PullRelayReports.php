@@ -31,8 +31,11 @@ class PullRelayReports extends Command
         // moltiplica il picco di memoria necessario, superando il limite
         // di 128MB di default della CLI PHP. Non tocchiamo il limite
         // globale di php.ini (impatterebbe ogni comando artisan): lo
-        // alziamo solo qui, dove sappiamo che può servire.
-        ini_set('memory_limit', '256M');
+        // alziamo solo qui, dove sappiamo che può servire. Margine ampio
+        // (richiesto esplicitamente il 14/09/2026) per non dover
+        // ritoccare questo valore ad ogni report insolitamente pesante
+        // che si presenta in futuro.
+        ini_set('memory_limit', '2G');
 
         $relayUrl = rtrim((string) config('services.relay.url'), '/');
         $controlToken = (string) config('services.relay.control_token');
