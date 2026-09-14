@@ -75,6 +75,7 @@ class MachineReportObserver implements ShouldHandleEventsAfterCommit
         $report->loadMissing(['customer', 'machine']);
         UpdateMonthlyMonitoringReportJob::dispatch($report->customer, $report);
         $this->alertOnSecurityScanFindings($report);
+        $this->alertOnSecurityScanStatusThreats($report);
         $this->storeSecurityScanStatus($report);
         $this->suggestAssignedUsers($report);
 
@@ -171,6 +172,100 @@ class MachineReportObserver implements ShouldHandleEventsAfterCommit
                 new SystemAlertNotification(
                     level: 'critical',
                     title: 'Minaccia rilevata (Safety Scanner)',
+                    message: $message,
+                    url: route('clients.show', ['customer' => $report->customer_id]),
+                ),
+            );
+        }
+    }
+
+    /**
+     * BUG REALE trovato il 14/09/2026: con la pipeline nuova (WifireAgent.exe
+     * + monitor-local.ps1 sul singolo PC, non più il giro centralizzato da
+     * Domain Controller/vecchio run-safety-scanner.ps1), può succedere che
+     * data.security_scan_alerts arrivi vuoto anche quando Safety Scanner ha
+     * davvero trovato una minaccia - il risultato in quel caso arriva SOLO
+     * dentro data.security_scan_status.result = "threat". Prima di questa
+     * correzione alertOnSecurityScanFindings() (sopra) ignorava del tutto
+     * questo caso: lo stato veniva salvato su Machine (storeSecurityScanStatus,
+     * sotto) ma nessun SystemAlert critico veniva mai creato, quindi la
+     * minaccia non emergeva nella lista alert/nel Business Insight.
+     *
+     * Stessa gestione già esistente per security_scan_alerts, in aggiunta
+     * (mai al posto di): quella resta invariata, questa copre solo il caso
+     * in cui il risultato arriva esclusivamente da security_scan_status.
+     * Stessa chiave (source_type/source_id) usata da
+     * alertOnSecurityScanFindings() per lo stesso hostname/report - se un
+     * alert equivalente esiste già (arrivato da security_scan_alerts),
+     * firstOrCreate() lo ritrova invece di crearne un secondo: un solo
+     * alert per PC per report, da qualunque campo del payload arrivi il
+     * segnale.
+     *
+     * data.security_scan_status può arrivare sia come oggetto singolo (un
+     * PC, un esito - la forma usata dall'agente nuovo) sia come lista di
+     * oggetti per più host (la forma usata dal vecchio giro centralizzato
+     * da Domain Controller, vedi storeSecurityScanStatus() sotto, mai
+     * toccata qui) - normalizzata a lista in entrambi i casi.
+     */
+    private function alertOnSecurityScanStatusThreats(MachineReport $report): void
+    {
+        if (! ($report->customer?->security_scan_enabled ?? true)) {
+            return;
+        }
+
+        $rawStatus = data_get($report->payload, 'data.security_scan_status');
+        if ($rawStatus === null || $rawStatus === []) {
+            return;
+        }
+
+        $statuses = array_is_list($rawStatus) ? $rawStatus : [$rawStatus];
+        $customerName = $report->customer->name ?? 'cliente sconosciuto';
+
+        foreach ($statuses as $status) {
+            if (strtolower((string) data_get($status, 'result', '')) !== 'threat') {
+                continue;
+            }
+
+            $hostname = data_get($status, 'hostname') ?: ($report->machine->hostname ?? 'PC sconosciuto');
+            $scanTime = data_get($status, 'scan_time') ?: data_get($status, 'last_run_at');
+
+            $details = [];
+            if ($tool = data_get($status, 'tool')) {
+                $details[] = "Strumento: {$tool}";
+            }
+            if (($threatCount = data_get($status, 'threat_count')) !== null) {
+                $details[] = "Minacce rilevate: {$threatCount}";
+            }
+            if ($summary = data_get($status, 'summary')) {
+                $details[] = (string) $summary;
+            }
+
+            $message = "{$hostname} ({$customerName}): Safety Scanner ha segnalato una minaccia nel periodo analizzato.";
+            if ($details !== []) {
+                $message .= ' '.implode(' ', $details).'.';
+            }
+
+            $alert = SystemAlert::query()->firstOrCreate(
+                ['source_type' => "security_scan:{$hostname}", 'source_id' => $report->id],
+                [
+                    'customer_id' => $report->customer_id,
+                    'machine_id' => $report->machine_id,
+                    'severity' => 'critical',
+                    'title' => 'Minaccia rilevata',
+                    'message' => $message,
+                    'detected_at' => $scanTime ? Carbon::parse($scanTime) : now(),
+                ],
+            );
+
+            if (! $alert->wasRecentlyCreated) {
+                continue;
+            }
+
+            Notification::send(
+                AlertRecipients::forPermission('alerts.view'),
+                new SystemAlertNotification(
+                    level: 'critical',
+                    title: 'Minaccia rilevata',
                     message: $message,
                     url: route('clients.show', ['customer' => $report->customer_id]),
                 ),

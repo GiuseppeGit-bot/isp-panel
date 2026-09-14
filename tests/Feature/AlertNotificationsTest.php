@@ -137,6 +137,122 @@ class AlertNotificationsTest extends TestCase
     }
 
     /**
+     * BUG REALE corretto il 14/09/2026: con la pipeline nuova (WifireAgent.exe
+     * + monitor-local.ps1 sul singolo PC) può arrivare
+     * data.security_scan_status.result = "threat" con
+     * data.security_scan_alerts vuoto - prima di questa correzione nessun
+     * alert critico veniva creato in questo caso, la minaccia restava
+     * invisibile.
+     */
+    public function test_a_threat_result_in_security_scan_status_creates_a_critical_alert_even_without_a_matching_finding(): void
+    {
+        Notification::fake();
+
+        $root = User::factory()->create(['role' => 'root']);
+        $customer = Customer::factory()->create(['name' => 'De Vivo S.r.l.']);
+        $machine = Machine::query()->create([
+            'customer_id' => $customer->id,
+            'machine_id' => 'miriana-pc',
+            'hostname' => 'MIRIANA-PC',
+            'platform' => 'windows',
+        ]);
+
+        MachineReport::query()->create([
+            'customer_id' => $customer->id,
+            'machine_id' => $machine->id,
+            'payload' => ['data' => [
+                'security_scan_alerts' => [],
+                'security_scan_status' => [
+                    'hostname' => 'MIRIANA-PC',
+                    'result' => 'threat',
+                    'tool' => 'Microsoft Safety Scanner',
+                    'scan_time' => '2026-09-14T10:00:00Z',
+                    'threat_count' => 2,
+                    'summary' => 'Trovato Trojan:Win32/Wacatac',
+                ],
+            ]],
+        ]);
+
+        $alert = SystemAlert::query()->where('customer_id', $customer->id)->sole();
+        $this->assertSame('critical', $alert->severity);
+        $this->assertSame('Minaccia rilevata', $alert->title);
+        $this->assertStringContainsString('MIRIANA-PC', $alert->message);
+        $this->assertStringContainsString('Safety Scanner ha segnalato una minaccia nel periodo analizzato', $alert->message);
+        $this->assertStringContainsString('Trojan:Win32/Wacatac', $alert->message);
+        Notification::assertSentTo($root, SystemAlertNotification::class);
+    }
+
+    public function test_a_clean_result_in_security_scan_status_does_not_create_an_alert(): void
+    {
+        Notification::fake();
+
+        $customer = Customer::factory()->create();
+        $machine = Machine::query()->create([
+            'customer_id' => $customer->id, 'machine_id' => 'pc-clean', 'hostname' => 'PC-CLEAN', 'platform' => 'windows',
+        ]);
+
+        MachineReport::query()->create([
+            'customer_id' => $customer->id,
+            'machine_id' => $machine->id,
+            'payload' => ['data' => [
+                'security_scan_alerts' => [],
+                'security_scan_status' => ['hostname' => 'PC-CLEAN', 'result' => 'clean'],
+            ]],
+        ]);
+
+        $this->assertSame(0, SystemAlert::query()->where('customer_id', $customer->id)->count());
+    }
+
+    /** Nessun errore se il payload non porta affatto security_scan_status. */
+    public function test_a_report_without_security_scan_status_does_not_error(): void
+    {
+        $customer = Customer::factory()->create();
+        $machine = Machine::query()->create([
+            'customer_id' => $customer->id, 'machine_id' => 'pc-plain', 'hostname' => 'PC-PLAIN', 'platform' => 'windows',
+        ]);
+
+        MachineReport::query()->create([
+            'customer_id' => $customer->id,
+            'machine_id' => $machine->id,
+            'payload' => ['data' => ['zabbix_hosts' => [], 'zabbix_problems' => []]],
+        ]);
+
+        $this->assertSame(0, SystemAlert::query()->where('customer_id', $customer->id)->count());
+    }
+
+    /**
+     * Sia security_scan_alerts sia security_scan_status.result = "threat"
+     * per lo stesso PC/report: un solo alert, non due (stessa chiave
+     * source_type/source_id di alertOnSecurityScanFindings()).
+     */
+    public function test_a_threat_result_does_not_duplicate_an_alert_already_created_from_security_scan_alerts(): void
+    {
+        Notification::fake();
+
+        $customer = Customer::factory()->create();
+        $machine = Machine::query()->create([
+            'customer_id' => $customer->id, 'machine_id' => 'pc-both', 'hostname' => 'PC-BOTH', 'platform' => 'windows',
+        ]);
+
+        MachineReport::query()->create([
+            'customer_id' => $customer->id,
+            'machine_id' => $machine->id,
+            'payload' => ['data' => [
+                'security_scan_alerts' => [
+                    ['hostname' => 'PC-BOTH', 'detected_at' => now()->toIso8601String(), 'log_file' => 'x.log'],
+                ],
+                'security_scan_status' => ['hostname' => 'PC-BOTH', 'result' => 'threat'],
+            ]],
+        ]);
+
+        $alerts = SystemAlert::query()->where('customer_id', $customer->id)->get();
+        $this->assertCount(1, $alerts);
+        // L'alert esistente (arrivato da security_scan_alerts) resta quello
+        // che c'era, col suo titolo originale - non viene sovrascritto.
+        $this->assertSame('Minaccia rilevata (Safety Scanner)', $alerts->first()->title);
+    }
+
+    /**
      * Sotto-opzione del bot "sicurezza" (security_scan_enabled) disattivata
      * per il cliente: niente alert né stato Safety Scanner, anche se
      * l'agente continua a mandare quei dati (non sa quali moduli sono
