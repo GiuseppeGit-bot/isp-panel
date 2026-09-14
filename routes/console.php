@@ -27,8 +27,18 @@ Schedule::command('machines:detect-offline')->everyFifteenMinutes();
 
 // Il gestionale non riceve connessioni dall'esterno: contatta il relay
 // cloud in uscita, sincronizza le licenze e scarica la coda cifrata.
-Schedule::command('relay:sync-machines')->everyFiveMinutes()->withoutOverlapping();
-Schedule::command('relay:pull-reports')->everyMinute()->withoutOverlapping();
+//
+// withoutOverlapping() senza parametri tiene il lucchetto per 24 ORE di
+// default se il comando non lo rilascia in modo pulito - è quello che è
+// successo più volte a metà settembre 2026 (crash rari e "silenziosi",
+// senza un'eccezione PHP normale da catturare, quindi non evitabili con
+// try/catch) e ha lasciato relay:pull-reports fermo per giorni, richiedendo
+// uno sblocco manuale (`schedule:clear-cache`) ogni volta. Un'esecuzione
+// normale impiega al massimo qualche decina di secondi: una scadenza di
+// pochi minuti è più che sufficiente e fa sì che, nel peggiore dei casi, il
+// sistema si sblocchi DA SOLO al giro successivo invece di restare fermo.
+Schedule::command('relay:sync-machines')->everyFiveMinutes()->withoutOverlapping(5);
+Schedule::command('relay:pull-reports')->everyMinute()->withoutOverlapping(5);
 
 // Invia esclusivamente i report già approvati per i quali un approvatore
 // ha autorizzato esplicitamente una data di invio automatico. Una modifica
