@@ -9,6 +9,7 @@ use App\Models\MachineSecurityScanDay;
 use App\Models\SystemAlert;
 use App\Notifications\SystemAlertNotification;
 use App\Support\AlertRecipients;
+use Illuminate\Contracts\Events\ShouldHandleEventsAfterCommit;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Notification;
 
@@ -18,8 +19,25 @@ use Illuminate\Support\Facades\Notification;
  * su una macchina cliente invia un report con severity critical/warning -
  * altrimenti l'unico modo per accorgersene era aprire la scheda cliente e
  * controllare a mano.
+ *
+ * BUG REALE trovato il 14/09/2026: updateMonthlyReport->execute() (sotto)
+ * può chiamare Zabbix (UpdateMonthlyMonitoringReport::enrichWithZabbix())
+ * con UNA richiesta HTTP separata per OGNI host del gruppo Zabbix della
+ * sede (fino a 15 secondi di timeout ciascuna) - per un cliente con 20-30
+ * PC questo può bloccare per minuti. Questo observer scatta in modo
+ * sincrono su MachineReport::created(), che in PullRelayReports::
+ * storeReport() avviene DENTRO una DB::transaction() ancora aperta: se
+ * Zabbix è lento o irraggiungibile, la transazione restava bloccata per
+ * minuti tenendo il lock sulla riga `machines`, bloccando ogni altra
+ * scrittura sulla stessa tabella (osservato in produzione: lock a catena,
+ * transazioni "RUNNING" con query NULL per 150+ secondi, e infine
+ * "MySQL server has gone away" quando il timeout lato server MySQL scadeva
+ * prima che Zabbix rispondesse). ShouldHandleEventsAfterCommit rimanda
+ * l'intero observer a DOPO il commit della transazione che lo ha
+ * innescato: le chiamate a Zabbix restano lente quanto vogliono, ma non
+ * tengono più aperta nessuna transazione né nessun lock sul database.
  */
-class MachineReportObserver
+class MachineReportObserver implements ShouldHandleEventsAfterCommit
 {
     private const ALERT_SEVERITIES = ['critical', 'warning'];
 

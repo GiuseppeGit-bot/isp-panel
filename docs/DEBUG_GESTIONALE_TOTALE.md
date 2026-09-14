@@ -168,6 +168,38 @@ secondi prima di arrendersi).
   codice del test invece di un test che avrebbe sempre fallito per un
   limite dell'ambiente, non per un bug.
 
+### Causa #9 (confermata dai log di produzione, 14/09/2026) — Zabbix dentro la transazione ✅ RISOLTO (fix applicata, deploy in corso)
+Dopo il fix della Causa #8 i log continuavano a mostrare
+`Lock wait timeout exceeded` sullo stesso `insert into machine_reports`
+(riga 290/291 di `PullRelayReports.php`), stavolta anche dopo 3 retry -
+quindi non più un blip transitorio ma qualcosa che teneva il lock aperto
+per **minuti**, non secondi. Causa reale, architetturale: `MachineReport::
+created` fa scattare `MachineReportObserver::created()` in modo
+sincrono, DENTRO la `DB::transaction()` ancora aperta in
+`storeReport()`. L'observer chiama `UpdateMonthlyMonitoringReport::
+execute()` che, per i clienti con diagnostica di rete attiva, chiama
+Zabbix (`ZabbixApiService`) con **una richiesta HTTP separata per ogni
+singolo host del gruppo Zabbix della sede** (`findAllHostsInGroup()`,
+`findActivityHoursForGroup()`, `findActiveProblemsForGroup()`), ognuna
+con timeout fino a 15 secondi - per un cliente con 20-30 PC questo può
+bloccare la transazione per diversi minuti, tenendo il lock sulla riga
+`machines` e bloccando ogni altra scrittura sulla stessa tabella.
+Spiega ogni sintomo di lock visto in questa sessione, inclusi i due
+"MySQL server has gone away" causati per errore da `KILL` manuali su
+transazioni che in realtà erano ferme lì per questo motivo (non
+orfane/bloccate davvero).
+- Fix: `MachineReportObserver` ora implementa
+  `Illuminate\Contracts\Events\ShouldHandleEventsAfterCommit` - l'intero
+  observer (incluse le chiamate Zabbix) scatta solo DOPO il commit della
+  transazione che l'ha innescato, quindi non tiene più aperto nessun
+  lock sul database indipendentemente da quanto Zabbix sia lento.
+- Test: `PullRelayReportsTest` (10/10) e i test su `MachineReport`
+  (3/3) passano invariati con la fix applicata.
+- Commit: vedi log Git per l'hash esatto di questa modifica.
+- **Da confermare**: che il backlog di report in coda dreni davvero e
+  che non ricompaiano nuovi lock sulla tabella `machines` dopo il
+  deploy in produzione.
+
 ### Causa #6 — scritture non atomiche: report orfani ✅ RISOLTO (14/09/2026)
 Scoperta importante: `MachineReport::create()` e `$machine->update()` in
 `storeReport()` **non erano nella stessa transazione**. Confermato in
