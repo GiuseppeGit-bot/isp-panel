@@ -16,6 +16,7 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\Relation;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
+use Illuminate\Support\Enumerable;
 
 class UpdateMonthlyMonitoringReport
 {
@@ -414,9 +415,9 @@ class UpdateMonthlyMonitoringReport
     }
 
     /**
-     * @param  Collection<int, array<string, mixed>>  $hosts
+     * @param  Enumerable<int, array<string, mixed>>  $hosts
      */
-    private function averageMetric(Collection $hosts, string $metricKey): ?float
+    private function averageMetric(Enumerable $hosts, string $metricKey): ?float
     {
         $values = $hosts
             ->map(fn (array $host) => data_get($host, "metrics.{$metricKey}"))

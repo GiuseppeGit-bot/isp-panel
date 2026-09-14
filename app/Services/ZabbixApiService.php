@@ -325,8 +325,8 @@ class ZabbixApiService
             }
 
             $periodEnd = min($to, now());
-            $periodSeconds = max(0, $periodEnd->timestamp - $from->timestamp);
-            $days = max(1, $from->diffInDays($periodEnd) + 1);
+            $periodSeconds = (int) max(0, $periodEnd->timestamp - $from->timestamp);
+            $days = (int) max(1, $from->diffInDays($periodEnd) + 1);
 
             // Su TUTTI gli host che hanno il trigger, non solo quelli con
             // eventi: un host mai andato giù nel periodo non ha eventi
