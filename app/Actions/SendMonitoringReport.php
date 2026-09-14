@@ -85,7 +85,7 @@ class SendMonitoringReport
                     'exception' => $exception,
                 ]);
             }
-            $emailBody = view('emails.monitoring-report-sent', ['report' => $report, 'branding' => $document['branding']])->render();
+            $emailBody = view('emails.monitoring-report-sent', ['report' => $report, 'branding' => $document['branding'], 'sectionsConfig' => $document['sectionsConfig']])->render();
 
             // Evoluzione della gestione documentale (10/09/2026): il
             // documento resta sempre l'HTML autosufficiente, ma molti

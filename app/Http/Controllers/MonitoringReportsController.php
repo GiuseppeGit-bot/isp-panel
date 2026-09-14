@@ -5,7 +5,9 @@ namespace App\Http\Controllers;
 use App\Actions\ArchiveMonitoringReportRawData;
 use App\Actions\UpdateMonthlyMonitoringReport;
 use App\Http\Requests\UpdateReportCustomerSettingsRequest;
+use App\Models\AnalyticsSectionConfiguration;
 use App\Models\MonitoringReport;
+use App\Support\Analytics\AnalyticsConfigurationResolver;
 use App\Support\BrandingManager;
 use App\Support\BusinessInsightArchiver;
 use App\Support\BusinessInsightDocumentRenderer;
@@ -17,7 +19,7 @@ use Symfony\Component\HttpFoundation\StreamedResponse;
 
 class MonitoringReportsController extends Controller
 {
-    public function show(MonitoringReport $monitoringReport, BusinessInsightArchiver $archiver, BrandingManager $branding): View
+    public function show(MonitoringReport $monitoringReport, BusinessInsightArchiver $archiver, BrandingManager $branding, AnalyticsConfigurationResolver $sectionsConfig): View
     {
         $monitoringReport->load(['customer', 'preparer', 'approver', 'sender', 'autoSendAuthorizer']);
 
@@ -37,6 +39,10 @@ class MonitoringReportsController extends Controller
             // legge/scrive solo $monitoringReport->customer), qui si passa
             // solo il branding già risolto per il riepilogo compatto.
             'customerBranding' => $branding->resolve($monitoringReport->customer),
+            // Fase 2 "Attività utenti disattivabile" (14/09/2026): stato
+            // corrente della sezione per precompilare il checkbox in
+            // customer-settings.blade.php.
+            'sectionsConfig' => $sectionsConfig->resolve($monitoringReport->customer),
         ]);
     }
 
@@ -57,6 +63,24 @@ class MonitoringReportsController extends Controller
         $data = $request->validated();
         $section = $data['section'];
         unset($data['section']);
+
+        // Fase 2 "Attività utenti disattivabile" (14/09/2026): non è un
+        // campo di $customer ma una riga in analytics_section_configurations
+        // (stessa tabella/chiave "digital_activity" già letta da
+        // AnalyticsConfigurationResolver per l'intera pipeline Analytics) -
+        // codice/tabelle/dati della sezione restano intatti, si spegne
+        // solo la VISIBILITÀ nel prossimo report generato per questo
+        // cliente. Riattivarla in futuro significa solo cambiare di nuovo
+        // questo valore, nessun nuovo sviluppo.
+        if ($section === 'sections') {
+            AnalyticsSectionConfiguration::query()->updateOrCreate(
+                ['customer_id' => $customer->id, 'section_key' => 'digital_activity'],
+                ['enabled' => $request->boolean('digital_activity_enabled')],
+            );
+
+            return redirect()->route('monitoring-reports.show', $monitoringReport)
+                ->with('status', 'Sezioni del report aggiornate.');
+        }
 
         // Stessa normalizzazione di ClientsController::update() - un campo
         // colore HTML5 manda già il cancelletto, ma non ci si affida a

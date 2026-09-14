@@ -616,6 +616,12 @@
 
         @php
             $glance = $report->pc_status_summary ?? ['total' => 0, 'ok' => 0, 'medium' => 0, 'critical' => 0, 'nd' => 0];
+            // Fase 2 "Attività utenti disattivabile" (14/09/2026): stessa
+            // configurazione a sezioni già usata dalla pipeline Analytics
+            // (BusinessInsightDocumentRenderer::compose() la risolve una
+            // volta sola e la passa qui) - di default attiva se non
+            // configurata diversamente, mai una scelta cablata nel codice.
+            $digitalActivityEnabled = ($sectionsConfig ?? [])['digital_activity'] ?? true;
         @endphp
 
         {{-- Dashboard a riquadri (solo schermo - vedi @media print sopra):
@@ -636,12 +642,14 @@
                 <span class="v2-tile-caption">Tabella Salute PC, PC senza dati, Safety Scanner</span>
                 <span class="v2-tile-status v2-tile-status-{{ (($glance['nd'] ?? 0) > 0) ? 'warning' : 'ok' }}">{{ $glance['total'] ?? 0 }} postazioni</span>
             </button>
-            <button type="button" class="v2-tile" data-v2-modal-open="modal-activity">
-                <span class="v2-tile-icon">📊</span>
-                <span class="v2-tile-title">Attività PC</span>
-                <span class="v2-tile-caption">Ore rilevate e presenze per postazione</span>
-                <span class="v2-tile-status v2-tile-status-info">Andamento periodo</span>
-            </button>
+            @if ($digitalActivityEnabled)
+                <button type="button" class="v2-tile" data-v2-modal-open="modal-activity">
+                    <span class="v2-tile-icon">📊</span>
+                    <span class="v2-tile-title">Attività PC</span>
+                    <span class="v2-tile-caption">Attività digitale rilevata per postazione</span>
+                    <span class="v2-tile-status v2-tile-status-info">Andamento periodo</span>
+                </button>
+            @endif
             <button type="button" class="v2-tile" data-v2-modal-open="modal-comparison">
                 <span class="v2-tile-icon">🔁</span>
                 <span class="v2-tile-title">Confronto mensile</span>
@@ -693,17 +701,19 @@
             @include('monitoring-reports.partials.v2.technical-tables', ['report' => $report])
         </div>
 
-        <div id="modal-activity" class="v2-modal-section v2-section" data-v2-modal>
-            <div class="v2-modal-close-bar no-print"><button type="button" data-v2-modal-close aria-label="Chiudi">×</button></div>
-            <div class="chart-block v2-reveal" data-v2-animate="chart">
-                <table class="chart-row">
-                    <tr>
-                        <td>@include('monitoring-reports.partials.activity-histogram-chart', ['summary' => $report->activity_summary])</td>
-                    </tr>
-                </table>
+        @if ($digitalActivityEnabled)
+            <div id="modal-activity" class="v2-modal-section v2-section" data-v2-modal>
+                <div class="v2-modal-close-bar no-print"><button type="button" data-v2-modal-close aria-label="Chiudi">×</button></div>
+                <div class="chart-block v2-reveal" data-v2-animate="chart">
+                    <table class="chart-row">
+                        <tr>
+                            <td>@include('monitoring-reports.partials.activity-histogram-chart', ['summary' => $report->activity_summary])</td>
+                        </tr>
+                    </table>
+                </div>
+                @include('monitoring-reports.partials.presence-by-user', ['presence' => $report->presence_summary ?? [], 'text' => $text ?? null])
             </div>
-            @include('monitoring-reports.partials.presence-by-user', ['presence' => $report->presence_summary ?? [], 'text' => $text ?? null])
-        </div>
+        @endif
 
         <div id="modal-comparison" class="v2-modal-section v2-section" data-v2-modal>
             <div class="v2-modal-close-bar no-print"><button type="button" data-v2-modal-close aria-label="Chiudi">×</button></div>

@@ -35,11 +35,11 @@ class ExecutiveDashboardBuilder
      *     classifications: list<array{label: string, value: string, tier: string, icon: string, description: string}>,
      * }
      */
-    public function build(MonitoringReport $report): array
+    public function build(MonitoringReport $report, bool $digitalActivityEnabled = true): array
     {
         $previous = $this->previousReportFor($report);
-        $current = $this->rawKpis($report);
-        $previousRaw = $previous ? $this->rawKpis($previous) : null;
+        $current = $this->rawKpis($report, $digitalActivityEnabled);
+        $previousRaw = $previous ? $this->rawKpis($previous, $digitalActivityEnabled) : null;
 
         $currentScore = $this->formulas->digitalHealthScore($current);
         $previousScore = $previousRaw ? $this->formulas->digitalHealthScore($previousRaw) : null;
@@ -61,6 +61,25 @@ class ExecutiveDashboardBuilder
             'safety_scanner' => $this->kpi('Safety Scanner', $this->safetyScannerLabel($current['safety_scanner']), $this->formulas->safetyTier($current['safety_scanner']), null, null),
         ];
 
+        $classifications = [
+            ['label' => $this->text->resolve('scorecard.operations.title'), ...$this->operationsClassification($current)],
+            ['label' => $this->text->resolve('scorecard.health.title'), ...$this->healthClassification($current)],
+            ['label' => $this->text->resolve('scorecard.coverage.title'), ...$this->coverageClassification($current)],
+            ['label' => $this->text->resolve('scorecard.security.title'), ...$this->securityClassification($current)],
+            ['label' => $this->text->resolve('scorecard.anomalies.title'), ...$this->anomaliesClassification($current)],
+        ];
+
+        // Sezione "Attività utenti" disattivata (configurazione a sezioni,
+        // chiave "digital_activity"): niente dato utente deve comparire,
+        // non solo nel riquadro/modal dedicati ma anche qui, nella
+        // copertina direzionale sempre visibile - non un semplice "N/D"
+        // (il KPI/la card sparisce del tutto, come richiesto esplicitamente).
+        if (! $digitalActivityEnabled) {
+            unset($kpis['daily_activity'], $kpis['operating_window'], $kpis['inactivity_rate'], $kpis['users_with_anomalies']);
+            $hiddenLabels = [$this->text->resolve('scorecard.operations.title'), $this->text->resolve('scorecard.anomalies.title')];
+            $classifications = array_values(array_filter($classifications, fn (array $card): bool => ! in_array($card['label'], $hiddenLabels, true)));
+        }
+
         return [
             // Fase 1, revisione 10/09/2026: primo elemento che il cliente
             // vede, sopra a tutto il resto - una valutazione complessiva,
@@ -76,13 +95,7 @@ class ExecutiveDashboardBuilder
             // (es. "Software" o "AI Adoption") significa aggiungere un
             // elemento qui, il partial che le disegna già itera su
             // quello che trova - nessuna riscrittura della vista.
-            'classifications' => [
-                ['label' => $this->text->resolve('scorecard.operations.title'), ...$this->operationsClassification($current)],
-                ['label' => $this->text->resolve('scorecard.health.title'), ...$this->healthClassification($current)],
-                ['label' => $this->text->resolve('scorecard.coverage.title'), ...$this->coverageClassification($current)],
-                ['label' => $this->text->resolve('scorecard.security.title'), ...$this->securityClassification($current)],
-                ['label' => $this->text->resolve('scorecard.anomalies.title'), ...$this->anomaliesClassification($current)],
-            ],
+            'classifications' => $classifications,
             'whats_changed' => $this->whatsChanged($kpis),
             'needs_attention' => $this->needsAttention($current),
             'recommended_actions' => $this->recommendedActions($current),
@@ -192,14 +205,18 @@ class ExecutiveDashboardBuilder
     /**
      * @return array<string, mixed>
      */
-    private function rawKpis(MonitoringReport $report): array
+    private function rawKpis(MonitoringReport $report, bool $digitalActivityEnabled = true): array
     {
         $pc = $report->pc_status_summary ?? [];
         $total = (int) ($pc['total'] ?? 0);
         $nd = (int) ($pc['nd'] ?? 0);
         $communicating = max(0, $total - $nd);
 
-        $presence = collect($report->presence_summary ?? []);
+        // Sezione "Attività utenti" disattivata: nessun dato individuale
+        // entra nel calcolo, come se le sessioni non ci fossero - i dati
+        // grezzi RESTANO nel report (presence_summary/activity_summary non
+        // vengono toccati), solo non usati qui.
+        $presence = $digitalActivityEnabled ? collect($report->presence_summary ?? []) : collect();
         $days = $presence->flatMap(fn (array $user) => $user['days'] ?? []);
 
         return [
@@ -208,7 +225,7 @@ class ExecutiveDashboardBuilder
             'critical' => (int) ($pc['critical'] ?? 0),
             'nd' => $nd,
             'coverage' => $total > 0 ? round(($communicating / $total) * 100, 1) : null,
-            'daily_activity_minutes' => $this->activityMinutesPerDay($report),
+            'daily_activity_minutes' => $digitalActivityEnabled ? $this->activityMinutesPerDay($report) : null,
             'window_from' => $this->averageTimeOfDay($days->pluck('first_login')),
             'window_to' => $this->averageTimeOfDay($days->pluck('last_logout')),
             'inactivity_rate' => $this->inactivityRate($days),

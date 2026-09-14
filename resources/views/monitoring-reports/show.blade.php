@@ -199,7 +199,7 @@
          mentre si lavora sul report, non una seconda fonte. Sotto
          "Gestione del report" per rispettare la gerarchia richiesta: prima
          il report e il suo stato, poi la gestione, poi le configurazioni. --}}
-    @include('monitoring-reports.partials.customer-settings', ['customer' => $report->customer, 'customerBranding' => $customerBranding])
+    @include('monitoring-reports.partials.customer-settings', ['customer' => $report->customer, 'customerBranding' => $customerBranding, 'sectionsConfig' => $sectionsConfig])
 
     <div id="single-pc-print-area"></div>
 @endsection

@@ -3,6 +3,7 @@
 namespace App\Support;
 
 use App\Models\MonitoringReport;
+use App\Support\Analytics\AnalyticsConfigurationResolver;
 use App\Support\Analytics\AnalyticsContext;
 use App\Support\Analytics\BusinessInsightSectionPipeline;
 
@@ -28,6 +29,7 @@ class BusinessInsightDocumentRenderer
         private readonly ReportTextResolver $text,
         private readonly BrandingManager $branding,
         private readonly BusinessInsightSectionPipeline $sections,
+        private readonly AnalyticsConfigurationResolver $sectionsConfig,
     ) {}
 
     /**
@@ -42,7 +44,16 @@ class BusinessInsightDocumentRenderer
     {
         $report->loadMissing('customer');
 
-        $dashboard = $this->dashboardBuilder->build($report);
+        // Fase 2 "Attività utenti disattivabile" (14/09/2026): stessa
+        // configurazione a sezioni già usata dalla pipeline Analytics
+        // (chiave "digital_activity" - override per cliente, altrimenti
+        // globale, altrimenti attiva di default). Un solo punto la
+        // risolve, la vista e la mail la ricevono già pronta invece di
+        // interrogare di nuovo il DB.
+        $sectionsConfig = $this->sectionsConfig->resolve($report->customer);
+        $digitalActivityEnabled = $sectionsConfig['digital_activity'] ?? true;
+
+        $dashboard = $this->dashboardBuilder->build($report, $digitalActivityEnabled);
         $analyticsSections = $this->sections->build(AnalyticsContext::fromReport($report));
 
         return [
@@ -53,6 +64,7 @@ class BusinessInsightDocumentRenderer
             // Risultati strutturati della pipeline: la vista attuale non li
             // usa ancora direttamente, così l'HTML V1.1 resta invariato.
             'analyticsSections' => $analyticsSections,
+            'sectionsConfig' => $sectionsConfig,
         ];
     }
 
@@ -61,7 +73,7 @@ class BusinessInsightDocumentRenderer
      * incorporati) - usato da chi ha bisogno della stringa finale (invio
      * email, archiviazione nelle Cartelle), non di una View.
      *
-     * @return array{html: string, dashboard: array<string, mixed>, executiveSummary: list<string>, branding: array<string, mixed>}
+     * @return array{html: string, dashboard: array<string, mixed>, executiveSummary: list<string>, branding: array<string, mixed>, sectionsConfig: array<string, bool>}
      */
     public function render(MonitoringReport $report, ?string $documentHtml = null): array
     {
@@ -77,6 +89,7 @@ class BusinessInsightDocumentRenderer
             'dashboard' => $data['dashboard'],
             'executiveSummary' => $data['executiveSummary'],
             'branding' => $data['branding'],
+            'sectionsConfig' => $data['sectionsConfig'],
         ];
     }
 }

@@ -63,6 +63,24 @@
             </form>
         @endcan
     </details>
+    <details class="rounded-2xl border border-ink-100 bg-white p-5" @if(old('section') === 'sections') open @endif>
+        <summary class="cursor-pointer text-sm font-semibold text-ink-900">Sezioni del report</summary>
+        <p class="mt-3 text-sm text-ink-600">Disattiva una sezione per non mostrarla più nel report cliente (video e stampa) - i dati già raccolti non vengono cancellati e la sezione torna visibile non appena la riattivi.</p>
+        @can('clients.edit')
+            <form method="POST" action="{{ route('monitoring-reports.customer-settings', $report) }}" class="mt-4">
+                @csrf @method('PATCH')
+                <input type="hidden" name="section" value="sections">
+                <label class="flex items-start gap-3 text-sm text-ink-700">
+                    <input type="checkbox" name="digital_activity_enabled" value="1" class="mt-1" @checked(old('digital_activity_enabled', ($sectionsConfig ?? [])['digital_activity'] ?? true))>
+                    <span>
+                        <span class="block font-medium text-ink-900">Attività digitale rilevata</span>
+                        <span class="block text-ink-500">Riquadro "Attività PC", tabella per postazione e relativi indicatori nella sintesi. Terminologia prudente: nessun dato individuale viene presentato come controllo del personale.</span>
+                    </span>
+                </label>
+                <button class="mt-4 rounded-xl bg-brand-600 px-4 py-2 text-sm font-semibold text-white">Salva sezioni</button>
+            </form>
+        @endcan
+    </details>
     <details class="rounded-2xl border border-ink-100 bg-white p-5">
         <summary class="cursor-pointer text-sm font-semibold text-ink-900">Agente di monitoraggio</summary>
         <dl class="mt-4 grid gap-3 text-sm sm:grid-cols-2">

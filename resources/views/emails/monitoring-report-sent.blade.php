@@ -1,6 +1,10 @@
 @php
     $brandColor = ($branding['primary_color'] ?? null) ?: '#113ea8';
     $summary = $report->pc_status_summary ?? [];
+    // Fase 2 "Attività utenti disattivabile" (14/09/2026): la mail non
+    // deve citare la sezione se il cliente l'ha disattivata dalla
+    // configurazione - stessa chiave già usata dalla vista del report.
+    $digitalActivityEnabled = ($sectionsConfig ?? null)['digital_activity'] ?? true;
     $metrics = [
         ['PC monitorati', $summary['total'] ?? 0, '#eef4ff', $brandColor],
         ['Normale', $summary['ok'] ?? 0, '#e9f8ef', '#0e5c36'],
@@ -48,8 +52,10 @@
         <h2 style="margin:0 0 10px; font-size:16px; line-height:1.4;">Cosa trovi nel report</h2>
         <p style="margin:0 0 20px; color:#526075; font-size:14px; line-height:1.8;">
             • Stato delle postazioni monitorate<br>
-            • Attività Windows rilevate<br>
-            • Anomalie e indicazioni operative<br>
+            @if ($digitalActivityEnabled)
+                • Attività digitale rilevata<br>
+                • Anomalie e indicazioni operative<br>
+            @endif
             • Controlli Safety Scanner<br>
             • Dettagli tecnici e tabelle di approfondimento<br>
             <span style="font-size:12px;">Le sezioni dipendono dai dati disponibili e dalla configurazione del report.</span>
@@ -66,7 +72,13 @@
     {{-- Tutela sull'interpretazione dei dati (sprint tutele/tutorial V2,
          11/09/2026, sezione 1.4) - nota breve e discreta, non il testo
          completo della sezione finale del report. --}}
-    <tr><td style="padding:0 20px 18px; color:#8892a6; font-size:11px; line-height:1.6; font-style:italic;">Il report allegato contiene indicatori tecnici sullo stato delle postazioni, sulla copertura del monitoraggio e sui controlli di sicurezza. I dati di attività digitale devono essere interpretati come rilevazioni tecniche dei sistemi monitorati e non come misurazione diretta della produttività o della presenza del personale.</td></tr>
+    <tr><td style="padding:0 20px 18px; color:#8892a6; font-size:11px; line-height:1.6; font-style:italic;">
+        @if ($digitalActivityEnabled)
+            Il report allegato contiene indicatori tecnici sullo stato delle postazioni, sulla copertura del monitoraggio e sui controlli di sicurezza. I dati di attività digitale devono essere interpretati come rilevazioni tecniche dei sistemi monitorati e non come misurazione diretta della produttività o della presenza del personale.
+        @else
+            Il report allegato contiene indicatori tecnici sullo stato delle postazioni, sulla copertura del monitoraggio e sui controlli di sicurezza.
+        @endif
+    </td></tr>
 </table>
 <!--[if mso]></td></tr></table><![endif]-->
 </td></tr>
