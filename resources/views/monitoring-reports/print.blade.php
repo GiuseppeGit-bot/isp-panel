@@ -319,6 +319,7 @@
         .v2-hero-kicker { margin: 0 0 5px; font-size: 8pt; font-weight: 700; letter-spacing: .14em; text-transform: uppercase; opacity: .75; }
         .v2-hero h1 { font-size: 20pt; margin: 0; }
         .v2-hero-meta { margin: 5px 0 0; font-size: 10pt; opacity: .82; }
+        .v2-hero-period { align-self: end; font-size: 7.5pt; opacity: .7; white-space: nowrap; }
         .v2-section { scroll-margin-top: 86px; }
         .v2-hardware-value { display:block; font-size:7pt; line-height:1.4; font-weight:400; overflow-wrap:anywhere; }
         .v2-executive { padding: 24px 26px; border: 1px solid var(--v2-line); border-radius: 18px; background: var(--v2-surface); box-shadow: 0 8px 26px rgba(15,42,94,.06); }

@@ -1246,6 +1246,10 @@ class MonitoringReportWorkflowTest extends TestCase
         $html = view('monitoring-reports.print', ['report' => $report])->render();
 
         $this->assertStringContainsString('Periodo: Settembre 2026', $html);
+        // Richiesto esplicitamente il 14/09/2026: periodo di analisi
+        // preciso (date esatte, non solo mese/anno) in piccolo in basso a
+        // destra nell'intestazione - vedi .v2-hero-period.
+        $this->assertStringContainsString('Dal 01/09/2026 al 30/09/2026', $html);
         $this->assertStringContainsString('Generato il', $html);
         $this->assertStringContainsString('Wi-Fire Business Insight', $html);
         $this->assertStringContainsString('Report Direzionale', $html);

@@ -5,4 +5,5 @@
         <h1>{{ ($branding['display_name'] ?? null) ?: $report->customer->name }}</h1>
         <p class="v2-hero-meta">Periodo: {{ ucfirst($report->period_start->translatedFormat('F Y')) }}</p>
     </div>
+    <div class="v2-hero-period">Dal {{ $report->period_start->format('d/m/Y') }} al {{ $report->period_end->format('d/m/Y') }}</div>
 </section>
