@@ -1244,6 +1244,7 @@ class WindowsHostReportRenderer
             'cpu' => $this->percentOrNd($this->monthlyOrInstant($metrics, 'cpu_used_percent')),
             'cpu_tier' => $this->cpuUsedTier($this->monthlyOrInstant($metrics, 'cpu_used_percent')),
             'problems' => $problems === [] ? 'Non rilevati' : (string) count($problems),
+            'problems_detail' => $this->problemsDetail($problems),
             'problems_tier' => $this->problemsTier($problems),
             'description' => $description,
             'hardware' => array_filter(
@@ -1557,5 +1558,26 @@ class WindowsHostReportRenderer
         }
 
         return '<ul>'.$items->implode('').'</ul>';
+    }
+
+    private function problemsDetail(array $problems): string
+    {
+        if ($problems === []) {
+            return 'Nei dati disponibili non risultano note attive.';
+        }
+
+        $items = collect($problems)->take(6)->map(function (array $problem): string {
+            $clock = data_get($problem, 'clock');
+            $when = is_numeric($clock) ? date('d/m/Y H:i', (int) $clock) : 'data non disponibile';
+            $name = trim((string) (data_get($problem, 'name') ?: 'Segnalazione da verificare'));
+
+            return "{$name} ({$when})";
+        });
+
+        if (count($problems) > 6) {
+            $items->push('altre '.(count($problems) - 6).' segnalazioni tecniche');
+        }
+
+        return $items->implode('; ');
     }
 }

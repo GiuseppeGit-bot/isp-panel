@@ -147,7 +147,11 @@
         popover.querySelector('[data-insight-title]').textContent = rule.label + (context && target.dataset.insightKey !== 'status_pc' ? ' · ' + context : '');
         popover.querySelector('[data-insight-status]').textContent = statusLabels[severity] || 'Informativo';
         popover.querySelector('[data-insight-status]').className = 'v2-insight-status v2-insight-status-' + severity;
-        popover.querySelector('[data-insight-message]').textContent = rule.messages[severity] || '';
+        var message = rule.messages[severity] || '';
+        if (target.dataset.insightKey === 'active_problems' && target.dataset.insightDetail) {
+            message += '\n\nRilevazioni: ' + target.dataset.insightDetail;
+        }
+        popover.querySelector('[data-insight-message]').textContent = message;
         var actionText = rule.actions[severity];
         var actionEl = popover.querySelector('[data-insight-action]');
         if (actionText) { actionEl.innerHTML = '<strong>Azione:</strong> ' + actionText; actionEl.hidden = false; } else { actionEl.hidden = true; }

@@ -870,6 +870,30 @@ class WindowsHostReportRendererTest extends TestCase
         $this->assertStringContainsString('REGOLARE (rating 5/5)', $html);
     }
 
+    public function test_health_details_exposes_active_problem_text_for_the_v2_tutorial(): void
+    {
+        $payload = [
+            'hostname' => 'PC-ALERT',
+            'data' => [
+                'zabbix_hosts' => [[
+                    'hostid' => '1',
+                    'host' => 'PC-ALERT',
+                    'metrics' => ['disk_free_percent' => 50, 'ram_used_percent' => 30, 'cpu_used_percent' => 10],
+                ]],
+                'zabbix_problems' => [[
+                    'name' => 'Spazio disco basso',
+                    'clock' => 1_788_861_600,
+                    'hosts' => [['hostid' => '1']],
+                ]],
+            ],
+        ];
+
+        $details = $this->renderer()->healthDetails($payload);
+
+        $this->assertSame('1', $details[0]['problems']);
+        $this->assertStringContainsString('Spazio disco basso', $details[0]['problems_detail']);
+    }
+
     public function test_summary_counts_matches_the_rendered_table(): void
     {
         $payload = [
