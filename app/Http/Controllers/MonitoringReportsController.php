@@ -120,6 +120,18 @@ class MonitoringReportsController extends Controller
 
     public function regenerate(MonitoringReport $monitoringReport, UpdateMonthlyMonitoringReport $regenerateReport): RedirectResponse
     {
+        // BUG REALE trovato il 14/09/2026: "Allowed memory size of
+        // 134217728 bytes exhausted" (i 128MB di default PHP-FPM) su
+        // questa azione con macchine dal payload molto grande (es. log
+        // attività Windows con migliaia di eventi). Stesso identico
+        // problema già risolto per relay:pull-reports (vedi
+        // ini_set() lì) ma quella fix copre solo il comando CLI, non le
+        // richieste web - il limite di memoria di PHP-FPM è separato.
+        // Alzato solo qui, dove sappiamo che la rigenerazione può
+        // servirne parecchia (UpdateMonthlyMonitoringReport::regenerate()
+        // ricalcola tutto da capo, incluso l'arricchimento Zabbix).
+        ini_set('memory_limit', '1G');
+
         abort_if(in_array($monitoringReport->status, ['sending', 'sent'], true), 409, 'Un report già inviato non può essere rigenerato.');
 
         $regenerateReport->regenerate($monitoringReport);
