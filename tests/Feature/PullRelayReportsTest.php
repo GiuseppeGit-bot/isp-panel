@@ -93,15 +93,18 @@ class PullRelayReportsTest extends TestCase
         ];
     }
 
-    /** @return array<string, mixed> */
-    private function fakeQueuedReport(Machine $machine, string $uuid, ?string $generatedAt = null): array
+    /**
+     * @param  array<string, mixed>|null  $payload
+     * @return array<string, mixed>
+     */
+    private function fakeQueuedReport(Machine $machine, string $uuid, ?string $generatedAt = null, ?array $payload = null): array
     {
         $encrypted = $this->encryptForRelay([
             'report' => [
                 'report_type' => 'periodic',
                 'status' => 'received',
                 'summary' => [],
-                'payload' => ['ram_used_percent_avg' => 42],
+                'payload' => $payload ?? ['ram_used_percent_avg' => 42],
                 'severity' => null,
                 'generated_at' => $generatedAt ?? now()->toIso8601String(),
             ],
@@ -153,6 +156,75 @@ class PullRelayReportsTest extends TestCase
         Http::assertSent(fn (Request $request): bool => ! str_contains((string) $request->url(), 'acknowledge')
             || $request->hasHeader('Content-Type', 'application/json'));
         Http::assertSent(fn (Request $request): bool => $request->url() === 'http://relay.test/api/relay/control/machines/sync');
+    }
+
+    public function test_it_discards_a_report_too_soon_after_the_previous_one(): void
+    {
+        // Richiesto esplicitamente il 14/09/2026: rete di sicurezza contro
+        // il bug che faceva mandare un report completo ogni ~5 minuti
+        // invece che ogni data_collection_interval_hours (3 ore di
+        // default) - osservato in produzione decine di volte di fila per
+        // la stessa macchina. Due report a 10 minuti di distanza (ben
+        // sotto metà dei 180 minuti configurati): il secondo va scartato.
+        $customer = Customer::factory()->create(['data_collection_interval_hours' => 3]);
+        $machine = Machine::factory()->for($customer)->create();
+        $first = now()->subMinutes(10);
+        $second = now();
+
+        Http::fake([
+            'relay.test/api/relay/control/reports*' => Http::response([
+                'reports' => [
+                    $this->fakeQueuedReport($machine, 'uuid-early', $first->toIso8601String()),
+                    $this->fakeQueuedReport($machine, 'uuid-too-soon', $second->toIso8601String()),
+                ],
+            ], 200),
+            'relay.test/api/relay/control/reports/acknowledge' => Http::response(['acknowledged' => 2], 200),
+            'relay.test/api/relay/control/machines/sync' => Http::response(['status' => 'ok'], 200),
+        ]);
+
+        $this->artisan('relay:pull-reports')->assertExitCode(0);
+
+        $this->assertDatabaseHas('machine_reports', ['relay_uuid' => 'uuid-early']);
+        $this->assertDatabaseMissing('machine_reports', ['relay_uuid' => 'uuid-too-soon']);
+
+        // Scartato sì, ma "ultimo contatto" resta comunque aggiornato: la
+        // macchina è viva, solo il report è ridondante.
+        $machine->refresh();
+        $this->assertTrue($machine->last_seen_at->greaterThan(now()->subMinute()));
+    }
+
+    public function test_it_never_discards_a_report_with_security_scan_findings(): void
+    {
+        // Stessa situazione del test precedente (10 minuti di distanza),
+        // ma questa volta il secondo report ha trovato una minaccia col
+        // Safety Scanner - non deve mai essere scartato, indipendentemente
+        // da quanto è vicino al precedente.
+        $customer = Customer::factory()->create(['data_collection_interval_hours' => 3]);
+        $machine = Machine::factory()->for($customer)->create();
+        $first = now()->subMinutes(10);
+        $second = now();
+
+        Http::fake([
+            'relay.test/api/relay/control/reports*' => Http::response([
+                'reports' => [
+                    $this->fakeQueuedReport($machine, 'uuid-early-2', $first->toIso8601String()),
+                    $this->fakeQueuedReport($machine, 'uuid-threat', $second->toIso8601String(), [
+                        'data' => [
+                            'security_scan_alerts' => [
+                                ['hostname' => $machine->hostname, 'log_file' => 'threat.log'],
+                            ],
+                        ],
+                    ]),
+                ],
+            ], 200),
+            'relay.test/api/relay/control/reports/acknowledge' => Http::response(['acknowledged' => 2], 200),
+            'relay.test/api/relay/control/machines/sync' => Http::response(['status' => 'ok'], 200),
+        ]);
+
+        $this->artisan('relay:pull-reports')->assertExitCode(0);
+
+        $this->assertDatabaseHas('machine_reports', ['relay_uuid' => 'uuid-early-2']);
+        $this->assertDatabaseHas('machine_reports', ['relay_uuid' => 'uuid-threat']);
     }
 
     public function test_it_keeps_the_original_generation_time_when_importing_a_backlog_report(): void

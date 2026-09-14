@@ -189,6 +189,34 @@ class PullRelayReports extends Command
             throw new JsonException('Contenuto del report relay non valido.');
         }
 
+        $generatedAt = Carbon::parse($report['generated_at'] ?? $queuedReport['generated_at']);
+
+        // Richiesto esplicitamente il 14/09/2026: rete di sicurezza contro
+        // il bug (già corretto altrove, vedi callSilently('relay:sync-
+        // machines') sopra) che faceva mandare al bot un report completo
+        // ogni 5 minuti invece che ogni data_collection_interval_hours -
+        // se dovesse ripresentarsi, non deve più intasare la coda con
+        // decine di righe quasi identiche. Una minaccia trovata dal Safety
+        // Scanner (data.security_scan_alerts) NON viene mai scartata,
+        // indipendentemente da quanto è vicina al report precedente:
+        // quel dato non deve mai andare perso.
+        $hasSecurityFindings = collect(data_get($report['payload'], 'data.security_scan_alerts', []))->isNotEmpty();
+        if (! $hasSecurityFindings && $this->isTooSoonAfterPreviousReport($machine, $generatedAt)) {
+            $machine->update([
+                'status' => 'online',
+                'license_valid' => true,
+                'is_online' => true,
+                'last_seen_at' => now(),
+            ]);
+            Log::info('[RelayPull] report scartato: troppo vicino al precedente della stessa macchina', [
+                'relay_uuid' => $queuedReport['uuid'],
+                'machine_id' => $machine->machine_id,
+                'generated_at' => $generatedAt->toIso8601String(),
+            ]);
+
+            return;
+        }
+
         $pdfPath = null;
         if (filled($decoded['pdf_base64'] ?? null)) {
             $pdf = base64_decode((string) $decoded['pdf_base64'], true);
@@ -212,7 +240,7 @@ class PullRelayReports extends Command
         // scritture resta, il relay ripropone lo stesso report al giro
         // dopo (mai confermato) e un'esecuzione che non crasha le salva
         // entrambe insieme.
-        DB::transaction(function () use ($queuedReport, $report, $machine, $pdfPath): void {
+        DB::transaction(function () use ($queuedReport, $report, $machine, $pdfPath, $generatedAt): void {
             MachineReport::query()->create([
                 'relay_uuid' => $queuedReport['uuid'],
                 'customer_id' => $machine->customer_id,
@@ -223,7 +251,7 @@ class PullRelayReports extends Command
                 'payload' => $report['payload'],
                 'pdf_path' => $pdfPath,
                 'severity' => $report['severity'] ?? null,
-                'generated_at' => $report['generated_at'] ?? $queuedReport['generated_at'],
+                'generated_at' => $generatedAt,
                 'relay_received_at' => now(),
             ]);
 
@@ -239,8 +267,7 @@ class PullRelayReports extends Command
             // richiesta pendente e registra il mese (Machine::
             // shouldRunFullCheck()). Il prossimo relay:sync-machines
             // porterà il flag aggiornato al proxy.
-            $generatedAt = $report['generated_at'] ?? $queuedReport['generated_at'] ?? null;
-            $machine->markFullCheckCompleted($generatedAt === null ? null : Carbon::parse($generatedAt));
+            $machine->markFullCheckCompleted($generatedAt);
         });
 
         Log::info('[RelayPull] report salvato', [
@@ -249,5 +276,30 @@ class PullRelayReports extends Command
             'customer_id' => $machine->customer_id,
             'report_type' => $report['report_type'] ?? 'periodic',
         ]);
+    }
+
+    /**
+     * "Troppo vicino" = arrivato a meno di metà dell'intervallo configurato
+     * per il cliente (data_collection_interval_hours, default 3 ore -
+     * stesso valore usato da Machine::shouldRunFullCheck()) dall'ultimo
+     * report della STESSA macchina. Metà intervallo invece dell'intervallo
+     * intero: lascia margine per un giro leggermente anticipato senza
+     * scartare report legittimi, ma blocca comunque un flusso a raffica
+     * ogni 5 minuti come quello osservato il 14/09/2026.
+     */
+    private function isTooSoonAfterPreviousReport(Machine $machine, Carbon $generatedAt): bool
+    {
+        $intervalHours = $machine->customer?->data_collection_interval_hours ?? 3;
+        $previousReport = MachineReport::query()
+            ->where('machine_id', $machine->id)
+            ->where('generated_at', '<', $generatedAt)
+            ->latest('generated_at')
+            ->first();
+
+        if ($previousReport === null) {
+            return false;
+        }
+
+        return $previousReport->generated_at->diffInMinutes($generatedAt) < ($intervalHours * 60 / 2);
     }
 }
