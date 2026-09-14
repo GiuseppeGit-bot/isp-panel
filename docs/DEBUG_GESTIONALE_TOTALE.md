@@ -184,6 +184,43 @@ identica interrogazione Zabbix (stessi host, dati quasi identici).
   processati - da verificare separatamente, non toccato in questa
   sessione.
 
+### Causa #12 (14/09/2026) — "Rigenera" sul singolo report: 500, poi 504 ✅ RISOLTO (commit `030bb27`, `1ffba57`, `eb2c66e`)
+Terza faccia dello stesso problema di fondo (Causa #9/#11): l'azione
+"Rigenera" su un singolo `MonitoringReport` (`monitoring-reports/{id}/
+regenerate`) andava in `500 Server Error`, poi `504 Gateway Time-out`
+dopo i fix successivi - stessa causa architetturale delle Cause #9/#11
+(payload Zabbix/JSON pesanti), ma sul lato "vista un report" invece che
+"importa i report", quindi tre fix distinti in sequenza:
+1. **500 - `Allowed memory size of 134217728 bytes exhausted`**: il
+   limite di memoria di PHP-FPM (128MB) per le richieste web, mai
+   toccato dal fix CLI di `relay:pull-reports`. Fix: `ini_set(
+   'memory_limit', '1G')` dentro `regenerate()`.
+2. **500 - `Maximum execution time of 30 seconds exceeded`** (dentro il
+   cast JSON di Eloquent): nessuna configurazione PHP-FPM personalizzata
+   in questo progetto (immagine `php:8.3-fpm` base, senza pool custom) -
+   è il classico `max_execution_time` di php.ini. Fix: `set_time_limit(
+   0)` dentro `regenerate()`.
+3. **504 Gateway Time-out** (nginx, non più PHP): risolti i due limiti
+   sopra, la richiesta impiegava comunque troppo - causa REALE trovata
+   in `UpdateMonthlyMonitoringReport::withMonthlyHardwareAverages()`:
+   selezionava l'INTERA colonna `payload` (JSON) di ogni report storico
+   della macchina nel periodo solo per leggere due numeri (RAM/CPU) per
+   host Zabbix - con report dal log attività Windows da migliaia di
+   eventi (pesanti centinaia di KB l'uno) e decine/centinaia di report
+   accumulati per macchina dopo il backlog di oggi, un solo giro di
+   `regenerate()` trasferiva/decodificava megabyte di dati mai usati.
+   Fix: `JSON_EXTRACT(payload, '$.data.zabbix_hosts')` lato MySQL per
+   leggere solo il pezzo che serve, invece di tutto il payload.
+- Test nuovo (`MonitoringReportWorkflowTest`) verifica che la media
+  RAM/CPU resti corretta col nuovo approccio a query.
+- **Lezione**: ogni volta che un fix CLI (`ini_set` in
+  `PullRelayReports`) risolve un sintomo, controllare se lo stesso
+  identico problema esiste anche lato web - sono processi PHP separati
+  con limiti separati (memory_limit, max_execution_time), e nginx
+  aggiunge un TERZO limite (timeout del proxy) che nessun `ini_set` PHP
+  può aggirare - se la richiesta è genuinamente lenta, l'unica vera fix
+  è renderla più veloce, non alzare ancora un limite.
+
 ---
 
 ## 1. Flusso dati: bot → proxy relay → gestionale Laravel
