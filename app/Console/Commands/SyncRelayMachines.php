@@ -3,10 +3,10 @@
 namespace App\Console\Commands;
 
 use App\Models\Machine;
+use App\Support\RelayHttpClient;
 use Illuminate\Console\Attributes\Description;
 use Illuminate\Console\Attributes\Signature;
 use Illuminate\Console\Command;
-use Illuminate\Support\Facades\Http;
 use Throwable;
 
 #[Signature('relay:sync-machines')]
@@ -68,7 +68,7 @@ class SyncRelayMachines extends Command
             // non riesce a leggerlo correttamente - risponde comunque "ok"
             // ma i dati (incluso il flag run_full_check per "manda ora i
             // dati") non arrivano mai davvero agli agenti.
-            $response = Http::acceptJson()->asJson()
+            $response = RelayHttpClient::pending()->asJson()
                 ->withToken($controlToken)
                 ->connectTimeout(5)
                 ->timeout(20)

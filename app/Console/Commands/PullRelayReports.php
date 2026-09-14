@@ -5,11 +5,11 @@ namespace App\Console\Commands;
 use App\Models\Machine;
 use App\Models\MachineReport;
 use App\Support\RelayEnvelopeCryptor;
+use App\Support\RelayHttpClient;
 use Carbon\Carbon;
 use Illuminate\Console\Attributes\Description;
 use Illuminate\Console\Attributes\Signature;
 use Illuminate\Console\Command;
-use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Storage;
 use JsonException;
@@ -42,7 +42,7 @@ class PullRelayReports extends Command
             // response "failed" - va catturata qui, altrimenti il comando
             // crasha con eccezione non gestita (vedi troubleshooting
             // 11/09/2026, stesso problema già risolto per l'acknowledge).
-            $response = Http::acceptJson()
+            $response = RelayHttpClient::pending()
                 ->withToken($controlToken)
                 ->connectTimeout(5)
                 ->timeout(30)
@@ -99,7 +99,7 @@ class PullRelayReports extends Command
                 // mai il report dalla sua coda (resta "delivered_at IS
                 // NULL" per sempre, e il relay lo ripropone identico ad
                 // ogni giro senza generare mai un errore lato Laravel).
-                $acknowledgeResponse = Http::acceptJson()->asJson()
+                $acknowledgeResponse = RelayHttpClient::pending()->asJson()
                     ->withToken($controlToken)
                     ->timeout(20)
                     ->retry(3, 500)
