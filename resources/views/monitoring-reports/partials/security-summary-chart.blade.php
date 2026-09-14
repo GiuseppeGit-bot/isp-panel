@@ -8,7 +8,7 @@
 @if ($summary !== null)
     @php
         $stats = [
-            ['label' => 'Problemi attivi', 'value' => (int) ($summary['problems'] ?? 0), 'color' => '#b42318'],
+            ['label' => 'Rilevazioni attive', 'value' => (int) ($summary['problems'] ?? 0), 'color' => '#b42318'],
             ['label' => 'Avvisi SSL', 'value' => (int) ($summary['ssl_warnings'] ?? 0), 'color' => '#9b6200'],
             ['label' => 'Errori SSL', 'value' => (int) ($summary['ssl_errors'] ?? 0), 'color' => '#8f1b12'],
         ];

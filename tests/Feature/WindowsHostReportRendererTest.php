@@ -46,7 +46,7 @@ class WindowsHostReportRendererTest extends TestCase
                         'ram_tier' => 'ok',
                         'cpu' => '10.0%',
                         'cpu_tier' => 'ok',
-                        'problems' => 'Nessuno',
+                        'problems' => 'Non rilevati',
                         'problems_tier' => 'ok',
                         'description' => 'OK',
                         'hardware' => ['os' => 'Windows 11 Pro', 'disk_total_gb' => 200],
@@ -346,7 +346,7 @@ class WindowsHostReportRendererTest extends TestCase
         // del periodo, non come singola lettura) - "Disco libero" resta
         // invariato, è sempre l'ultima rilevazione, mai una media.
         $this->assertStringContainsString(
-            '<th>Nome</th><th>IP/DNS</th><th>Stato</th><th>Disco libero</th><th>RAM media</th><th>CPU media</th><th>Problemi attivi</th><th>Descrizione stato</th>',
+            '<th>Nome</th><th>IP/DNS</th><th>Stato</th><th>Disco libero</th><th>RAM media</th><th>CPU media</th><th>Note attive</th><th>Descrizione stato</th>',
             $html
         );
         $this->assertStringContainsString('<td>WIN-PROD-RDP</td>', $html);
@@ -465,7 +465,7 @@ class WindowsHostReportRendererTest extends TestCase
         $this->assertNotNull($switch);
         $this->assertSame('192.168.1.2', $switch['ip']);
         $this->assertSame('ok', $switch['status_tier']);
-        $this->assertSame('OK', $switch['status_label']);
+        $this->assertSame('Regolare', $switch['status_label']);
         $this->assertSame('1.2.0', $switch['firmware_current']);
         $this->assertSame('critical', $switch['firmware_tier']);
         $this->assertSame('Da aggiornare (ultima: 1.4.0)', $switch['firmware_label']);
@@ -865,9 +865,9 @@ class WindowsHostReportRendererTest extends TestCase
 
         $html = $this->renderer()->render($payload);
 
-        $this->assertStringContainsString('<td class="metric-ok">Nessuno</td>', $html);
+        $this->assertStringContainsString('<td class="metric-ok">Non rilevati</td>', $html);
         $this->assertStringContainsString('class="status-square-5">5</td>', $html);
-        $this->assertStringContainsString('OK (rating 5/5)', $html);
+        $this->assertStringContainsString('REGOLARE (rating 5/5)', $html);
     }
 
     public function test_summary_counts_matches_the_rendered_table(): void
@@ -1313,7 +1313,7 @@ class WindowsHostReportRendererTest extends TestCase
         $this->assertCount(1, $presence);
         $this->assertSame('DEVIVO\\mario.rossi', $presence[0]['user']);
         $this->assertSame('7h 30m', $presence[0]['total_hours']);
-        $this->assertSame('Perfetto (1/1)', $presence[0]['quality_label']);
+        $this->assertSame('Regolare (1/1)', $presence[0]['quality_label']);
         // Solo la sessione vera: gli eventi di sistema (sospensione ecc.)
         // sono un concetto per PC, non per persona - restano fuori da
         // questa vista (vedi il commento su presenceByUser()).

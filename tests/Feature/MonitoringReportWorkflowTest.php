@@ -1156,7 +1156,7 @@ class MonitoringReportWorkflowTest extends TestCase
                 'last' => '01/09/2026',
                 'total_hours' => '8h 0m',
                 'daily_average' => '8h 0m',
-                'quality_label' => 'Perfetto (1/1)',
+                'quality_label' => 'Regolare (1/1)',
                 'quality_tier' => 'ok',
                 'entries' => [[
                     'pc' => 'PC-MARIO', 'start' => '01/09/2026 07:00', 'end' => '01/09/2026 15:00',
@@ -1283,9 +1283,9 @@ class MonitoringReportWorkflowTest extends TestCase
         $user->givePermissionTo('monitoring_reports.view');
         $devices = [[
             'name' => 'Switch PoE UBNT', 'ip' => '192.168.1.2',
-            'status_tier' => 'ok', 'status_label' => 'OK',
+            'status_tier' => 'ok', 'status_label' => 'Regolare',
             'firmware_current' => '2.18', 'firmware_tier' => 'critical', 'firmware_label' => 'Da aggiornare (ultima: 7.23.4)',
-            'problems_tier' => 'ok', 'problems' => 'Nessuno',
+            'problems_tier' => 'ok', 'problems' => 'Non rilevati',
         ]];
         $report = MonitoringReport::factory()->create(['network_devices_summary' => $devices]);
 

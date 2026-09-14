@@ -30,19 +30,19 @@ class ReportMessageDefaults
             'executive_summary.general_status_nd_many' => ' {nd} computer non risultano attualmente correttamente monitorati.',
             'executive_summary.operations' => "L'attività digitale media rilevata è di {activity} al giorno.",
             'executive_summary.operations_with_inactivity' => "L'attività digitale media rilevata è di {activity} al giorno, con un'inattività stimata pari al {inactivity} del tempo osservato.",
-            'executive_summary.pc_health_ok' => 'Non sono state rilevate criticità tecniche significative sulle postazioni monitorate.',
+            'executive_summary.pc_health_ok' => 'Dai dati disponibili non emergono criticità tecniche significative sulle postazioni monitorate.',
             'executive_summary.pc_health_one' => 'Una postazione presenta una criticità tecnica che richiede verifica.',
             'executive_summary.pc_health_many' => '{critical} postazioni presentano criticità tecniche che richiedono verifica.',
-            'executive_summary.security_ok' => 'Il controllo di sicurezza (Safety Scanner) non ha rilevato minacce nel periodo.',
-            'executive_summary.security_warning' => 'Il controllo di sicurezza (Safety Scanner) ha rilevato una o più minacce, già risolte nel periodo.',
-            'executive_summary.security_critical' => 'Il controllo di sicurezza (Safety Scanner) ha rilevato minacce non ancora risolte: si consiglia verifica prioritaria.',
+            'executive_summary.security_ok' => 'Nei controlli Safety Scanner disponibili non risultano rilevazioni di sicurezza nel periodo.',
+            'executive_summary.security_warning' => 'I controlli Safety Scanner hanno prodotto una o più rilevazioni, indicate come risolte nel periodo.',
+            'executive_summary.security_critical' => 'I controlli Safety Scanner hanno prodotto rilevazioni non ancora indicate come risolte: si consiglia verifica prioritaria.',
             'executive_summary.trend' => 'Rispetto al periodo precedente, {parts}.',
             'executive_summary.trend_activity_part' => "l'attività digitale media è variata di {delta}",
             'executive_summary.trend_anomalies_part' => 'gli utenti con anomalie sono variati di {delta}',
             'executive_summary.recommended_actions' => 'Si consiglia di: {actions}.',
-            'executive_summary.action_verify_no_data' => "verificare le postazioni che non stanno inviando dati (alimentazione, connettività, stato dell'agente)",
+            'executive_summary.action_verify_no_data' => 'verificare le postazioni che non stanno inviando dati (alimentazione e connettività)',
             'executive_summary.action_check_critical' => 'controllare le postazioni segnalate come critiche',
-            'executive_summary.action_resolve_security' => 'risolvere le minacce di sicurezza ancora aperte',
+            'executive_summary.action_resolve_security' => 'verificare le rilevazioni di sicurezza ancora aperte',
 
             // --- Trend dei singoli KPI ---
             'trend.unchanged' => 'invariato rispetto al periodo precedente',
@@ -59,7 +59,7 @@ class ReportMessageDefaults
             // postazioni, mai la produttività o il rendimento delle persone).
             'scorecard.operations.title' => 'Livello di Attività Digitale',
             'scorecard.operations.ok.value' => 'REGOLARE',
-            'scorecard.operations.ok.description' => "Nessuna anomalia rilevata nell'attività digitale.",
+            'scorecard.operations.ok.description' => "Nei dati disponibili non emergono anomalie nell'attività digitale.",
             'scorecard.operations.medium.value' => 'DA VERIFICARE',
             'scorecard.operations.medium.description' => "Alcuni utenti mostrano un'attività digitale da verificare.",
             'scorecard.operations.critical.value' => 'CRITICA',
@@ -67,9 +67,9 @@ class ReportMessageDefaults
 
             'scorecard.health.title' => 'Salute infrastruttura PC',
             'scorecard.health.nd.value' => 'N/D',
-            'scorecard.health.nd.description' => 'Nessuna postazione monitorata nel periodo.',
+            'scorecard.health.nd.description' => 'Non risultano postazioni monitorate nel periodo.',
             'scorecard.health.ok.value' => 'BUONA',
-            'scorecard.health.ok.description' => 'Nessuna postazione presenta criticità tecniche.',
+            'scorecard.health.ok.description' => 'Dai dati disponibili non emergono criticità tecniche sulle postazioni.',
             'scorecard.health.medium.value' => 'DA VERIFICARE',
             'scorecard.health.medium.description' => 'Una parte limitata delle postazioni richiede un controllo.',
             'scorecard.health.critical.value' => 'CRITICA',
@@ -77,7 +77,7 @@ class ReportMessageDefaults
 
             'scorecard.coverage.title' => 'Copertura monitoraggio',
             'scorecard.coverage.ok.value' => 'BUONA',
-            'scorecard.coverage.ok.description' => 'La quasi totalità delle postazioni comunica correttamente.',
+            'scorecard.coverage.ok.description' => 'La quasi totalità delle postazioni risulta comunicante nei dati disponibili.',
             'scorecard.coverage.medium.value' => 'DA MIGLIORARE',
             'scorecard.coverage.medium.description' => 'Una parte delle postazioni non sta comunicando: verifica consigliata.',
             'scorecard.coverage.critical.value' => 'INSUFFICIENTE',
@@ -87,17 +87,17 @@ class ReportMessageDefaults
 
             'scorecard.security.title' => 'Sicurezza endpoint',
             'scorecard.security.ok.value' => 'REGOLARE',
-            'scorecard.security.ok.description' => 'Nessuna minaccia rilevata dal Safety Scanner nel periodo.',
+            'scorecard.security.ok.description' => 'Nei controlli Safety Scanner disponibili non risultano rilevazioni nel periodo.',
             'scorecard.security.medium.value' => 'DA VERIFICARE',
-            'scorecard.security.medium.description' => 'Minacce rilevate, già risolte nel periodo.',
+            'scorecard.security.medium.description' => 'Rilevazioni indicate come risolte nel periodo.',
             'scorecard.security.critical.value' => 'CRITICA',
-            'scorecard.security.critical.description' => 'Minacce rilevate non ancora risolte.',
+            'scorecard.security.critical.description' => 'Rilevazioni non ancora indicate come risolte.',
             'scorecard.security.nd.value' => 'N/D',
             'scorecard.security.nd.description' => 'Safety Scanner non ancora configurato per questo cliente.',
 
             'scorecard.anomalies.title' => 'Anomalie operative',
-            'scorecard.anomalies.ok.value' => 'NESSUNA',
-            'scorecard.anomalies.ok.description' => 'Nessuna anomalia operativa rilevata nel periodo.',
+            'scorecard.anomalies.ok.value' => 'NON RILEVATE',
+            'scorecard.anomalies.ok.description' => 'Nei dati disponibili non emergono anomalie operative nel periodo.',
             'scorecard.anomalies.medium.value' => '{count} DA VERIFICARE',
             'scorecard.anomalies.medium.description' => 'Alcuni utenti mostrano un comportamento digitale da verificare.',
 
@@ -108,12 +108,12 @@ class ReportMessageDefaults
             'needs_attention.critical_many' => '{critical} PC presentano criticità tecniche',
             'needs_attention.anomalies_one' => "1 utente mostra un'attività digitale da verificare",
             'needs_attention.anomalies_many' => "{count} utenti mostrano un'attività digitale da verificare",
-            'needs_attention.security_critical' => 'Safety Scanner ha rilevato minacce non ancora risolte',
+            'needs_attention.security_critical' => 'Safety Scanner mostra rilevazioni non ancora risolte',
 
-            'recommended_action.no_data' => "Verificare le postazioni che non stanno inviando dati (alimentazione, connettività, stato dell'agente).",
+            'recommended_action.no_data' => 'Verificare le postazioni che non stanno inviando dati (alimentazione e connettività).',
             'recommended_action.critical_one' => 'Controllare la postazione segnalata come critica.',
             'recommended_action.critical_many' => 'Controllare le postazioni segnalate come critiche.',
-            'recommended_action.security' => 'Risolvere le minacce di sicurezza rilevate dal Safety Scanner, ancora aperte.',
+            'recommended_action.security' => 'Verificare le rilevazioni di sicurezza indicate dal Safety Scanner come ancora aperte.',
             'recommended_action.anomalies' => 'Verificare gli utenti con attività digitale significativamente diversa dal solito.',
 
             // --- Header report ---
@@ -130,7 +130,7 @@ class ReportMessageDefaults
             // print.blade.php: $branding['disclaimer_text'] ha sempre la
             // precedenza).
             'disclaimer.final_title' => "Nota sull'interpretazione dei dati",
-            'disclaimer.final' => "Il Business Insight elabora dati tecnici provenienti dalle postazioni e dai sistemi monitorati con finalità di assistenza, sicurezza, continuità operativa e gestione dell'infrastruttura informatica.\n\nLe informazioni relative ad attività digitale, sessioni, accessi, inattività o utilizzo delle postazioni devono essere interpretate come indicatori tecnici e non come strumenti autonomi di valutazione della produttività, della presenza effettiva o della prestazione lavorativa dei singoli utenti.\n\nEventuali anomalie devono essere verificate nel contesto operativo reale, considerando assenze, riunioni, attività telefoniche, lavoro fuori postazione, problemi di rete, agent non comunicanti o dati incompleti.\n\nL'utilizzo del report deve avvenire nel rispetto delle informative privacy, delle policy aziendali e della normativa applicabile in materia di protezione dei dati personali e controlli a distanza.",
+            'disclaimer.final' => "Il Business Insight elabora dati tecnici provenienti dalle postazioni e dai sistemi monitorati con finalità di assistenza, sicurezza, continuità operativa e gestione dell'infrastruttura informatica.\n\nLe informazioni relative ad attività digitale, sessioni, accessi, inattività o utilizzo delle postazioni devono essere interpretate come indicatori tecnici e non come strumenti autonomi di valutazione della produttività, della presenza effettiva o della prestazione lavorativa dei singoli utenti.\n\nEventuali anomalie devono essere verificate nel contesto operativo reale, considerando assenze, riunioni, attività telefoniche, lavoro fuori postazione, problemi di rete, postazioni non comunicanti o dati incompleti.\n\nL'utilizzo del report deve avvenire nel rispetto delle informative privacy, delle policy aziendali e della normativa applicabile in materia di protezione dei dati personali e controlli a distanza.",
             // Nota breve email (sezione 1.4) - discreta, sotto il corpo
             // principale del messaggio.
             'disclaimer.email' => 'Il report allegato contiene indicatori tecnici sullo stato delle postazioni, sulla copertura del monitoraggio e sui controlli di sicurezza. I dati di attività digitale devono essere interpretati come rilevazioni tecniche dei sistemi monitorati e non come misurazione diretta della produttività o della presenza del personale.',

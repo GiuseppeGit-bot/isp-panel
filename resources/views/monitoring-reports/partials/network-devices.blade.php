@@ -18,7 +18,7 @@
                 <th>Stato</th>
                 <th>Firmware installato</th>
                 <th>Aggiornamento firmware</th>
-                <th>Problemi attivi</th>
+                <th>Note attive</th>
             </tr>
         </thead>
         <tbody>

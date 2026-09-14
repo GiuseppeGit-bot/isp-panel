@@ -531,7 +531,7 @@ class WindowsHostReportRenderer
             default => 'critical',
         };
         $qualityWord = match ($qualityTier) {
-            'ok' => 'Perfetto',
+            'ok' => 'Regolare',
             'medium' => 'Buono',
             'critical' => 'Da verificare',
             default => 'N/D',
@@ -911,7 +911,7 @@ class WindowsHostReportRenderer
 
         $score = max(1, min($score, 5));
         $label = match (true) {
-            $score >= 5 => 'OK',
+            $score >= 5 => 'REGOLARE',
             $score >= 3 => 'MEDIO',
             default => 'CRITICO',
         };
@@ -1003,7 +1003,7 @@ class WindowsHostReportRenderer
         $messages[] = match (true) {
             ! is_numeric($ramUsed) => 'Il dato sulla memoria RAM non è disponibile.',
             (float) $ramUsed >= 80 => 'La memoria RAM richiede attenzione.',
-            default => 'La memoria RAM risulta nella norma.',
+            default => 'Dai dati disponibili la memoria RAM appare regolare.',
         };
 
         // Solo se alto: un carico normale non aggiunge niente alla
@@ -1016,7 +1016,7 @@ class WindowsHostReportRenderer
         }
 
         if ($problems !== []) {
-            $messages[] = 'Sono presenti segnalazioni da verificare, riportate nella sezione problemi attivi.';
+            $messages[] = 'Sono presenti segnalazioni da verificare, riportate nelle note attive.';
         }
 
         return implode(' ', $messages);
@@ -1091,7 +1091,7 @@ class WindowsHostReportRenderer
             [$tier, $label] = match (true) {
                 $disabled => ['nd', 'Monitoraggio disattivato'],
                 $deviceProblems !== [] => ['critical', 'Problema rilevato'],
-                default => ['ok', 'OK'],
+                default => ['ok', 'Regolare'],
             };
 
             return [
@@ -1138,7 +1138,7 @@ class WindowsHostReportRenderer
      * valutazione vera (score non null) - quelli senza dati sufficienti
      * sono in una sezione a parte, vedi renderUnavailableSection(). Colonne:
      * Nome, IP/DNS, Stato (voto + quadrato colorato), Disco libero, RAM,
-     * CPU, Problemi attivi, Descrizione stato (per ultima: è il testo più
+     * CPU, Note attive, Descrizione stato (per ultima: è il testo più
      * lungo, meglio a fine riga). "Inattività"/"Media ore" tolte su
      * richiesta esplicita: valgono per l'intero periodo del report (fino a
      * un mese), non sono un dato "di oggi" come le altre colonne - restano
@@ -1161,7 +1161,7 @@ class WindowsHostReportRenderer
         // (11/09/2026), il cliente deve capire che sono due tipi di dato
         // diversi.
         $head = '<thead><tr><th>Nome</th><th>IP/DNS</th><th>Stato</th>'
-            .'<th>Disco libero</th><th>RAM media</th><th>CPU media</th><th>Problemi attivi</th><th>Descrizione stato</th></tr></thead>';
+            .'<th>Disco libero</th><th>RAM media</th><th>CPU media</th><th>Note attive</th><th>Descrizione stato</th></tr></thead>';
 
         $rows = collect($withData)->map(
             fn (array $item) => $this->renderHostRow($item[0], $item[1], $item[2], $item[3])
@@ -1243,7 +1243,7 @@ class WindowsHostReportRenderer
             'ram_tier' => $this->ramUsedTier($this->monthlyOrInstant($metrics, 'ram_used_percent')),
             'cpu' => $this->percentOrNd($this->monthlyOrInstant($metrics, 'cpu_used_percent')),
             'cpu_tier' => $this->cpuUsedTier($this->monthlyOrInstant($metrics, 'cpu_used_percent')),
-            'problems' => $problems === [] ? 'Nessuno' : (string) count($problems),
+            'problems' => $problems === [] ? 'Non rilevati' : (string) count($problems),
             'problems_tier' => $this->problemsTier($problems),
             'description' => $description,
             'hardware' => array_filter(
@@ -1541,7 +1541,7 @@ class WindowsHostReportRenderer
     private function problemsCell(array $problems): string
     {
         if ($problems === []) {
-            return 'Nessuno';
+            return 'Non rilevati';
         }
 
         $items = collect($problems)->take(4)->map(function (array $problem): string {
