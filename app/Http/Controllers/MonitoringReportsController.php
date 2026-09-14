@@ -132,6 +132,18 @@ class MonitoringReportsController extends Controller
         // ricalcola tutto da capo, incluso l'arricchimento Zabbix).
         ini_set('memory_limit', '1G');
 
+        // BUG REALE trovato il 14/09/2026, subito dopo la fix sopra:
+        // risolto l'errore di memoria, la stessa rigenerazione sbatteva
+        // subito dopo contro "Maximum execution time of 30 seconds
+        // exceeded" dentro il cast JSON di Eloquent - decodificare da solo
+        // il payload di un MachineReport con migliaia di eventi di
+        // attività Windows ci mette più di 30 secondi. Nessuna
+        // configurazione PHP-FPM personalizzata in questo progetto (vedi
+        // Dockerfile, immagine base senza pool custom) - è il classico
+        // max_execution_time di php.ini, non un limite duro di PHP-FPM:
+        // set_time_limit(0) qui lo disattiva solo per questa richiesta.
+        set_time_limit(0);
+
         abort_if(in_array($monitoringReport->status, ['sending', 'sent'], true), 409, 'Un report già inviato non può essere rigenerato.');
 
         $regenerateReport->regenerate($monitoringReport);
