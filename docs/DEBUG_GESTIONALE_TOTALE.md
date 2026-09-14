@@ -132,12 +132,12 @@ indagine.
 ### 🔲 Da fare / aperto
 - [ ] Monitorare per qualche giorno se il tentativo HTTP/1.1 (commit
       `7de797d`) riduce/elimina i crash `exit code [255]`.
-- [ ] Verificare che, con la Causa #6 risolta, i report "orfani" già
-      presenti nel database (creati PRIMA di questo fix, con macchina
-      mai aggiornata) vengano sanati: NON succede da soli, perché la
-      deduplicazione li salta per sempre. Potrebbe servire uno script una
-      tantum che trova i MachineReport più recenti di last_seen_at sulla
-      loro macchina e riallinea manualmente lo stato.
+- [x] Report "orfani" pre-fix sanati con `machines:reconcile-orphan-
+      reports` (commit `afa190e`) — eseguito il 14/09/2026 alle ~11:15:
+      **19 macchine riallineate** (da 0/31 a 19/31 online). Le rimanenti
+      12 offline sono probabilmente PC spenti o senza contatto recente
+      per davvero, non più un problema del gestionale - da verificare
+      caso per caso con l'utente se inatteso.
 - [ ] Se i crash `exit code [255]` continuano: isolare la causa esatta
       richiederebbe strumenti fuori dalla portata di PHP/Laravel (strace,
       core dump sul container) - da fare solo se il ritmo dovesse
