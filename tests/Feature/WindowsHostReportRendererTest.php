@@ -30,6 +30,37 @@ class WindowsHostReportRendererTest extends TestCase
         $this->assertStringNotContainsString('GiB', $legacy);
     }
 
+    public function test_v2_technical_section_does_not_render_the_repeated_hardware_detail_list(): void
+    {
+        $html = view('monitoring-reports.partials.v2-technical-sections', [
+            'report' => (object) [
+                'pc_status_summary' => [
+                    'details' => [[
+                        'name' => 'PC-HARDWARE',
+                        'ip' => '192.168.1.10',
+                        'score' => 5,
+                        'score_tier' => 'status-square-5',
+                        'disk' => '70.0%',
+                        'disk_tier' => 'ok',
+                        'ram' => '25.0%',
+                        'ram_tier' => 'ok',
+                        'cpu' => '10.0%',
+                        'cpu_tier' => 'ok',
+                        'problems' => 'Nessuno',
+                        'problems_tier' => 'ok',
+                        'description' => 'OK',
+                        'hardware' => ['os' => 'Windows 11 Pro', 'disk_total_gb' => 200],
+                    ]],
+                    'unavailable' => [],
+                ],
+                'security_scan_summary' => [],
+            ],
+        ])->render();
+
+        $this->assertStringNotContainsString('Hardware · PC-HARDWARE', $html);
+        $this->assertStringContainsString('PC-HARDWARE', $html);
+    }
+
     private function renderer(): WindowsHostReportRenderer
     {
         return app(WindowsHostReportRenderer::class);

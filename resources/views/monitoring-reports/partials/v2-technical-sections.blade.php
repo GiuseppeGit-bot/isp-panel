@@ -17,45 +17,6 @@
                 @endforeach
             </tbody>
         </table>
-        @foreach ($pcDetails as $pc)
-            @if (! empty($pc['hardware']))
-                <details class="v2-hardware-detail">
-                    <summary>Hardware · {{ $pc['name'] }}</summary>
-                    <table class="v2-semantic-table">
-                        <tbody>
-                            <tr><th>PC / IP</th><td>{{ $pc['name'] }} · {{ $pc['ip'] }}</td></tr>
-                            <tr><th>Stato</th><td>{{ $pc['score'] }}/5</td></tr>
-                            {{-- Chiarimento calcolo dati hardware (richiesto
-                                 esplicitamente, 11/09/2026): RAM/CPU
-                                 rappresentano la media REALE delle
-                                 rilevazioni del periodo (fino a "adesso" se
-                                 il mese non è ancora finito - vedi
-                                 UpdateMonthlyMonitoringReport::
-                                 withMonthlyHardwareAverages()), il Disco
-                                 resta l'ultima rilevazione - etichette
-                                 distinte apposta, mai la parola "media"
-                                 vicino al disco. --}}
-                            @foreach ([
-                                'ram_used_percent_avg' => 'RAM media del periodo',
-                                'cpu_used_percent_avg' => 'CPU media del periodo',
-                                'disk_free_percent' => 'Disco libero (ultima rilevazione)',
-                                'cpu_model' => 'Modello CPU', 'cpu_cores' => 'Processori rilevati (conteggio sorgente)',
-                                'cpu_threads' => 'Thread', 'cpu_frequency_mhz' => 'Frequenza CPU (MHz)',
-                                'architecture' => 'Architettura', 'ram_total_gb' => 'RAM totale (GiB)',
-                                'ram_used_gb' => 'RAM usata (GiB)', 'disk_total_gb' => 'Disco totale (GiB)',
-                                'disk_free_gb' => 'Disco libero (GiB)', 'disk_type' => 'Tipo disco',
-                                'os' => 'Sistema operativo', 'last_seen' => 'Ultima rilevazione',
-                                'agent_status' => 'Stato agente',
-                            ] as $key => $label)
-                                @if (isset($pc['hardware'][$key]) && $pc['hardware'][$key] !== '')
-                                    <tr><th>{{ $label }}</th><td>{{ str_ends_with($key, '_gb') && is_numeric($pc['hardware'][$key]) ? number_format($pc['hardware'][$key], 1, ',', '.') : $pc['hardware'][$key] }}</td></tr>
-                                @endif
-                            @endforeach
-                        </tbody>
-                    </table>
-                </details>
-            @endif
-        @endforeach
         @if (! empty($unavailable))
             <h3>PC senza dati ({{ count($unavailable) }})</h3>
             <table id="pc-without-data" class="health-table v2-compact-table v2-unavailable-table v2-semantic-table">
