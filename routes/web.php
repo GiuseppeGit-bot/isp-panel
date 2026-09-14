@@ -3,6 +3,7 @@
 use App\Http\Controllers\Admin\DaneaDatabaseController;
 use App\Http\Controllers\Admin\ReportMessagesController;
 use App\Http\Controllers\Admin\RolesController;
+use App\Http\Controllers\Admin\SystemLogController;
 use App\Http\Controllers\Admin\UsersController;
 use App\Http\Controllers\AssetsController;
 use App\Http\Controllers\Auth\MapController;
@@ -102,6 +103,9 @@ Route::middleware(['auth', 'verified'])->group(function () {
         Route::delete('/admin/report-messages/{key}', [ReportMessagesController::class, 'reset'])
             ->where('key', '.*')
             ->name('admin.report-messages.reset');
+
+        Route::get('/system/logs', [SystemLogController::class, 'index'])
+            ->name('system.logs.index');
 
         Route::get('/system/danea-database', [DaneaDatabaseController::class, 'index'])
             ->name('system.danea-database.index');

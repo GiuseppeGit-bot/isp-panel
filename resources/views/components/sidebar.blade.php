@@ -138,6 +138,13 @@
                     'active' => request()->routeIs('admin.report-messages.*'),
                     'rootOnly' => true,
                 ],
+                [
+                    'label' => 'Log',
+                    'icon' => 'document',
+                    'href' => route('system.logs.index'),
+                    'active' => request()->routeIs('system.logs.*'),
+                    'rootOnly' => true,
+                ],
             ],
         ],
     ];
