@@ -17,11 +17,71 @@ use Illuminate\Support\Facades\Storage;
 use JsonException;
 use Throwable;
 
-#[Signature('relay:pull-reports {--limit=25}')]
+#[Signature('relay:pull-reports {--limit=25} {--loop : Gira in continuo invece di uscire dopo un giro solo - vedi doc sopra handle()}')]
 #[Description('Scarica, verifica e importa nel gestionale i report cifrati presenti sul proxy cloud')]
 class PullRelayReports extends Command
 {
+    /**
+     * BUG DI PRODOTTO (non un bug di codice) trovato il 14/09/2026,
+     * richiesto esplicitamente dall'utente: "non ci deve stare neanche
+     * un secondo sul proxy". Lo scheduler girava una volta al minuto
+     * (routes/console.php, everyMinute()) - un report poteva quindi
+     * restare in coda sul relay fino a 60 secondi prima di essere
+     * scaricato, anche a sistema sano. `--loop` trasforma il comando da
+     * "un giro e esco" a un processo che non esce mai: prende il
+     * lucchetto UNA VOLTA SOLA all'avvio (non per ogni giro, altrimenti
+     * un altro processo potrebbe infilarsi tra un giro e l'altro) e lo
+     * tiene per tutta la vita del processo, ripetendo pull() in loop con
+     * una pausa breve tra un giro e l'altro SOLO quando la coda risulta
+     * vuota (se c'è del lavoro da fare, il giro successivo parte subito,
+     * senza aspettare). Va lanciato come processo a sé (vedi il servizio
+     * dedicato "relay-poller" in docker-compose.yml), non dallo
+     * scheduler - un comando "in loop" dentro schedule:work bloccherebbe
+     * per sempre ogni altro comando schedulato dopo di lui.
+     */
+    private const IDLE_SLEEP_SECONDS = 2;
+
+    /** Quanti report c'erano in coda nell'ultimo giro di pull() - letto da handleLoop() per decidere se aspettare prima del prossimo giro. */
+    private int $lastQueuedCount = 0;
+
     public function handle(RelayEnvelopeCryptor $cryptor): int
+    {
+        if ($this->option('loop')) {
+            return $this->handleLoop($cryptor);
+        }
+
+        return $this->handleOnce($cryptor);
+    }
+
+    private function handleLoop(RelayEnvelopeCryptor $cryptor): int
+    {
+        $lock = Cache::lock('relay-pull-reports-running', 3600);
+        if (! $lock->get()) {
+            $this->warn('Un\'altra esecuzione di relay:pull-reports è già in corso, esco subito.');
+
+            return self::SUCCESS;
+        }
+
+        try {
+            while (true) {
+                $this->pull($cryptor);
+                // Rinnova il lucchetto ad ogni giro invece di fidarsi
+                // solo dell'unica ora iniziale - un processo "--loop" per
+                // definizione non ha una durata prevedibile, non deve mai
+                // rischiare di scadere mentre gira ancora davvero (stessa
+                // categoria di bug della Causa #10/13, stavolta prevenuta
+                // invece che scoperta dopo).
+                $lock->get();
+                if ($this->lastQueuedCount === 0) {
+                    sleep(self::IDLE_SLEEP_SECONDS);
+                }
+            }
+        } finally {
+            $lock->release();
+        }
+    }
+
+    private function handleOnce(RelayEnvelopeCryptor $cryptor): int
     {
         // BUG REALE trovato il 14/09/2026: withoutOverlapping() nello
         // scheduler (routes/console.php) protegge SOLO le esecuzioni
@@ -38,6 +98,13 @@ class PullRelayReports extends Command
         // di esecuzione concorrente, schedulata o manuale che sia -
         // niente attesa: se un'altra esecuzione è già in corso, questa
         // esce subito invece di accodarsi.
+        //
+        // Nota: questo percorso "un giro solo" resta per compatibilità
+        // (test, lanci manuali puntuali) - lo scheduler di produzione usa
+        // ormai il servizio dedicato "relay-poller" con --loop (vedi
+        // handleLoop() sopra), non più Schedule::command() a cadenza
+        // fissa.
+        //
         // BUG REALE trovato il 14/09/2026, poche ore dopo l'introduzione
         // di questo lucchetto: il TTL era 300 secondi (5 minuti), ma
         // durante un recupero backlog il comando può impiegare
@@ -83,6 +150,14 @@ class PullRelayReports extends Command
         // che si presenta in futuro.
         ini_set('memory_limit', '2G');
 
+        // Azzerato subito: se questo giro fallisce prima di arrivare alla
+        // risposta del relay (non configurato, connessione rifiutata,
+        // HTTP fallito), handleLoop() deve comunque fare una pausa breve
+        // invece di ripartire a martellare un relay già in difficoltà -
+        // senza questo reset resterebbe il valore (magari > 0) dell'ULTIMO
+        // giro riuscito, facendo saltare la pausa proprio quando serve di più.
+        $this->lastQueuedCount = 0;
+
         $relayUrl = rtrim((string) config('services.relay.url'), '/');
         $controlToken = (string) config('services.relay.control_token');
         if ($relayUrl === '' || $controlToken === '') {
@@ -127,8 +202,15 @@ class PullRelayReports extends Command
             return self::FAILURE;
         }
 
+        $queuedReports = $response->json('reports', []);
+        // Letto da handleLoop() per decidere se aspettare prima del
+        // prossimo giro (0 = coda vuota, va bene una pausa breve) o
+        // ripartire subito (c'era del lavoro, probabile che ce ne sia
+        // ancora appena finito questo giro).
+        $this->lastQueuedCount = count($queuedReports);
+
         $acknowledged = [];
-        foreach ($response->json('reports', []) as $queuedReport) {
+        foreach ($queuedReports as $queuedReport) {
             try {
                 $plaintext = $cryptor->decryptString($queuedReport['envelope']);
                 if (! hash_equals(strtolower($queuedReport['content_sha256']), hash('sha256', $plaintext))) {

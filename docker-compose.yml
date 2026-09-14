@@ -117,6 +117,30 @@ services:
         command: php artisan schedule:work
         networks: [wifire]
 
+    # Scarica i report dal proxy relay IN CONTINUO invece che una volta al
+    # minuto (richiesto esplicitamente il 14/09/2026: "non ci deve stare
+    # neanche un secondo sul proxy" - con relay:pull-reports schedulato
+    # ogni minuto, un report poteva restare in coda sul relay fino a 60
+    # secondi anche a sistema sano). Processo dedicato e separato dallo
+    # scheduler apposta: "schedule:work" lancia un comando alla volta e
+    # aspetta che finisca prima del prossimo giro - un comando "--loop"
+    # che non esce mai bloccherebbe per sempre ogni altro comando
+    # schedulato dopo di lui (relay:sync-machines, machines:detect-
+    # offline, ecc.), quindi va isolato qui. Vedi PullRelayReports::
+    # handleLoop() per il lucchetto/pausa breve tra un giro e l'altro.
+    relay-poller:
+        build: .
+        container_name: wifire_relay_poller
+        restart: unless-stopped
+        working_dir: /var/www/html
+        volumes:
+            - .:/var/www/html
+        depends_on:
+            db:
+                condition: service_healthy
+        command: php artisan relay:pull-reports --limit=100 --loop
+        networks: [wifire]
+
     # Non gira mai da solo: serve solo per compilare CSS/JS (Vite) senza
     # dover installare Node.js sulla VM. Si usa una volta dopo il primo
     # avvio e ogni volta che cambia qualcosa in resources/.

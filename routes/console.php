@@ -47,16 +47,19 @@ Schedule::command('machines:detect-offline')->everyFifteenMinutes();
 // reale osservato invece che sotto.
 Schedule::command('relay:sync-machines')->everyFiveMinutes()->withoutOverlapping(5);
 
-// --limit=100 (il tetto massimo accettato sia dal comando che dal relay,
-// vedi PullRelayReports::handle()) invece del default 25: con il backlog
-// accumulato durante le interruzioni del 14/09/2026 (vedi
-// docs/DEBUG_GESTIONALE_TOTALE.md, Causa #8 e #9) il giro da 25 al minuto
-// smaltiva troppo lentamente i report scartati per dedup della stessa
-// manciata di macchine. Sicuro da alzare: ogni report, salvato o
-// scartato, resta un singolo giro di storeReport() già protetto da
-// DB::transaction(..., 3) e dall'observer ora fuori transazione
-// (ShouldHandleEventsAfterCommit).
-Schedule::command('relay:pull-reports --limit=100')->everyMinute()->withoutOverlapping(15);
+// relay:pull-reports NON è più schedulato qui (richiesto esplicitamente
+// il 14/09/2026: "non ci deve stare neanche un secondo sul proxy" - con
+// un giro al minuto, un report poteva restare in coda sul relay fino a
+// 60 secondi anche a sistema sano). Gira invece in continuo nel servizio
+// Docker dedicato "relay-poller" (`php artisan relay:pull-reports
+// --limit=100 --loop`, vedi docker-compose.yml e PullRelayReports::
+// handleLoop()) - un processo che non esce mai, incompatibile con
+// schedule:work (bloccherebbe ogni altro comando schedulato dopo di
+// lui). Storico prima di questo cambio: era Schedule::command(
+// 'relay:pull-reports --limit=100')->everyMinute()->withoutOverlapping
+// (15) - vedi commit precedenti per il perché di --limit=100 (Causa #8/
+// #9) e del lucchetto a 15 minuti (crash exit 255 da esecuzioni
+// sovrapposte).
 
 // Invia esclusivamente i report già approvati per i quali un approvatore
 // ha autorizzato esplicitamente una data di invio automatico. Una modifica

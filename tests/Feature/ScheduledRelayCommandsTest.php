@@ -14,10 +14,14 @@ class ScheduledRelayCommandsTest extends TestCase
      * crash raro e "silenzioso", non catturabile da try/catch, ha lasciato
      * relay:pull-reports fermo per giorni più volte). Una scadenza breve fa
      * sì che il sistema si sblocchi da solo al giro successivo - ma NON così
-     * breve da scadere mentre il comando sta ancora girando davvero: il
-     * 14/09/2026 una prima scadenza a 5 minuti su relay:pull-reports si è
-     * rivelata troppo corta rispetto a esecuzioni reali da 4-5 minuti (rete
-     * verso il relay lenta), causando esecuzioni sovrapposte.
+     * breve da scadere mentre il comando sta ancora girando davvero.
+     *
+     * relay:pull-reports non è più in questa lista dal 14/09/2026: non è
+     * più schedulato tramite Schedule::command() (gira in continuo nel
+     * servizio Docker dedicato "relay-poller", vedi PullRelayReports::
+     * handleLoop() e il suo lucchetto interno a parte), quindi
+     * withoutOverlapping() non lo riguarda più - resta solo
+     * relay:sync-machines qui.
      *
      * @return array<string, int>
      */
@@ -25,7 +29,6 @@ class ScheduledRelayCommandsTest extends TestCase
     {
         return [
             'relay:sync-machines' => 10,
-            'relay:pull-reports' => 20,
         ];
     }
 
@@ -35,10 +38,9 @@ class ScheduledRelayCommandsTest extends TestCase
         $maxExpiryByCommand = $this->maxExpectedExpiryByCommand();
 
         $relevantEvents = collect($schedule->events())
-            ->filter(fn ($event): bool => str_contains($event->command, 'relay:sync-machines')
-                || str_contains($event->command, 'relay:pull-reports'));
+            ->filter(fn ($event): bool => str_contains($event->command, 'relay:sync-machines'));
 
-        $this->assertCount(2, $relevantEvents, 'relay:sync-machines e relay:pull-reports devono essere entrambi schedulati.');
+        $this->assertCount(1, $relevantEvents, 'relay:sync-machines deve essere schedulato.');
 
         foreach ($relevantEvents as $event) {
             $matchedCommand = collect($maxExpiryByCommand)->keys()->first(fn (string $command): bool => str_contains($event->command, $command));
