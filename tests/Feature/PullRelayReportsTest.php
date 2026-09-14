@@ -177,6 +177,43 @@ class PullRelayReportsTest extends TestCase
         $this->assertTrue($machine->shouldRunFullCheck());
     }
 
+    public function test_it_does_not_leave_an_orphan_report_if_the_machine_update_fails(): void
+    {
+        // Riproduce il bug diagnosticato il 14/09/2026: MachineReport::
+        // create() e $machine->update() non erano nella stessa transazione.
+        // Osservato in produzione un crash "silenzioso" capitato
+        // esattamente tra le due scritture, che lasciava il report salvato
+        // per sempre con la macchina mai aggiornata (mai più corretto da
+        // nessuna esecuzione successiva, per via della deduplicazione su
+        // relay_uuid). Qui simuliamo lo stesso scenario con un'eccezione
+        // vera durante l'update: il report NON deve restare orfano.
+        $customer = Customer::factory()->create();
+        $machine = Machine::factory()->for($customer)->create([
+            'status' => 'offline',
+            'is_online' => false,
+        ]);
+
+        Machine::updating(function (Machine $updating) use ($machine): void {
+            if ($updating->is($machine)) {
+                throw new \RuntimeException('Crash simulato durante l\'aggiornamento della macchina.');
+            }
+        });
+
+        Http::fake([
+            'relay.test/api/relay/control/reports*' => Http::response([
+                'reports' => [$this->fakeQueuedReport($machine, 'uuid-orphan-check')],
+            ], 200),
+            'relay.test/api/relay/control/reports/acknowledge' => Http::response([], 200),
+            'relay.test/api/relay/control/machines/sync' => Http::response(['status' => 'ok'], 200),
+        ]);
+
+        $this->artisan('relay:pull-reports')->assertExitCode(0);
+
+        $this->assertDatabaseMissing('machine_reports', ['relay_uuid' => 'uuid-orphan-check']);
+        $machine->refresh();
+        $this->assertSame('offline', $machine->status);
+    }
+
     public function test_it_does_not_crash_when_acknowledge_fails(): void
     {
         // Riproduce il bug diagnosticato l'11/09/2026: un blip di rete verso

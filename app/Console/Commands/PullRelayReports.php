@@ -10,6 +10,7 @@ use Carbon\Carbon;
 use Illuminate\Console\Attributes\Description;
 use Illuminate\Console\Attributes\Signature;
 use Illuminate\Console\Command;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Storage;
 use JsonException;
@@ -198,19 +199,49 @@ class PullRelayReports extends Command
             Storage::disk('local')->put($pdfPath, $pdf);
         }
 
-        MachineReport::query()->create([
-            'relay_uuid' => $queuedReport['uuid'],
-            'customer_id' => $machine->customer_id,
-            'machine_id' => $machine->id,
-            'report_type' => $report['report_type'] ?? 'periodic',
-            'status' => $report['status'] ?? 'received',
-            'summary' => $report['summary'] ?? [],
-            'payload' => $report['payload'],
-            'pdf_path' => $pdfPath,
-            'severity' => $report['severity'] ?? null,
-            'generated_at' => $report['generated_at'] ?? $queuedReport['generated_at'],
-            'relay_received_at' => now(),
-        ]);
+        // BUG REALE trovato il 14/09/2026: il salvataggio del report e
+        // l'aggiornamento della macchina non erano nella stessa
+        // transazione. Osservato in produzione: un crash "silenzioso" (vedi
+        // docs/DEBUG_GESTIONALE_TOTALE.md) capitato esattamente tra
+        // MachineReport::create() e $machine->update() lasciava il report
+        // salvato per sempre ma la macchina mai aggiornata (last_seen_at
+        // fermo a giorni prima, status ancora offline), senza che nessuna
+        // esecuzione successiva se ne accorgesse mai (la deduplicazione su
+        // relay_uuid salta silenziosamente un report già presente). Ora è
+        // tutto atomico: se il crash capita a metà, NESSUNA delle due
+        // scritture resta, il relay ripropone lo stesso report al giro
+        // dopo (mai confermato) e un'esecuzione che non crasha le salva
+        // entrambe insieme.
+        DB::transaction(function () use ($queuedReport, $report, $machine, $pdfPath): void {
+            MachineReport::query()->create([
+                'relay_uuid' => $queuedReport['uuid'],
+                'customer_id' => $machine->customer_id,
+                'machine_id' => $machine->id,
+                'report_type' => $report['report_type'] ?? 'periodic',
+                'status' => $report['status'] ?? 'received',
+                'summary' => $report['summary'] ?? [],
+                'payload' => $report['payload'],
+                'pdf_path' => $pdfPath,
+                'severity' => $report['severity'] ?? null,
+                'generated_at' => $report['generated_at'] ?? $queuedReport['generated_at'],
+                'relay_received_at' => now(),
+            ]);
+
+            $machine->update([
+                'status' => 'online',
+                'license_valid' => true,
+                'is_online' => true,
+                'last_seen_at' => now(),
+                'last_report_at' => now(),
+            ]);
+            // Come per l'endpoint diretto /agent/report: un report arrivato
+            // dal relay è sempre la scansione completa - toglie la
+            // richiesta pendente e registra il mese (Machine::
+            // shouldRunFullCheck()). Il prossimo relay:sync-machines
+            // porterà il flag aggiornato al proxy.
+            $generatedAt = $report['generated_at'] ?? $queuedReport['generated_at'] ?? null;
+            $machine->markFullCheckCompleted($generatedAt === null ? null : Carbon::parse($generatedAt));
+        });
 
         Log::info('[RelayPull] report salvato', [
             'relay_uuid' => $queuedReport['uuid'] ?? null,
@@ -218,19 +249,5 @@ class PullRelayReports extends Command
             'customer_id' => $machine->customer_id,
             'report_type' => $report['report_type'] ?? 'periodic',
         ]);
-
-        $machine->update([
-            'status' => 'online',
-            'license_valid' => true,
-            'is_online' => true,
-            'last_seen_at' => now(),
-            'last_report_at' => now(),
-        ]);
-        // Come per l'endpoint diretto /agent/report: un report arrivato dal
-        // relay è sempre la scansione completa - toglie la richiesta
-        // pendente e registra il mese (Machine::shouldRunFullCheck()). Il
-        // prossimo relay:sync-machines porterà il flag aggiornato al proxy.
-        $generatedAt = $report['generated_at'] ?? $queuedReport['generated_at'] ?? null;
-        $machine->markFullCheckCompleted($generatedAt === null ? null : Carbon::parse($generatedAt));
     }
 }
