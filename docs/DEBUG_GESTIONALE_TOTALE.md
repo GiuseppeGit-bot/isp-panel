@@ -141,6 +141,33 @@ fino a 30+ minuti dopo.
   ancora in sospeso), oltre al caso Safety Scanner già gestito. Test
   dedicato in `PullRelayReportsTest`.
 
+### Causa #8 (confermata dai log di produzione, 14/09/2026) — lock MySQL su `machines` ✅ RISOLTO (commit `df18d4e`)
+Durante la verifica "sta funzionando?" della Causa #7, i log di
+produzione hanno mostrato **lo stesso identico report scartato ogni
+6 minuti per ore** invece di sparire dalla coda dopo il primo giro.
+Causa reale: `SQLSTATE[HY000]: 1205 Lock wait timeout exceeded` di
+MySQL durante l'update della riga `machines`, quasi certamente per
+scritture quasi contemporanee di altri comandi schedulati sulla
+stessa tabella (es. `machines:detect-offline` ogni 15 minuti).
+L'eccezione veniva catturata dal loop principale di
+`relay:pull-reports`, il report finiva loggato come "non importato" e
+**non veniva mai confermato al relay** - tornava identico in coda al
+giro successivo, potenzialmente all'infinito sulla stessa manciata di
+macchine sfortunate. Spiega anche i run da 5+ minuti visti nei log
+dello scheduler (ogni lock wait timeout MySQL aspetta fino a ~50
+secondi prima di arrendersi).
+- Fix: entrambi gli update della macchina in `storeReport()` (ramo di
+  scarto e blocco di salvataggio) passano ora per `DB::transaction(...,
+  3)` - Laravel riconosce nativamente questo messaggio come errore di
+  concorrenza transitorio e ripete automaticamente la transazione.
+- **Limite di test noto**: questo comportamento non è testabile con un
+  test feature perché `RefreshDatabase` avvolge ogni test in una
+  transazione esterna, rendendo la nostra `DB::transaction()` interna
+  un savepoint annidato - e Laravel non ritenta mai un savepoint
+  annidato su un errore di concorrenza (per design). Documentato nel
+  codice del test invece di un test che avrebbe sempre fallito per un
+  limite dell'ambiente, non per un bug.
+
 ### Causa #6 — scritture non atomiche: report orfani ✅ RISOLTO (14/09/2026)
 Scoperta importante: `MachineReport::create()` e `$machine->update()` in
 `storeReport()` **non erano nella stessa transazione**. Confermato in
