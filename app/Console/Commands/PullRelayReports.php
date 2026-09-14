@@ -207,12 +207,28 @@ class PullRelayReports extends Command
         $hasSecurityFindings = collect(data_get($report['payload'], 'data.security_scan_alerts', []))->isNotEmpty();
         $wasExplicitlyRequested = $machine->full_check_requested_at !== null;
         if (! $hasSecurityFindings && ! $wasExplicitlyRequested && $this->isTooSoonAfterPreviousReport($machine, $generatedAt)) {
-            $machine->update([
+            // BUG REALE trovato il 14/09/2026: questo update non era protetto
+            // da nessun retry. Osservato in produzione: `machines:detect-
+            // offline` (ogni 15 minuti) e altre esecuzioni quasi in
+            // parallelo di relay:pull-reports scrivono sulla stessa riga
+            // `machines`, causando occasionalmente un vero
+            // "SQLSTATE[HY000]: 1205 Lock wait timeout exceeded" di MySQL
+            // (fino a 50 secondi di attesa prima di arrendersi - spiega
+            // anche i run da 5+ minuti osservati nei log dello scheduler).
+            // Quando succedeva, l'eccezione risaliva al catch nel loop
+            // principale, il report finiva in "non importato" e NON veniva
+            // mai confermato al relay: restava in coda e si ripresentava
+            // identico ad ogni giro successivo, a volte per ore, sulla
+            // stessa manciata di macchine sfortunate. DB::transaction()
+            // con un numero di tentativi ritenta automaticamente l'intera
+            // closure sui lock/deadlock transitori di MySQL invece di
+            // arrendersi al primo colpo.
+            DB::transaction(fn () => $machine->update([
                 'status' => 'online',
                 'license_valid' => true,
                 'is_online' => true,
                 'last_seen_at' => now(),
-            ]);
+            ]), 3);
             Log::info('[RelayPull] report scartato: troppo vicino al precedente della stessa macchina', [
                 'relay_uuid' => $queuedReport['uuid'],
                 'machine_id' => $machine->machine_id,
@@ -245,6 +261,17 @@ class PullRelayReports extends Command
         // scritture resta, il relay ripropone lo stesso report al giro
         // dopo (mai confermato) e un'esecuzione che non crasha le salva
         // entrambe insieme.
+        //
+        // Il secondo argomento (3 tentativi) è la stessa rete di sicurezza
+        // spiegata sopra nel ramo di scarto: un vero "Lock wait timeout
+        // exceeded" di MySQL su questa riga machines (osservato in
+        // produzione il 14/09/2026, causato da altri comandi schedulati che
+        // scrivono sulla stessa tabella quasi in contemporanea) blocca
+        // solo QUESTO tentativo - Laravel lo riconosce come errore di
+        // concorrenza transitorio (vedi ConcurrencyErrorDetector) e riparte
+        // da capo automaticamente invece di arrendersi, lasciando il
+        // report "non importato" e destinato a ripresentarsi identico ad
+        // ogni giro successivo.
         DB::transaction(function () use ($queuedReport, $report, $machine, $pdfPath, $generatedAt): void {
             MachineReport::query()->create([
                 'relay_uuid' => $queuedReport['uuid'],
@@ -273,7 +300,7 @@ class PullRelayReports extends Command
             // shouldRunFullCheck()). Il prossimo relay:sync-machines
             // porterà il flag aggiornato al proxy.
             $machine->markFullCheckCompleted($generatedAt);
-        });
+        }, 3);
 
         Log::info('[RelayPull] report salvato', [
             'relay_uuid' => $queuedReport['uuid'] ?? null,

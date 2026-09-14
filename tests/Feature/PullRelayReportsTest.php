@@ -330,6 +330,21 @@ class PullRelayReportsTest extends TestCase
         $this->assertSame('offline', $machine->status);
     }
 
+    // NOTA (14/09/2026): il retry su "Lock wait timeout exceeded" aggiunto
+    // in PullRelayReports (DB::transaction(..., 3), bug reale confermato
+    // dai log di produzione - vedi docs/DEBUG_GESTIONALE_TOTALE.md) non è
+    // testabile qui con un test feature: RefreshDatabase avvolge ogni test
+    // in una transazione esterna, quindi la nostra DB::transaction()
+    // interna diventa una transazione annidata (savepoint) - e Laravel non
+    // ritenta MAI un savepoint annidato su un errore di concorrenza (per
+    // design esplicito in ManagesTransactions::handleTransactionException:
+    // "On a deadlock... we can't just retry the query"). Un tentativo di
+    // test in tal senso fallisce sempre al primo colpo indipendentemente
+    // dal numero di tentativi passato, non per un bug del codice ma per un
+    // limite strutturale dell'ambiente di test - stesso tipo di limite già
+    // documentato altrove in questa suite per l'assenza di ext-curl in
+    // locale.
+
     public function test_it_does_not_crash_when_acknowledge_fails(): void
     {
         // Riproduce il bug diagnosticato l'11/09/2026: un blip di rete verso
