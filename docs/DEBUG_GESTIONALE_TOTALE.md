@@ -98,11 +98,25 @@ ORA si auto-ripara da solo in 1-2 minuti grazie al mutex breve. Il
 sintomo originale (dati fermi per giorni) è risolto in modo solido;
 questo residuo è un limite noto, non più un'urgenza.
 
+### Tentativo di mitigazione (14/09/2026, commit `7de797d`)
+Creato `App\Support\RelayHttpClient` come punto unico di configurazione
+per tutte le chiamate al relay: forza HTTP/1.1 (invece di lasciare curl
+negoziare HTTP/2) e connessioni sempre fresche, mai riusate tra un
+tentativo e un retry. Ipotesi: multiplexing HTTP/2 + riuso di connessione
+su una VPN instabile con MTU ridotto (Tailscale) può corrompere lo stato
+interno di curl invece di restituire un errore PHP normale - compatibile
+con "mai un'eccezione loggata" osservato finora, ma **non verificato con
+prove dirette** (nessuno strumento per uno stack trace nativo a
+disposizione). Da monitorare se il conteggio di `exit code [255]` cala
+visibilmente nei prossimi giorni.
+
 ### 🔲 Da fare / aperto
-- [ ] (bassa priorità) Isolare la causa esatta del crash nativo
-      "silenzioso" richiederebbe strumenti fuori dalla portata di PHP/
-      Laravel (strace, core dump sul container) - da fare solo se il
-      ritmo dei crash dovesse peggiorare visibilmente.
+- [ ] Monitorare per qualche giorno se il tentativo HTTP/1.1 (commit
+      `7de797d`) riduce/elimina i crash `exit code [255]`.
+- [ ] Se non cambia nulla: isolare la causa esatta richiederebbe strumenti
+      fuori dalla portata di PHP/Laravel (strace, core dump sul
+      container) - da fare solo se il ritmo dei crash dovesse peggiorare
+      visibilmente, non prioritario col sintomo critico già risolto.
 - [ ] Verificare stabilità della connessione Tailscale gestionale ↔ relay
       nel lungo periodo (mai fatta un'indagine di rete approfondita, solo
       sintomi applicativi).
