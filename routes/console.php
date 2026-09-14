@@ -46,7 +46,17 @@ Schedule::command('machines:detect-offline')->everyFifteenMinutes();
 // comunque molto meno delle 24 ore di default, ma stanno sopra al tempo
 // reale osservato invece che sotto.
 Schedule::command('relay:sync-machines')->everyFiveMinutes()->withoutOverlapping(5);
-Schedule::command('relay:pull-reports')->everyMinute()->withoutOverlapping(15);
+
+// --limit=100 (il tetto massimo accettato sia dal comando che dal relay,
+// vedi PullRelayReports::handle()) invece del default 25: con il backlog
+// accumulato durante le interruzioni del 14/09/2026 (vedi
+// docs/DEBUG_GESTIONALE_TOTALE.md, Causa #8 e #9) il giro da 25 al minuto
+// smaltiva troppo lentamente i report scartati per dedup della stessa
+// manciata di macchine. Sicuro da alzare: ogni report, salvato o
+// scartato, resta un singolo giro di storeReport() già protetto da
+// DB::transaction(..., 3) e dall'observer ora fuori transazione
+// (ShouldHandleEventsAfterCommit).
+Schedule::command('relay:pull-reports --limit=100')->everyMinute()->withoutOverlapping(15);
 
 // Invia esclusivamente i report già approvati per i quali un approvatore
 // ha autorizzato esplicitamente una data di invio automatico. Una modifica
