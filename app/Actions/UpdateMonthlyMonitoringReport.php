@@ -392,14 +392,26 @@ class UpdateMonthlyMonitoringReport
         // arrivare fino al giorno/ora di generazione del report". Stesso
         // principio già usato per activity_period_to sopra in
         // enrichWithZabbix().
+        // BUG REALE trovato il 14/09/2026: questa query selezionava
+        // l'intera colonna `payload` (JSON, casta automaticamente da
+        // Eloquent) per OGNI report storico della macchina nel periodo,
+        // solo per leggere due numeri (ram/cpu) per host - inclusi i
+        // report con il log attività Windows da migliaia di eventi
+        // (vedi Causa #9/#11 in docs/DEBUG_GESTIONALE_TOTALE.md), pesanti
+        // anche centinaia di KB l'uno. Con decine/centinaia di report
+        // accumulati per macchina (backlog del 14/09/2026), la
+        // rigenerazione di un solo Business Insight ha superato il
+        // timeout di nginx (504) - non un limite arbitrario, un vero
+        // trasferimento/decodifica di megabyte di dati mai usati.
+        // JSON_EXTRACT lato MySQL prende solo `data.zabbix_hosts`
+        // (piccolo) invece di tutto il payload: niente più giro a vuoto.
         $historyHosts = MachineReport::query()
             ->where('customer_id', $source->customer_id)
             ->where('machine_id', $source->machine_id)
             ->whereBetween('generated_at', [$periodStart, $periodEnd->copy()->endOfDay()->min(now())])
-            ->select(['payload'])
+            ->selectRaw("JSON_EXTRACT(payload, '$.data.zabbix_hosts') as zabbix_hosts_json")
             ->cursor()
-            ->pluck('payload')
-            ->flatMap(fn (?array $historyPayload) => data_get($historyPayload, 'data.zabbix_hosts', []));
+            ->flatMap(fn (MachineReport $row): array => json_decode((string) $row->zabbix_hosts_json, true) ?? []);
 
         foreach ($hosts as $index => $host) {
             $hostName = (string) (data_get($host, 'name') ?: data_get($host, 'host'));

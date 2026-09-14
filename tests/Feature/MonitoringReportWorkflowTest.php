@@ -458,6 +458,65 @@ class MonitoringReportWorkflowTest extends TestCase
         $this->assertStringContainsString('<td class="metric-ok">10.0%</td>', $documentHtml);
     }
 
+    public function test_the_monthly_hardware_average_reads_only_the_zabbix_hosts_json_not_the_whole_payload(): void
+    {
+        // BUG REALE trovato il 14/09/2026: withMonthlyHardwareAverages()
+        // selezionava l'intera colonna `payload` (JSON) di OGNI report
+        // storico della macchina nel periodo solo per leggere due numeri
+        // per host - con report dal log attività Windows da migliaia di
+        // eventi (pesanti anche centinaia di KB), rigenerare un Business
+        // Insight con molti report accumulati ha superato il timeout di
+        // nginx (504). Passato a JSON_EXTRACT lato MySQL per leggere solo
+        // `data.zabbix_hosts` - questo test verifica che il calcolo della
+        // media resti corretto col nuovo approccio, non solo che sia più
+        // veloce.
+        $customer = Customer::factory()->create();
+        CustomerSite::factory()->for($customer)->create([
+            'zabbix_url' => 'http://zabbix.internal/api_jsonrpc.php',
+            'zabbix_host_group' => 'De Vivo s.r.l.',
+        ]);
+        $machine = Machine::query()->create([
+            'customer_id' => $customer->id,
+            'machine_id' => 'win-prod-rdp',
+            'hostname' => 'WIN-PROD-RDP',
+            'platform' => 'windows',
+        ]);
+
+        $zabbixHost = fn (float $ram, float $cpu): array => [[
+            'hostid' => '101', 'host' => 'WIN-PROD-RDP', 'name' => 'WIN-PROD-RDP', 'status' => '0',
+            'interfaces' => [['ip' => '192.168.16.106', 'type' => '1']], 'groups' => [],
+            'is_network_device' => false,
+            'metrics' => ['ram_used_percent' => $ram, 'cpu_used_percent' => $cpu],
+        ]];
+
+        // Report più vecchio nello stesso periodo, con dati Zabbix già
+        // incorporati nel payload grezzo (come farebbe un agente con
+        // accesso diretto a Zabbix) - enrichWithZabbix() li usa così come
+        // sono, senza rifare la chiamata HTTP (vedi il controllo
+        // "! empty(...zabbix_hosts)" in ZabbixApiService/enrichWithZabbix).
+        MachineReport::query()->create([
+            'customer_id' => $customer->id,
+            'machine_id' => $machine->id,
+            'payload' => ['hostname' => 'WIN-PROD-RDP', 'data' => ['zabbix_hosts' => $zabbixHost(50.0, 20.0), 'zabbix_problems' => []]],
+            'generated_at' => now()->subDays(5),
+        ]);
+
+        // Report più recente, con valori diversi: la media dei due deve
+        // essere (50+70)/2=60.0 per la RAM e (20+30)/2=25.0 per la CPU.
+        MachineReport::query()->create([
+            'customer_id' => $customer->id,
+            'machine_id' => $machine->id,
+            'payload' => ['hostname' => 'WIN-PROD-RDP', 'data' => ['zabbix_hosts' => $zabbixHost(70.0, 30.0), 'zabbix_problems' => []]],
+            'generated_at' => now(),
+        ]);
+
+        $report = MonitoringReport::query()->where('customer_id', $customer->id)->sole();
+        $documentHtml = app(BusinessInsightArchiver::class)->readArchivedHtml($report) ?? '';
+
+        $this->assertStringContainsString('60.0%', $documentHtml);
+        $this->assertStringContainsString('25.0%', $documentHtml);
+    }
+
     public function test_a_machine_report_still_computes_the_activity_summary_for_the_fixed_chart(): void
     {
         // "Media ore" non è più una colonna della tabella PC (tolta su
