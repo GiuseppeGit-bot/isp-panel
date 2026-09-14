@@ -33,12 +33,20 @@ Schedule::command('machines:detect-offline')->everyFifteenMinutes();
 // successo più volte a metà settembre 2026 (crash rari e "silenziosi",
 // senza un'eccezione PHP normale da catturare, quindi non evitabili con
 // try/catch) e ha lasciato relay:pull-reports fermo per giorni, richiedendo
-// uno sblocco manuale (`schedule:clear-cache`) ogni volta. Un'esecuzione
-// normale impiega al massimo qualche decina di secondi: una scadenza di
-// pochi minuti è più che sufficiente e fa sì che, nel peggiore dei casi, il
-// sistema si sblocchi DA SOLO al giro successivo invece di restare fermo.
+// uno sblocco manuale (`schedule:clear-cache`) ogni volta.
+//
+// BUG REALE trovato il 14/09/2026: una prima scadenza a 5 minuti si è
+// rivelata TROPPO BREVE - `docker compose logs scheduler` ha mostrato
+// esecuzioni reali da 4-5 minuti (rete verso il relay lenta/instabile, con
+// i retry automatici che si sommano), quindi il lucchetto scadeva MENTRE il
+// comando stava ancora girando, permettendo a una seconda esecuzione di
+// partire in parallelo alla prima - due processi in corsa sugli stessi dati,
+// causa più probabile sia dei crash exit 255 ravvicinati sia dei casi in cui
+// il relay confermava meno report di quanti richiesti. 15 minuti restano
+// comunque molto meno delle 24 ore di default, ma stanno sopra al tempo
+// reale osservato invece che sotto.
 Schedule::command('relay:sync-machines')->everyFiveMinutes()->withoutOverlapping(5);
-Schedule::command('relay:pull-reports')->everyMinute()->withoutOverlapping(5);
+Schedule::command('relay:pull-reports')->everyMinute()->withoutOverlapping(15);
 
 // Invia esclusivamente i report già approvati per i quali un approvatore
 // ha autorizzato esplicitamente una data di invio automatico. Una modifica
