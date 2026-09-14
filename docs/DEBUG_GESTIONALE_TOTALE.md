@@ -221,6 +221,48 @@ dopo i fix successivi - stessa causa architetturale delle Cause #9/#11
   può aggirare - se la richiesta è genuinamente lenta, l'unica vera fix
   è renderla più veloce, non alzare ancora un limite.
 
+### Causa #13 (14/09/2026) — il lucchetto della Causa #10 scadeva a metà esecuzione ✅ RISOLTO (commit `9d2401b`)
+Poche ore dopo la Causa #10, la coda sul relay tornava a crescere senza
+sosta (89 → 188 in pochi minuti) nonostante nessun errore nei log.
+`ps aux` sul gestionale ha mostrato **tre processi `relay:pull-reports`
+in esecuzione contemporanea** (partiti alle 14:02, 14:17, 14:32, tutti
+ancora vivi). Causa: il lucchetto atomico della Causa #10 aveva un TTL
+di soli 300 secondi (5 minuti), ma il comando può impiegare
+legittimamente molto più tempo durante un recupero backlog (osservato:
+oltre 18 minuti e ancora in corso) - il lucchetto scadeva da solo A
+META' ESECUZIONE, permettendo al giro schedulato successivo di
+acquisirlo di nuovo e partire in parallelo a quello vecchio ancora
+vivo. Stesso identico sintomo della Causa #10, stavolta causato dal
+fix di quella causa (TTL troppo corto) invece che risolto da esso.
+- Fix: TTL alzato da 300 a 3600 secondi (un'ora) - il comando resta
+  sicuro anche girando più a lungo (ogni report è una transazione
+  indipendente), quindi un margine ampio non rischia nulla.
+- Rimedio immediato: `kill -9` sui tre processi accavallati.
+
+### Causa #14 (14/09/2026) — richiesta esplicita: zero attesa sul relay ✅ RISOLTO (commit `a99a315`)
+Richiesta esplicita e ripetuta dall'utente: i report non devono restare
+in coda sul proxy relay NEANCHE UN SECONDO, non solo "al massimo un
+minuto". Con `relay:pull-reports` schedulato ogni minuto
+(`everyMinute()`), un report poteva restare in coda fino a 60 secondi
+anche a sistema perfettamente sano - inaccettabile per il requisito.
+- Fix: nuova opzione `--loop` su `relay:pull-reports` - prende il
+  lucchetto atomico UNA VOLTA SOLA per tutta la vita del processo
+  (rinnovato ad ogni giro, mai lasciato scadere - vedi Causa #13),
+  poi ripete lo scaricamento in un ciclo infinito: se l'ultimo giro
+  aveva report in coda riparte SUBITO (nessuna pausa), se la coda era
+  vuota aspetta solo 2 secondi prima di ricontrollare.
+- Nuovo servizio Docker dedicato `relay-poller` (`docker-compose.yml`)
+  che lancia `relay:pull-reports --limit=100 --loop` come processo a
+  sé, SEPARATO dal container `scheduler` (`schedule:work`) apposta: un
+  comando che non esce mai bloccherebbe per sempre ogni altro comando
+  schedulato dopo di lui nello stesso processo.
+- Rimosso `Schedule::command('relay:pull-reports ...')` da
+  `routes/console.php` - il poller lo sostituisce interamente.
+  `ScheduledRelayCommandsTest` aggiornato di conseguenza.
+- **Deploy**: serve `docker compose up -d` (non solo `restart`) per far
+  partire il nuovo servizio `relay-poller` la prima volta, oltre al
+  solito `git pull` + `optimize:clear`.
+
 ---
 
 ## 1. Flusso dati: bot → proxy relay → gestionale Laravel
