@@ -8,6 +8,7 @@ use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\Client\Request;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Log;
 use Tests\TestCase;
 
 class PullRelayReportsTest extends TestCase
@@ -205,6 +206,38 @@ class PullRelayReportsTest extends TestCase
 
         $machine->refresh();
         $this->assertSame('online', $machine->status);
+    }
+
+    public function test_it_logs_a_warning_when_the_relay_confirms_fewer_reports_than_requested(): void
+    {
+        // Bug reale osservato in produzione il 14/09/2026: il relay risponde
+        // HTTP 200 "ok" ma con un conteggio "acknowledged" inferiore a quanto
+        // richiesto - il report resta "delivered_at IS NULL" sul relay per
+        // sempre (mai spariva dalla coda) pur essendo già stato salvato qui,
+        // e prima non ce ne accorgevamo mai perché non controllavamo il
+        // corpo della risposta, solo lo status HTTP.
+        $customer = Customer::factory()->create();
+        $machine = Machine::factory()->for($customer)->create();
+
+        Http::fake([
+            'relay.test/api/relay/control/reports/acknowledge' => Http::response([
+                'status' => 'ok',
+                'acknowledged' => 0,
+            ], 200),
+            'relay.test/api/relay/control/reports*' => Http::response([
+                'reports' => [$this->fakeQueuedReport($machine, 'uuid-partial-ack')],
+            ], 200),
+        ]);
+
+        Log::spy();
+
+        $this->artisan('relay:pull-reports')->assertExitCode(0);
+
+        Log::shouldHaveReceived('warning')
+            ->withArgs(fn (string $message, array $context): bool => $message === '[RelayPull] il relay ha confermato meno report di quanti richiesti'
+                && $context['richiesti'] === 1
+                && $context['confermati_dal_relay'] === 0)
+            ->once();
     }
 
     public function test_it_does_not_crash_when_the_post_import_sync_fails(): void

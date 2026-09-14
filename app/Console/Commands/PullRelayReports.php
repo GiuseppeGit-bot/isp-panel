@@ -99,12 +99,32 @@ class PullRelayReports extends Command
                 // mai il report dalla sua coda (resta "delivered_at IS
                 // NULL" per sempre, e il relay lo ripropone identico ad
                 // ogni giro senza generare mai un errore lato Laravel).
-                Http::acceptJson()->asJson()
+                $acknowledgeResponse = Http::acceptJson()->asJson()
                     ->withToken($controlToken)
                     ->timeout(20)
                     ->retry(3, 500)
                     ->post($relayUrl.'/api/relay/control/reports/acknowledge', ['uuids' => $acknowledged])
                     ->throw();
+
+                // BUG REALE trovato il 14/09/2026: un HTTP 200 non garantisce
+                // che il relay abbia davvero tolto TUTTI questi report dalla
+                // sua coda - osservato in produzione un batch da 25 con
+                // risposta "200 ok" ma dove 4 report restavano "delivered_at
+                // IS NULL" sul relay (mai spariti dalla coda), pur essendo
+                // stati salvati correttamente qui. Il corpo della risposta
+                // porta il conteggio reale ({"acknowledged": N}) che prima
+                // non controllavamo mai: un valore inferiore a quanto
+                // richiesto va quantomeno loggato, per avere finalmente dati
+                // concreti la prossima volta che ricapita invece di scoprirlo
+                // per caso mesi dopo.
+                $reallyAcknowledged = (int) $acknowledgeResponse->json('acknowledged', count($acknowledged));
+                if ($reallyAcknowledged < count($acknowledged)) {
+                    Log::warning('[RelayPull] il relay ha confermato meno report di quanti richiesti', [
+                        'richiesti' => count($acknowledged),
+                        'confermati_dal_relay' => $reallyAcknowledged,
+                        'uuids' => $acknowledged,
+                    ]);
+                }
             } catch (Throwable $exception) {
                 report($exception);
                 $this->warn('Conferma al relay fallita, verrà ritentata al prossimo giro: '.$exception->getMessage());
