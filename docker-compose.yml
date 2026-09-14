@@ -138,7 +138,7 @@ services:
         depends_on:
             db:
                 condition: service_healthy
-        command: php artisan relay:pull-reports --limit=100 --loop
+        command: php -d memory_limit=1024M -d max_execution_time=0 artisan relay:pull-reports --limit=25 --loop
         networks: [wifire]
 
     # Elabora in background tutto ciò che MachineReportObserver accoda
@@ -161,7 +161,7 @@ services:
         depends_on:
             db:
                 condition: service_healthy
-        command: php artisan queue:work --tries=3 --backoff=5
+        command: php -d memory_limit=1024M -d max_execution_time=0 artisan queue:work --tries=3 --backoff=5 --timeout=300
         networks: [wifire]
 
     # Non gira mai da solo: serve solo per compilare CSS/JS (Vite) senza

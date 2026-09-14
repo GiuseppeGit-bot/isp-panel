@@ -54,6 +54,9 @@ class UpdateMonthlyMonitoringReportJob implements ShouldQueue
 
     public function handle(UpdateMonthlyMonitoringReport $updateMonthlyReport): void
     {
+        ini_set('memory_limit', '1024M');
+        ini_set('max_execution_time', '0');
+
         $customer = Customer::find($this->customerId);
         $report = MachineReport::find($this->machineReportId);
 

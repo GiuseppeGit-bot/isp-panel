@@ -604,15 +604,12 @@ class UpdateMonthlyMonitoringReport
             ->where('customer_id', $customerId)
             ->whereBetween('generated_at', [$periodStart, $periodEnd])
             ->orderBy('generated_at')
-            ->get(['payload', 'generated_at']);
-
-        if ($reports->isEmpty()) {
-            return null;
-        }
+            ->selectRaw("JSON_EXTRACT(payload, '$.data.user_activity.sessions') as user_activity_sessions_json")
+            ->cursor();
 
         $sessionsByKey = [];
         foreach ($reports as $report) {
-            $sessions = data_get($report->payload, 'data.user_activity.sessions', []);
+            $sessions = json_decode((string) $report->user_activity_sessions_json, true) ?? [];
             if (! is_array($sessions)) {
                 continue;
             }
