@@ -19,12 +19,25 @@ use Illuminate\Support\Facades\Http;
  * è una certezza (nessuno strumento a disposizione per confermarlo con
  * uno stack trace nativo), ma è la causa più plausibile compatibile con
  * "nessuna eccezione mai loggata" osservato più volte in produzione.
+ *
+ * BUG REALE trovato il 14/09/2026 (poche ore dopo il tentativo sopra):
+ * CURLOPT_HTTP_VERSION passato dentro l'opzione 'curl' fa scattare
+ * GuzzleHttp\Handler\CurlFactory::rejectConflictingCurlOptions() - Guzzle
+ * gestisce la versione del protocollo per conto suo e rifiuta a priori
+ * qualunque richiesta che provi a impostarla anche via curl grezzo,
+ * lanciando un'eccezione PRIMA ANCORA di provare la connessione. Ha
+ * rotto TUTTE le chiamate al relay (nessuna arrivava più a destinazione)
+ * finché non è stato scoperto in produzione. La via corretta è l'opzione
+ * 'version' di primo livello, che Guzzle riconosce e traduce da solo
+ * nel corrispondente CURLOPT_HTTP_VERSION senza conflitti.
  */
 class RelayHttpClient
 {
     public static function pending(): PendingRequest
     {
-        $client = Http::acceptJson();
+        $client = Http::acceptJson()->withOptions([
+            'version' => 1.1,
+        ]);
 
         // Guardia esplicita invece di dare per scontato ext-curl: Guzzle lo
         // richiede quasi sempre in produzione, ma non è detto che sia
@@ -35,7 +48,6 @@ class RelayHttpClient
         if (extension_loaded('curl')) {
             $client = $client->withOptions([
                 'curl' => [
-                    CURLOPT_HTTP_VERSION => CURL_HTTP_VERSION_1_1,
                     CURLOPT_FRESH_CONNECT => true,
                     CURLOPT_FORBID_REUSE => true,
                 ],
