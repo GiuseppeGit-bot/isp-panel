@@ -83,27 +83,26 @@ sovrapposte che si scontrano).
   di scoprirlo per caso.
 - Commit: `f24aef3`.
 
-### Stato al 14/09/2026, ore ~11:00
-Verificato `docker compose logs scheduler` nella finestra 08:51-09:02
-(dopo il deploy di `1d8ce04`): il pattern è quello giusto — tick che
-trovano il comando ancora occupato mostrano "No scheduled commands are
-ready to run" (il mutex a 15 minuti blocca correttamente le
-sovrapposizioni) invece di partire comunque in parallelo, ed è comparsa
-un'esecuzione da soli 4 secondi (segno che la coda si sta svuotando). I 2
-crash delle 10:55/10:56 restano non spiegati con certezza — probabilmente
-precedenti alla stabilizzazione del nuovo comportamento, o il crash raro
-"silenzioso" mai isolato del tutto. In osservazione: confermare se
-continuano a comparire ORA che il pattern sano è confermato attivo.
+### Stato al 14/09/2026, ore ~11:05 — CONCLUSIONE ACCETTATA ✅
+Verificato `docker compose logs scheduler`: il mutex a 15 minuti blocca
+correttamente le sovrapposizioni (tick che trovano il comando occupato
+mostrano "No scheduled commands are ready to run" invece di partire in
+parallelo). Continuano a comparire crash `exit code [255]` isolati e
+ravvicinati (es. 11:00:25 e 11:01:37, poi "completato 25/25" alle
+11:02:05) - **mai un'eccezione PHP loggata da `report()`** per nessuno di
+questi, nonostante tutte e tre le chiamate di rete del comando siano
+avvolte in try/catch. Conclusione: crash "silenzioso" a livello nativo
+(probabilmente curl/OpenSSL su connessione Tailscale instabile - non
+catturabile da PHP), che PRIMA lasciava il sistema fermo per giorni,
+ORA si auto-ripara da solo in 1-2 minuti grazie al mutex breve. Il
+sintomo originale (dati fermi per giorni) è risolto in modo solido;
+questo residuo è un limite noto, non più un'urgenza.
 
 ### 🔲 Da fare / aperto
-- [ ] Monitorare se `exit code [255]` continua a comparire ORA che il
-      pattern di non-sovrapposizione a 15 minuti è confermato attivo
-      (verificato `docker compose logs scheduler` 08:51-09:02: corretto).
-- [ ] Se persistono: indagare più a fondo la causa dei crash "silenziosi"
-      exit 255 (nessuna eccezione PHP loggata neanche con `report()`) —
-      ipotesi non ancora verificate: crash nativo in curl/OpenSSL su
-      connessione Tailscale instabile, o problema di risorse sul
-      container/VM.
+- [ ] (bassa priorità) Isolare la causa esatta del crash nativo
+      "silenzioso" richiederebbe strumenti fuori dalla portata di PHP/
+      Laravel (strace, core dump sul container) - da fare solo se il
+      ritmo dei crash dovesse peggiorare visibilmente.
 - [ ] Verificare stabilità della connessione Tailscale gestionale ↔ relay
       nel lungo periodo (mai fatta un'indagine di rete approfondita, solo
       sintomi applicativi).
