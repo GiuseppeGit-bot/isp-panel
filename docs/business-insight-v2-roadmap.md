@@ -197,14 +197,23 @@ Stato dei passi:
 1bis. `[x]` **Fatto** (15/09/2026, aggiunta alla stessa fase) — "Eventi Windows da verificare" (spegnimenti anomali + riavvii inattesi, terminologia prudente, MAI "PC guasto"): stesso principio di `deviceUptimeSummaryFor()`, nessun nuovo Event ID, nessuna modifica al bot.
    - `DeviceUptimeAnalyzer::windowsEventsSummary()` unisce spegnimenti anomali (6008) e riavvii inattesi (inferiti, non un Event ID diretto) in `device_uptime_summary['details'][]['windows_events']` (count/severità ok-medium-critical/ultimo evento/descrizione/azione consigliata) - stessa colonna già creata al passo 1, nessuna nuova migrazione;
    - testi in `ReportMessageDefaults` (chiavi `windows_events.*`), personalizzabili dal gestionale come tutto il resto (`ReportTextResolver`);
-   - **vista aggiornata** (a differenza del passo 1): nuovo partial `windows-events-summary.blade.php`, incluso dentro "Dettagli tecnici" (`v2-technical-sections.blade.php`) - PC-oriented, MAI dentro "Attività PC"/attività utenti; stampa/PDF automatica (eredita la regola `@media print` già esistente della modal, nessun CSS nuovo);
-   - Tutorial: nuova regola in `v2-tutorial.blade.php` (`windows_events`), testo di spiegazione + azione consigliata, verificato funzionante nel browser (popover con stato CRITICO/spiegazione/azione);
-   - preview locale aggiornata: `BusinessInsightDemoScenarios` passa solo eventi grezzi (`device_events`), `BusinessInsightDemoDataBuilder` li fa elaborare dalla STESSA classe `DeviceUptimeAnalyzer` usata in produzione (mai uno shape ricostruito a mano, per non disallinearsi);
-   - **Event ID valutati per Bot V2, non ancora raccolti da nessuna pipeline**: Kernel-Power 41, BugCheck 1001, Disk 7/51/55/153, Ntfs 55, Service Control Manager 7000/7001/7031/7034, WHEA-Logger 17/18/19, Windows Error Reporting 1000/1001 - se servono, vanno aggiunti a `windows_activity.ps1` (stesso file che già legge 6005/6006/6008), non un nuovo script;
-   - test: `tests/Feature/WindowsEventsInReportTest.php` (5 - presenza/assenza della tabella, posizione dentro "Dettagli tecnici" e mai dentro "Attività PC", preview).
-2. `[ ]` smettere di scartare `network_speed` già calcolato per i clienti Zabbix + correggere la formattazione;
-3. `[ ]` aggiungere lettura velocità/nome scheda di rete a `monitor-local.ps1` per la pipeline nuova;
-4. `[ ]` disegnare il layout nella preview locale (Fase D) per la sola velocità di rete (uptime/eventi Windows sono già visibili sia in preview che nel report reale, vedi punto 1bis).
+   - **Event ID valutati per Bot V2, non ancora raccolti da nessuna pipeline**: Kernel-Power 41, BugCheck 1001, Disk 7/51/55/153, Ntfs 55, Service Control Manager 7000/7001/7031/7034, WHEA-Logger 17/18/19, Windows Error Reporting 1000/1001 - se servono, vanno aggiunti a `windows_activity.ps1` (stesso file che già legge 6005/6006/6008), non un nuovo script.
+
+   **Correzione (15/09/2026, stesso giorno)**: la vista iniziale (partial `windows-events-summary.blade.php` a sé) è stata **rifatta** subito dopo, su richiesta esplicita ("non voglio mille sezioni nuove separate") - il file è stato cancellato e i dati confluiti come colonne compatte nella tabella "Salute PC" stessa. Vedi passo 1ter.
+1ter. `[x]` **Fatto** (15/09/2026) — correzione: ore accensione/spegnimenti anomali/eventi Windows/velocità rete **dentro** la tabella "Salute PC" (colonne compatte + popup), non più sezioni separate.
+   - `DeviceUptimeAnalyzer::mergeIntoPcDetails()` abbina ogni riga PC (per nome, case-insensitive) ai dati calcolati - usato sia da `UpdateMonthlyMonitoringReport` sia da `BusinessInsightDemoDataBuilder` (stessa classe, un solo punto di merge);
+   - `WindowsHostReportRenderer::healthRow()` espone anche `network_speed`/`network_speed_tier` (dato Zabbix già calcolato ma prima scartato) e una `statusDescription()` riscritta con il testo esatto richiesto per punteggio 5/4/3-o-meno (parla solo di disco/RAM/CPU/dati mancanti, mai di sospensioni/inattività/presenza);
+   - `ZabbixApiService::formatNetworkSpeed()` distingue davvero 1 Gbps da 100 Mbps (prima sempre forzato in Gbps, illeggibile sotto 1 Gbps);
+   - cella "Descrizione stato" compattata (via `.v2-cell-detail-btn`, niente più hover-tooltip) - il popup Assistente Wi-Fire ora allega il `data-insight-detail` di QUALUNQUE cella (`v2-tutorial.blade.php::showInsight()`, prima solo per "Note attive");
+   - test: `tests/Feature/WindowsEventsInReportTest.php` riscritto (7) per la tabella unificata.
+2. `[x]` **Fatto** (15/09/2026, dentro il passo 1ter) — `network_speed` non più scartato, formattazione Gbps/Mbps corretta (solo per clienti con Zabbix - vedi passo 3).
+3. `[ ]` aggiungere lettura velocità/nome scheda di rete a `monitor-local.ps1` per la pipeline nuova (bot non ancora toccato).
+4. `[x]` **Fatto** (15/09/2026) — tabella Salute PC filtrabile/ordinabile/ricercabile (richiesto esplicitamente, "il cliente deve capire subito quali PC richiedono attenzione senza leggere tutta la tabella riga per riga"):
+   - `App\Support\PcHealthTableSorter`: ordinamento predefinito per priorità tecnica (10 livelli, dal PC "da verificare" ai PC regolari) - un PC finisce nel primo livello che gli si applica, mai contato due volte;
+   - toolbar `.no-print` sopra la tabella: riepilogo risultati, ricerca testuale (nome/IP/stato/note/descrizione), 11 filtri rapidi, intestazioni di colonna ordinabili (click = crescente/decrescente) - tutto JS vanilla offline, nessuna libreria/CDN;
+   - click sulle celle continua a funzionare identico dopo filtro/ordinamento (righe nascoste/riordinate nel DOM, `data-insight-*` intatti - verificato nel browser);
+   - stampa/PDF: `beforeprint`/`afterprint` azzerano filtro/ricerca/ordinamento e ripristinano l'ordine di priorità per la stampa, poi restituiscono lo stato precedente a schermo (stesso principio già usato per i grafici) - verificato nel browser;
+   - test: `tests/Unit/PcHealthTableSorterTest.php` (5, algoritmo di priorità) + `tests/Feature/PcHealthTableFilteringTest.php` (4, toolbar/attributi/ordine nel report reale e in preview).
 
 ### Prossima Fase D — Layout definitivo tramite preview locale
 `[ ]` Processo da seguire per ogni nuova sezione grafica (non una singola attività da chiudere una volta sola):

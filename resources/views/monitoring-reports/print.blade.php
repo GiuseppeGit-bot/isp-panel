@@ -254,6 +254,20 @@
            stare dentro una cella di tabella stretta. */
         .v2-cell-detail-btn { border: 0; background: transparent; color: var(--brand-primary); font: inherit; font-size: 8pt; font-weight: 700; cursor: pointer; padding: 0; text-decoration: underline dotted; text-underline-offset: 2px; }
         .v2-cell-detail-btn:hover { text-decoration-style: solid; }
+
+        /* Filtri rapidi/ricerca/ordinamento tabella Salute PC (richiesto
+           esplicitamente, 15/09/2026) - solo a schermo (.no-print), JS
+           vanilla, nessun impatto sulla stampa/PDF. */
+        .v2-pc-table-toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 14px; margin: 10px 0 12px; }
+        .v2-pc-table-summary { flex-basis: 100%; margin: 0; font-size: 8.6pt; color: var(--v2-muted); font-weight: 600; }
+        .v2-pc-table-search input { border: 1px solid var(--v2-line); border-radius: 8px; padding: 6px 10px; font: inherit; font-size: 8.4pt; min-width: 220px; }
+        .v2-pc-table-filters { display: flex; flex-wrap: wrap; gap: 6px; }
+        .v2-pc-filter-btn { border: 1px solid var(--v2-line); border-radius: 100px; background: #fff; color: #383d59; font: inherit; font-size: 7.8pt; font-weight: 600; padding: 4px 11px; cursor: pointer; transition: background .15s ease, border-color .15s ease, color .15s ease; }
+        .v2-pc-filter-btn:hover { border-color: var(--brand-primary); }
+        .v2-pc-filter-btn.is-active { background: var(--brand-primary); border-color: var(--brand-primary); color: #fff; }
+        .v2-pc-sort-btn { display: inline-flex; align-items: center; gap: 4px; border: 0; background: transparent; font: inherit; font-weight: 700; color: inherit; cursor: pointer; padding: 0; }
+        .v2-pc-sort-btn [data-pc-sort-arrow] { font-size: 6.5pt; }
+        tr[hidden] { display: none; }
         .pc-print-button {
             background: #ffffff; border: 1px solid #aab2c5; border-radius: 0; color: var(--brand-primary);
             cursor: pointer; font: inherit; font-size: 8pt; font-weight: 700; margin: 8px 0 0; padding: 5px 10px;

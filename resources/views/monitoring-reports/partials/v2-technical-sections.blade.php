@@ -3,8 +3,11 @@
 
     @php
         $glance = $report->pc_status_summary ?? [];
-        $pcDetails = $glance['details'] ?? [];
+        $pcDetails = \App\Support\PcHealthTableSorter::sort($glance['details'] ?? []);
         $unavailable = $glance['unavailable'] ?? [];
+        $daVerificareCount = collect($pcDetails)->filter(fn (array $pc): bool => (int) $pc['score'] <= 3)->count();
+        $daMonitorareCount = collect($pcDetails)->filter(fn (array $pc): bool => (int) $pc['score'] === 4)->count();
+        $regolariCount = collect($pcDetails)->filter(fn (array $pc): bool => (int) $pc['score'] === 5)->count();
     @endphp
     @if (! empty($glance))
         <h3>Salute PC ({{ count($pcDetails) }})</h3>
@@ -19,21 +22,60 @@
             mai solo il numero nudo. "Disco libero" = ultima rilevazione,
             "RAM/CPU media" = media reale del periodo (richiesto
             esplicitamente, 11/09/2026) - etichette diverse apposta.
+
+            Ordinata di default per priorità tecnica (PcHealthTableSorter,
+            richiesto esplicitamente: "non voglio che i PC regolari stiano
+            sopra ai PC problematici"). Filtri rapidi/ricerca/ordinamento
+            colonne sono JS vanilla, offline, solo a schermo (.no-print) -
+            in stampa/PDF la tabella resta sempre completa nell'ordine di
+            priorità di partenza, vedi resetPcHealthTableForPrint() più
+            sotto.
         --}}
+        <div class="v2-pc-table-toolbar no-print">
+            <p class="v2-pc-table-summary" data-pc-summary>
+                <span data-pc-summary-text>{{ count($pcDetails) }} PC totali · {{ $daVerificareCount }} da verificare · {{ $daMonitorareCount }} da monitorare · {{ $regolariCount }} regolari</span>
+            </p>
+            <div class="v2-pc-table-search">
+                <input type="search" data-pc-search placeholder="Cerca per nome, IP, stato, note..." aria-label="Cerca PC">
+            </div>
+            <div class="v2-pc-table-filters" role="group" aria-label="Filtri rapidi Salute PC">
+                <button type="button" class="v2-pc-filter-btn is-active" data-pc-filter="all">Tutti</button>
+                <button type="button" class="v2-pc-filter-btn" data-pc-filter="critical">Da verificare</button>
+                <button type="button" class="v2-pc-filter-btn" data-pc-filter="medium">Da monitorare</button>
+                <button type="button" class="v2-pc-filter-btn" data-pc-filter="ok">Regolari</button>
+                <button type="button" class="v2-pc-filter-btn" data-pc-filter="nd">Dati non disponibili</button>
+                <button type="button" class="v2-pc-filter-btn" data-pc-filter="notes">Con note attive</button>
+                <button type="button" class="v2-pc-filter-btn" data-pc-filter="shutdowns">Spegnimenti anomali</button>
+                <button type="button" class="v2-pc-filter-btn" data-pc-filter="windows">Eventi Windows</button>
+                <button type="button" class="v2-pc-filter-btn" data-pc-filter="network">Rete sotto 1 Gbps</button>
+                <button type="button" class="v2-pc-filter-btn" data-pc-filter="disk">Disco basso</button>
+                <button type="button" class="v2-pc-filter-btn" data-pc-filter="ram">RAM alta</button>
+                <button type="button" class="v2-pc-filter-btn" data-pc-filter="cpu">CPU alta</button>
+            </div>
+        </div>
         <table id="pc-health-table" class="health-table v2-compact-table v2-semantic-table">
             <thead>
                 <tr>
-                    <th data-insight-key="pc_name" data-insight-value="Nome">Nome</th>
+                    {{--
+                        Colonne ordinabili (richiesto esplicitamente,
+                        15/09/2026): un <button data-pc-sort="..."> dentro
+                        ogni <th> ordinabile - il click sul pulsante ferma
+                        la propagazione (stopPropagation nello script sotto)
+                        così non apre anche il popup Assistente Wi-Fire
+                        della colonna, che resta comunque disponibile
+                        cliccando il resto dell'intestazione.
+                    --}}
+                    <th data-insight-key="pc_name" data-insight-value="Nome"><button type="button" class="v2-pc-sort-btn no-print" data-pc-sort="name">Nome <span data-pc-sort-arrow></span></button><span class="v2-print-only">Nome</span></th>
                     <th data-insight-key="pc_ip" data-insight-value="IP/DNS">IP/DNS</th>
-                    <th data-insight-key="status_pc" data-insight-value="Stato">Stato</th>
-                    <th data-insight-key="disk_free" data-insight-value="Disco libero (ultima rilevazione)">Disco libero</th>
-                    <th data-insight-key="ram_usage" data-insight-value="RAM media">RAM media</th>
-                    <th data-insight-key="cpu_usage" data-insight-value="CPU media">CPU media</th>
-                    <th data-insight-key="uptime_hours" data-insight-value="Ore accensione">Ore accensione</th>
-                    <th data-insight-key="abnormal_shutdowns" data-insight-value="Spegnimenti anomali">Spegnimenti anomali</th>
-                    <th data-insight-key="windows_events" data-insight-value="Eventi Windows">Eventi Windows</th>
-                    <th data-insight-key="network_speed" data-insight-value="Velocità rete">Velocità rete</th>
-                    <th data-insight-key="active_problems" data-insight-value="Note attive">Note attive</th>
+                    <th data-insight-key="status_pc" data-insight-value="Stato"><button type="button" class="v2-pc-sort-btn no-print" data-pc-sort="score">Stato <span data-pc-sort-arrow></span></button><span class="v2-print-only">Stato</span></th>
+                    <th data-insight-key="disk_free" data-insight-value="Disco libero (ultima rilevazione)"><button type="button" class="v2-pc-sort-btn no-print" data-pc-sort="disk">Disco libero <span data-pc-sort-arrow></span></button><span class="v2-print-only">Disco libero</span></th>
+                    <th data-insight-key="ram_usage" data-insight-value="RAM media"><button type="button" class="v2-pc-sort-btn no-print" data-pc-sort="ram">RAM media <span data-pc-sort-arrow></span></button><span class="v2-print-only">RAM media</span></th>
+                    <th data-insight-key="cpu_usage" data-insight-value="CPU media"><button type="button" class="v2-pc-sort-btn no-print" data-pc-sort="cpu">CPU media <span data-pc-sort-arrow></span></button><span class="v2-print-only">CPU media</span></th>
+                    <th data-insight-key="uptime_hours" data-insight-value="Ore accensione"><button type="button" class="v2-pc-sort-btn no-print" data-pc-sort="uptime">Ore accensione <span data-pc-sort-arrow></span></button><span class="v2-print-only">Ore accensione</span></th>
+                    <th data-insight-key="abnormal_shutdowns" data-insight-value="Spegnimenti anomali"><button type="button" class="v2-pc-sort-btn no-print" data-pc-sort="shutdowns">Spegnimenti anomali <span data-pc-sort-arrow></span></button><span class="v2-print-only">Spegnimenti anomali</span></th>
+                    <th data-insight-key="windows_events" data-insight-value="Eventi Windows"><button type="button" class="v2-pc-sort-btn no-print" data-pc-sort="windows">Eventi Windows <span data-pc-sort-arrow></span></button><span class="v2-print-only">Eventi Windows</span></th>
+                    <th data-insight-key="network_speed" data-insight-value="Velocità rete"><button type="button" class="v2-pc-sort-btn no-print" data-pc-sort="network">Velocità rete <span data-pc-sort-arrow></span></button><span class="v2-print-only">Velocità rete</span></th>
+                    <th data-insight-key="active_problems" data-insight-value="Note attive"><button type="button" class="v2-pc-sort-btn no-print" data-pc-sort="notes">Note attive <span data-pc-sort-arrow></span></button><span class="v2-print-only">Note attive</span></th>
                     <th data-insight-key="status_description" data-insight-value="Descrizione stato">Descrizione stato</th>
                 </tr>
             </thead>
@@ -89,8 +131,45 @@
                             (int) $pc['score'] === 4 => 'Da monitorare',
                             default => 'Da verificare',
                         };
+                        $statusFilterBucket = match (true) {
+                            (int) $pc['score'] <= 3 => 'critical',
+                            (int) $pc['score'] === 4 => 'medium',
+                            default => 'ok',
+                        };
+
+                        // --- Attributi data-* per filtro/ordinamento/ricerca
+                        //     JS vanilla, offline (richiesto esplicitamente,
+                        //     15/09/2026) - solo lettura dei valori già
+                        //     calcolati sopra, nessun dato nuovo. ---
+                        $diskPercentAttr = str_ends_with($pc['disk'], '%') ? (float) $pc['disk'] : '';
+                        $ramPercentAttr = str_ends_with($pc['ram'], '%') ? (float) $pc['ram'] : '';
+                        $cpuPercentAttr = str_ends_with($pc['cpu'], '%') ? (float) $pc['cpu'] : '';
+                        $hasMissingData = in_array('nd', [$pc['uptime_tier'] ?? 'nd', $abnormalTier, $windowsTier, $networkTier], true);
+                        $searchText = mb_strtolower(implode(' ', array_filter([
+                            $pc['name'], $pc['ip'], $statusWord, $networkSpeed,
+                            $pc['problems'] === 'Non rilevati' ? '' : $pc['problems_detail'],
+                            $pc['description'],
+                        ])));
                     @endphp
-                    <tr data-tutorial-point data-insight-key="pc_health" data-insight-value="{{ $pc['name'] }}" data-insight-severity="{{ $pc['score_tier'] }}">
+                    <tr
+                        data-tutorial-point data-insight-key="pc_health" data-insight-value="{{ $pc['name'] }}" data-insight-severity="{{ $pc['score_tier'] }}"
+                        data-pc-status="{{ $statusFilterBucket }}"
+                        data-pc-missing="{{ $hasMissingData ? '1' : '0' }}"
+                        data-pc-name="{{ $pc['name'] }}"
+                        data-pc-score="{{ $pc['score'] }}"
+                        data-pc-disk="{{ $diskPercentAttr }}"
+                        data-pc-ram="{{ $ramPercentAttr }}"
+                        data-pc-cpu="{{ $cpuPercentAttr }}"
+                        data-pc-disk-low="{{ in_array($pc['disk_tier'], ['medium', 'critical'], true) ? '1' : '0' }}"
+                        data-pc-ram-high="{{ $pc['ram_tier'] === 'critical' ? '1' : '0' }}"
+                        data-pc-cpu-high="{{ $pc['cpu_tier'] === 'critical' ? '1' : '0' }}"
+                        data-pc-uptime="{{ $uptimeHours ?? '' }}"
+                        data-pc-shutdowns="{{ $abnormalCount ?? '' }}"
+                        data-pc-windows="{{ $windowsEvents['count'] ?? '' }}"
+                        data-pc-network-tier="{{ $networkTier }}"
+                        data-pc-notes="{{ $pc['problems'] === 'Non rilevati' ? 0 : $pc['problems'] }}"
+                        data-search-text="{{ $searchText }}"
+                    >
                         <td data-insight-key="pc_name" data-insight-value="{{ $pc['name'] }}">{{ $pc['name'] }}</td>
                         <td data-insight-key="pc_ip" data-insight-value="{{ $pc['ip'] }}">{{ $pc['ip'] }}</td>
                         <td class="{{ $pc['score_tier'] }}" data-insight-key="status_pc" data-insight-value="{{ $pc['score'] }}" data-insight-severity="{{ $pc['score_tier'] }}">{{ $pc['score'] }}</td>
@@ -116,6 +195,142 @@
                 @endforeach
             </tbody>
         </table>
+        <script>
+            // Filtro rapido/ricerca/ordinamento colonne per la tabella
+            // Salute PC (richiesto esplicitamente, 15/09/2026) - JS
+            // vanilla, nessuna libreria/CDN, funziona offline. Non tocca
+            // data-insight-*: i popup Assistente Wi-Fire restano
+            // invariati dopo ogni filtro/ordinamento (le righe si
+            // nascondono/riordinano nel DOM, gli attributi restano intatti).
+            (function () {
+                var table = document.getElementById('pc-health-table');
+                if (!table) return;
+                var tbody = table.querySelector('tbody');
+                var rows = Array.prototype.slice.call(tbody.querySelectorAll('tr'));
+                var defaultOrder = rows.slice();
+                var toolbar = document.querySelector('.v2-pc-table-toolbar');
+                var searchInput = toolbar ? toolbar.querySelector('[data-pc-search]') : null;
+                var summaryText = toolbar ? toolbar.querySelector('[data-pc-summary-text]') : null;
+                var baseSummary = summaryText ? summaryText.textContent : '';
+                var activeFilter = 'all';
+                var currentSort = null; // { key: string, direction: 1|-1 }
+
+                function matchesFilter(row) {
+                    switch (activeFilter) {
+                        case 'all': return true;
+                        case 'critical': case 'medium': case 'ok':
+                            return row.dataset.pcStatus === activeFilter;
+                        case 'nd': return row.dataset.pcMissing === '1';
+                        case 'notes': return parseInt(row.dataset.pcNotes || '0', 10) > 0;
+                        case 'shutdowns': return parseInt(row.dataset.pcShutdowns || '0', 10) > 0;
+                        case 'windows': return parseInt(row.dataset.pcWindows || '0', 10) > 0;
+                        case 'network': return row.dataset.pcNetworkTier === 'medium';
+                        case 'disk': return row.dataset.pcDiskLow === '1';
+                        case 'ram': return row.dataset.pcRamHigh === '1';
+                        case 'cpu': return row.dataset.pcCpuHigh === '1';
+                        default: return true;
+                    }
+                }
+
+                function matchesSearch(row, query) {
+                    if (!query) return true;
+                    return (row.dataset.searchText || '').indexOf(query) !== -1;
+                }
+
+                function applyFilters() {
+                    var query = searchInput ? searchInput.value.trim().toLowerCase() : '';
+                    var shown = 0;
+                    rows.forEach(function (row) {
+                        var visible = matchesFilter(row) && matchesSearch(row, query);
+                        row.hidden = !visible;
+                        if (visible) shown++;
+                    });
+                    if (summaryText) {
+                        summaryText.textContent = (activeFilter === 'all' && !query)
+                            ? baseSummary
+                            : 'Mostrati ' + shown + ' di ' + rows.length + ' PC';
+                    }
+                }
+
+                if (toolbar) {
+                    toolbar.querySelectorAll('[data-pc-filter]').forEach(function (button) {
+                        button.addEventListener('click', function () {
+                            toolbar.querySelectorAll('[data-pc-filter]').forEach(function (b) { b.classList.remove('is-active'); });
+                            button.classList.add('is-active');
+                            activeFilter = button.dataset.pcFilter;
+                            applyFilters();
+                        });
+                    });
+                }
+                if (searchInput) {
+                    searchInput.addEventListener('input', applyFilters);
+                }
+
+                // --- Ordinamento colonne ---
+                var sortReaders = {
+                    name: function (row) { return (row.dataset.pcName || '').toLowerCase(); },
+                    score: function (row) { return parseFloat(row.dataset.pcScore || '0'); },
+                    disk: function (row) { return row.dataset.pcDisk === '' ? -1 : parseFloat(row.dataset.pcDisk); },
+                    ram: function (row) { return row.dataset.pcRam === '' ? -1 : parseFloat(row.dataset.pcRam); },
+                    cpu: function (row) { return row.dataset.pcCpu === '' ? -1 : parseFloat(row.dataset.pcCpu); },
+                    uptime: function (row) { return row.dataset.pcUptime === '' ? -1 : parseFloat(row.dataset.pcUptime); },
+                    shutdowns: function (row) { return row.dataset.pcShutdowns === '' ? -1 : parseFloat(row.dataset.pcShutdowns); },
+                    windows: function (row) { return row.dataset.pcWindows === '' ? -1 : parseFloat(row.dataset.pcWindows); },
+                    // "Regolare" (1 Gbps) > "Da verificare" (sotto 1 Gbps) > dato non disponibile.
+                    network: function (row) { return row.dataset.pcNetworkTier === 'ok' ? 2 : (row.dataset.pcNetworkTier === 'medium' ? 1 : 0); },
+                    notes: function (row) { return parseFloat(row.dataset.pcNotes || '0'); }
+                };
+
+                table.querySelectorAll('[data-pc-sort]').forEach(function (button) {
+                    button.addEventListener('click', function (event) {
+                        // Non deve anche aprire il popup Assistente Wi-Fire
+                        // dell'intestazione (data-insight-key sul <th>
+                        // genitore) - vedi il listener a livello di
+                        // document in v2-tutorial.blade.php.
+                        event.stopPropagation();
+                        var key = button.dataset.pcSort;
+                        var reader = sortReaders[key];
+                        if (!reader) return;
+                        var direction = (currentSort && currentSort.key === key) ? -currentSort.direction : 1;
+                        currentSort = { key: key, direction: direction };
+                        table.querySelectorAll('[data-pc-sort-arrow]').forEach(function (arrow) { arrow.textContent = ''; });
+                        var arrow = button.querySelector('[data-pc-sort-arrow]');
+                        if (arrow) arrow.textContent = direction === 1 ? '▲' : '▼';
+
+                        var sorted = rows.slice().sort(function (a, b) {
+                            var va = reader(a), vb = reader(b);
+                            if (va < vb) return -1 * direction;
+                            if (va > vb) return 1 * direction;
+                            return 0;
+                        });
+                        sorted.forEach(function (row) { tbody.appendChild(row); });
+                    });
+                });
+
+                // In stampa/PDF la tabella deve restare nell'ordine di
+                // priorità di partenza (richiesto esplicitamente) -
+                // qualunque filtro/ordinamento applicato a schermo viene
+                // annullato prima di stampare, e ripristinato dopo (stesso
+                // principio già usato per i grafici in completeChartsForPrint()).
+                var restoreAfterPrint = null;
+                window.addEventListener('beforeprint', function () {
+                    restoreAfterPrint = { filter: activeFilter, search: searchInput ? searchInput.value : '', sort: currentSort };
+                    rows.forEach(function (row) { row.hidden = false; });
+                    defaultOrder.forEach(function (row) { tbody.appendChild(row); });
+                });
+                window.addEventListener('afterprint', function () {
+                    if (!restoreAfterPrint) return;
+                    if (restoreAfterPrint.sort) {
+                        var btn = table.querySelector('[data-pc-sort="' + restoreAfterPrint.sort.key + '"]');
+                        if (btn) { currentSort = null; btn.click(); if (restoreAfterPrint.sort.direction === -1) btn.click(); }
+                    }
+                    if (searchInput) searchInput.value = restoreAfterPrint.search;
+                    var filterBtn = toolbar ? toolbar.querySelector('[data-pc-filter="' + restoreAfterPrint.filter + '"]') : null;
+                    if (filterBtn) filterBtn.click(); else applyFilters();
+                    restoreAfterPrint = null;
+                });
+            }());
+        </script>
         @if (! empty($unavailable))
             <h3>PC senza dati ({{ count($unavailable) }})</h3>
             <table id="pc-without-data" class="health-table v2-compact-table v2-unavailable-table v2-semantic-table">
