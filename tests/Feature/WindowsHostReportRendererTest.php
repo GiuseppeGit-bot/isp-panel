@@ -761,6 +761,44 @@ class WindowsHostReportRendererTest extends TestCase
         $this->assertStringContainsString('<td class="metric-ok" data-insight-key="network_speed"', $this->renderPcHealthTable($this->renderer()->healthDetails($fast)));
     }
 
+    /**
+     * Indurimento (15/09/2026, richiesto esplicitamente dopo il debug
+     * reale della Fase 2): NetworkSpeedBps arriva da un payload JSON
+     * esterno, mai tipizzato a monte - una stringa numerica valida deve
+     * funzionare come un numero vero.
+     */
+    public function test_accepts_a_numeric_string_network_speed(): void
+    {
+        $payload = ['data' => ['remote_metrics' => [[
+            'Count' => 1,
+            'value' => [['Host' => 'PC-STRINGA', 'Name' => 'PC-STRINGA', 'Reachable' => true, 'RamUsedPercent' => 40.0, 'NetworkSpeedBps' => '1000000000']],
+        ]]]];
+
+        $details = $this->renderer()->healthDetails($payload);
+
+        $this->assertSame('1,0 Gbps', $details[0]['network_speed']);
+    }
+
+    /**
+     * Un valore malformato (stringa non numerica, array) non deve MAI
+     * generare un TypeError che blocca l'intero report - deve solo
+     * risultare "Dato non disponibile", come qualunque altro dato mancante.
+     */
+    public function test_a_malformed_network_speed_value_does_not_break_the_report(): void
+    {
+        foreach (['errore', ['non', 'un', 'numero'], (object) ['x' => 1]] as $malformed) {
+            $payload = ['data' => ['remote_metrics' => [[
+                'Count' => 1,
+                'value' => [['Host' => 'PC-MALFORMATO', 'Name' => 'PC-MALFORMATO', 'Reachable' => true, 'RamUsedPercent' => 40.0, 'NetworkSpeedBps' => $malformed]],
+            ]]]];
+
+            $details = $this->renderer()->healthDetails($payload);
+
+            $this->assertSame('Dato non disponibile', $details[0]['network_speed']);
+            $this->assertStringContainsString('Dato non disponibile', $this->renderPcHealthTable($details));
+        }
+    }
+
     /** @param  list<array<string, mixed>>  $details  da WindowsHostReportRenderer::healthDetails() */
     private function renderPcHealthTable(array $details): string
     {

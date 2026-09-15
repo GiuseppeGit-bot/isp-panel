@@ -115,6 +115,88 @@ function Get-WifireLocalMetrics {
     return $row
 }
 
+function ConvertTo-WifireLinkSpeedBps {
+    param([string]$LinkSpeed)
+
+    # BUG REALE trovato il 15/09/2026 con esecuzione vera su Windows (non
+    # solo lettura del codice): Get-NetAdapter.LinkSpeed NON e' un UInt64
+    # in bit/secondo come sembrava dalla documentazione - e' gia' una
+    # STRINGA formattata ("1 Gbps", "100 Mbps"), verificato con
+    # `(Get-NetAdapter)[0].LinkSpeed.GetType()` -> System.String. Il cast
+    # diretto [int64]$LinkSpeed falliva quindi SEMPRE sulla stragrande
+    # maggioranza dei PC reali (quelli con il modulo NetAdapter, cioe'
+    # praticamente tutti da Windows 8/2012 in poi), lasciando
+    # NetworkSpeedBps/Label sempre null nonostante la scheda fosse trovata
+    # correttamente. Questa funzione fa il parsing vero della stringa.
+    if ([string]::IsNullOrWhiteSpace($LinkSpeed)) { return $null }
+
+    # Virgola decimale italiana ("2,5 Gbps") normalizzata al punto prima
+    # del match, cosi' accettiamo entrambi i formati - richiesto
+    # esplicitamente, il valore numerico di Get-NetAdapter/CIM e' comunque
+    # sempre in inglese ma un valore scritto a mano/da un altro sistema
+    # potrebbe non esserlo.
+    $normalized = $LinkSpeed.Trim() -replace ',', '.'
+    if ($normalized -notmatch '(?i)^\s*([0-9]+(?:\.[0-9]+)?)\s*(gbps|mbps|kbps|bps)\s*$') {
+        return $null
+    }
+
+    $value = [double]$Matches[1]
+    $multiplier = switch ($Matches[2].ToLowerInvariant()) {
+        'gbps' { 1000000000 }
+        'mbps' { 1000000 }
+        'kbps' { 1000 }
+        'bps' { 1 }
+    }
+
+    return [int64][math]::Round($value * $multiplier)
+}
+
+function Format-WifireNetworkSpeedLabel {
+    param([int64]$Bps)
+
+    if (-not $Bps -or $Bps -le 0) { return $null }
+
+    # BUG REALE trovato il 15/09/2026 con esecuzione vera su un Windows in
+    # italiano (it-IT): l'operatore -f usa la cultura corrente per
+    # formattare i numeri - "{0:0.#}" -f 2.5 produceva "2,5" (virgola),
+    # non "2.5" (punto) come richiesto esplicitamente negli esempi. La
+    # busta JSON del payload e' sempre in formato invariante (lo stesso
+    # $bps e' gia' un numero, non testo scritto a mano), quindi la label
+    # deve esserlo anch'essa - forzare CultureInfo invariante qui, non
+    # affidarsi alla cultura del sistema operativo del PC del cliente.
+    $invariant = [System.Globalization.CultureInfo]::InvariantCulture
+    $gbps = $Bps / 1000000000
+    if ($gbps -ge 1) {
+        $rounded = [math]::Round($gbps, 1)
+        $text = if ($rounded -eq [math]::Floor($rounded)) {
+            [string]::Format($invariant, "{0:0}", $rounded)
+        } else {
+            [string]::Format($invariant, "{0:0.#}", $rounded)
+        }
+        return "$text Gbps"
+    }
+
+    return "{0} Mbps" -f [math]::Round($Bps / 1000000)
+}
+
+function Get-WifireCimAdapterSpeed {
+    param([string]$Name, [string]$MacAddress)
+
+    # Stessa scheda gia' individuata da Get-NetAdapter, riletta dal CIM
+    # legacy (Win32_NetworkAdapter.Speed) - verificato con esecuzione reale
+    # che qui il valore E' genuinamente numerico (UInt64), a differenza di
+    # Get-NetAdapter.LinkSpeed. Il fallback deve poter scattare per QUESTA
+    # scheda precisa, non solo ripartire da zero su un'altra.
+    try {
+        $nic = Get-CimInstance -ClassName Win32_NetworkAdapter -ErrorAction Stop |
+            Where-Object { ($Name -and $_.Name -eq $Name) -or ($MacAddress -and $_.MACAddress -eq $MacAddress) } |
+            Select-Object -First 1
+        if ($nic -and $nic.Speed) { return [int64]$nic.Speed }
+    } catch {}
+
+    return $null
+}
+
 function Set-WifireNetworkAdapterMetrics {
     param([Parameter(Mandatory)][pscustomobject]$Row)
 
@@ -123,45 +205,61 @@ function Set-WifireNetworkAdapterMetrics {
     # Bluetooth/TAP/VPN/VirtualBox/VMware/Hyper-V, per non scambiare una
     # scheda virtuale a 10 Gbps per quella fisica realmente in uso.
     $excludePattern = 'Loopback|Bluetooth|TAP|VPN|VirtualBox|VMware|Hyper-V|Virtual'
-    $best = $null
+    # $chosen: la scheda scelta come "quella giusta" (nome/MAC), valida
+    # anche se non riusciamo a scoprirne la velocita' numerica - un nome
+    # scheda noto resta comunque un dato utile da solo. $chosenBps: la sua
+    # velocita' numerica, se e quando la troviamo (per scegliere TRA PIU'
+    # schede candidate, mai ordinando sulla stringa formattata - bug
+    # secondario dello stesso 15/09/2026: "1 Gbps" > "10 Gbps" in ordine
+    # alfabetico, sbagliato).
+    $chosen = $null
+    $chosenBps = $null
 
     if (Get-Command Get-NetAdapter -ErrorAction SilentlyContinue) {
-        $best = Get-NetAdapter -Physical -ErrorAction SilentlyContinue |
-            Where-Object { $_.Status -eq 'Up' -and $_.Name -notmatch $excludePattern -and $_.InterfaceDescription -notmatch $excludePattern } |
-            Sort-Object -Property LinkSpeed -Descending |
-            Select-Object -First 1
-        if ($best) {
-            $Row.NetworkAdapterName = [string]$best.Name
-            $Row.NetworkAdapterMac = [string]$best.MacAddress
-            # LinkSpeed e' gia' un UInt64 in bit/secondo nell'oggetto
-            # MSFT_NetAdapter restituito da questo cmdlet (il testo "1
-            # Gbps" e' solo la sua rappresentazione a schermo di default).
-            $Row.NetworkSpeedBps = [int64]$best.LinkSpeed
+        $candidates = @(Get-NetAdapter -Physical -ErrorAction SilentlyContinue | Where-Object {
+            $_.Status -eq 'Up' -and $_.Name -notmatch $excludePattern -and $_.InterfaceDescription -notmatch $excludePattern
+        })
+        foreach ($candidate in $candidates) {
+            $bps = ConvertTo-WifireLinkSpeedBps -LinkSpeed ([string]$candidate.LinkSpeed)
+            if (-not $bps) {
+                # Il fallback CIM scatta anche qui - non solo quando
+                # Get-NetAdapter non trova nessuna scheda, ma anche quando
+                # la trova ma la sua LinkSpeed non e' nel formato atteso
+                # (richiesto esplicitamente, 15/09/2026).
+                $bps = Get-WifireCimAdapterSpeed -Name $candidate.Name -MacAddress $candidate.MacAddress
+            }
+            if ($null -eq $chosen -or ($bps -and (-not $chosenBps -or $bps -gt $chosenBps))) {
+                $chosen = $candidate
+                $chosenBps = $bps
+            }
         }
     }
 
-    # Fallback CIM (Get-NetAdapter richiede il modulo NetAdapter, non
-    # sempre presente su Windows piu' datati/Server Core minimale) -
-    # Win32_NetworkAdapter.Speed e' anch'esso gia' in bit/secondo.
-    if (-not $best) {
+    # Ultima risorsa: nessuna scheda scelta finora (Get-NetAdapter assente
+    # o nessun candidato) OPPURE una scheda e' stata scelta ma la sua
+    # velocita' resta sconosciuta - in entrambi i casi proviamo l'elenco
+    # CIM generico (Win32_NetworkAdapter, verificato genuinamente numerico)
+    # come ultima fonte, invece di arrenderci con un dato parziale evitabile.
+    if (-not $chosen -or -not $chosenBps) {
         $nic = Get-CimInstance -ClassName Win32_NetworkAdapter -ErrorAction SilentlyContinue |
             Where-Object { $_.NetEnabled -eq $true -and $_.PhysicalAdapter -eq $true -and $_.Name -notmatch $excludePattern } |
             Sort-Object -Property Speed -Descending |
             Select-Object -First 1
         if ($nic) {
-            $Row.NetworkAdapterName = [string]$nic.Name
-            $Row.NetworkAdapterMac = [string]$nic.MACAddress
-            if ($nic.Speed) { $Row.NetworkSpeedBps = [int64]$nic.Speed }
+            if (-not $chosen) {
+                $chosen = [pscustomobject]@{ Name = $nic.Name; MacAddress = $nic.MACAddress }
+            }
+            if (-not $chosenBps -and $nic.Speed) { $chosenBps = [int64]$nic.Speed }
         }
     }
 
-    if ($Row.NetworkSpeedBps) {
-        $bps = [double]$Row.NetworkSpeedBps
-        $Row.NetworkSpeedLabel = if ($bps -ge 10000000000) { "10 Gbps" }
-            elseif ($bps -ge 2500000000) { "2.5 Gbps" }
-            elseif ($bps -ge 1000000000) { "1 Gbps" }
-            elseif ($bps -ge 100000000) { "100 Mbps" }
-            else { "{0} Mbps" -f [math]::Round($bps / 1000000) }
+    if ($chosen) {
+        $Row.NetworkAdapterName = [string]$chosen.Name
+        $Row.NetworkAdapterMac = [string]$chosen.MacAddress
+    }
+    if ($chosenBps) {
+        $Row.NetworkSpeedBps = [int64]$chosenBps
+        $Row.NetworkSpeedLabel = Format-WifireNetworkSpeedLabel -Bps $chosenBps
     }
 }
 
