@@ -25,6 +25,60 @@ $activityCollectorPath = Join-Path $bundlePath "windows_activity.ps1"
 if (-not (Test-Path $activityCollectorPath)) { throw "Raccoglitore attivita Windows non trovato: $activityCollectorPath" }
 . $activityCollectorPath
 
+function Get-WifireCpuRawSample {
+    # Win32_PerfRawData_PerfOS_Processor (_Total): stesso identico
+    # meccanismo usato da tool di monitoraggio "seri" per calcolare l'uso
+    # CPU medio su un periodo qualsiasi con una sola query istantanea,
+    # invece di dover restare bloccati a campionare in tempo reale.
+    # PercentProcessorTime qui e' un contatore "inverso"
+    # (PERF_100NSEC_TIMER_INV): nonostante il nome, il valore grezzo
+    # accumula tempo di INATTIVITA', non di uso - la formula in
+    # Get-WifireCpuPercentFromRawSamples lo trasforma nel vero "% di uso"
+    # tra due istanti. Classe WMI di base, disponibile su ogni Windows
+    # supportato, nessun modulo aggiuntivo richiesto (a differenza di
+    # Get-PhysicalDisk per il tipo di disco).
+    try {
+        $raw = Get-CimInstance -ClassName Win32_PerfRawData_PerfOS_Processor -Filter "Name='_Total'" -ErrorAction Stop
+        if (-not $raw) { return $null }
+
+        return [pscustomobject]@{
+            Value = [uint64]$raw.PercentProcessorTime
+            Timestamp = [uint64]$raw.Timestamp_Sys100NS
+        }
+    } catch {
+        return $null
+    }
+}
+
+function Get-WifireCpuPercentFromRawSamples {
+    param(
+        [Parameter(Mandatory)]$Previous,
+        [Parameter(Mandatory)]$Current
+    )
+
+    # Formula standard per un contatore PERF_100NSEC_TIMER_INV: il delta
+    # del valore grezzo e' tempo INATTIVO accumulato nell'intervallo, non
+    # tempo di uso - 1 meno la frazione di tempo inattivo sul tempo totale
+    # trascorso da' la vera percentuale di uso CPU sull'INTERO intervallo
+    # osservato (minuti/ore/giorni), non solo in un istante campionato a
+    # caso al suo interno.
+    $deltaValue = [double]$Current.Value - [double]$Previous.Value
+    $deltaTime = [double]$Current.Timestamp - [double]$Previous.Timestamp
+    if ($deltaTime -le 0) {
+        # Timestamp uguale o all'indietro (orologio di sistema cambiato,
+        # campione corrotto): nessun intervallo valido su cui calcolare
+        # una percentuale, meglio "nessun dato" che un numero inventato.
+        return $null
+    }
+
+    $idleFraction = $deltaValue / $deltaTime
+    $percent = (1 - $idleFraction) * 100
+    if ($percent -lt 0) { $percent = 0 }
+    if ($percent -gt 100) { $percent = 100 }
+
+    return [math]::Round($percent, 1)
+}
+
 function Get-WifireLocalMetrics {
     # Stessa forma di riga di Get-RemoteComputersMetrics (ADMonitorPro.psm1)
     # cosi' il codice lato gestionale che gia' consuma "remote_metrics" non
@@ -44,6 +98,13 @@ function Get-WifireLocalMetrics {
         NetworkAdapterName = $null; NetworkAdapterMac = $null; NetworkSpeedBps = $null; NetworkSpeedLabel = $null
         CpuModel = $null; CpuPhysicalCores = $null; CpuLogicalProcessors = $null
         CpuMaxClockMhz = $null; CpuCurrentClockMhz = $null
+        # 'delta_since_last_run' (il metodo corretto, vedi sotto),
+        # 'sampled' (5 campioni reali, solo se non c'e' ancora un campione
+        # precedente valido) o 'instant_fallback' (il vecchio scatto da 1
+        # secondo, solo se anche Get-Counter fallisce) - esposto cosi' un
+        # valore sospetto e' verificabile invece di doverci credere sulla
+        # fiducia.
+        CpuMeasurementMethod = $null
         DiskModel = $null; DiskMediaType = $null; DiskBusType = $null; DiskIsSsd = $null; DiskTypeLabel = $null
         Error = $null
     }
@@ -69,33 +130,94 @@ function Get-WifireLocalMetrics {
         # Get-RemoteComputersMetrics per LoadPercentage non sempre disponibile).
         #
         # BUG REALE (15/09/2026, segnalato dall'utente dopo aver visto medie
-        # mensili di CPU sospettosamente basse, es. 0,7%): Win32_Processor.
-        # LoadPercentage e' uno scatto ISTANTANEO di 1 secondo (documentato
-        # da Microsoft come "la media nell'ultimo secondo") - per un PC
-        # tipicamente idle, la stragrande maggioranza di questi scatti da 1
-        # secondo cattura il processore a riposo, producendo una media
-        # mensile molto piu' bassa dell'uso reale nelle ore tra un
-        # campionamento e l'altro (il bot gira ogni poche ore, non in
-        # continuo). Get-Counter su 5 campioni con 1 secondo di intervallo
-        # (5 secondi REALI di osservazione, non 1 istantaneo) e' una stima
-        # molto piu' robusta dell'uso corrente - i nomi contatore inglesi
-        # funzionano su qualunque lingua di Windows (comportamento
-        # documentato di Get-Counter, non richiede localizzazione).
+        # mensili di CPU sospettosamente basse, es. 0,7%, poi confermato
+        # ancora troppo basse anche dopo il primo tentativo di fix):
+        # Win32_Processor.LoadPercentage e' uno scatto ISTANTANEO di 1
+        # secondo - per un PC tipicamente idle, la stragrande maggioranza di
+        # questi scatti cattura il processore a riposo. Il primo tentativo
+        # (Get-Counter su 5 campioni da 1 secondo) migliorava la precisione
+        # del singolo scatto ma NON risolveva il problema di fondo: 5
+        # secondi di osservazione reale ogni poche ORE tra un ciclo e
+        # l'altro sono comunque una frazione minuscola del periodo che
+        # dovrebbero rappresentare (5s su, es., 3 ore = 0,046% del tempo) -
+        # statisticamente ancora facile da distorcere verso il basso.
+        #
+        # Fix vero: Win32_PerfRawData_PerfOS_Processor espone lo stesso
+        # contatore grezzo usato dai tool di monitoraggio professionali
+        # (Zabbix incluso) per calcolare l'uso CPU medio esatto su un
+        # periodo QUALSIASI con una singola lettura istantanea (nessun
+        # blocco di 5 secondi) - confrontando il valore di ADESSO con quello
+        # salvato all'esecuzione precedente, si ottiene la percentuale
+        # d'uso VERA sull'intero intervallo trascorso, non solo su una
+        # manciata di secondi campionati a caso dentro quell'intervallo.
+        # Fallback in cascata se il delta non e' disponibile (primo avvio
+        # dell'agente, o PC riavviato nel frattempo - i contatori grezzi
+        # ripartono da zero ad ogni riavvio): prima il campionamento a 5
+        # secondi, poi lo scatto istantaneo, mai un'eccezione che blocca
+        # l'intera raccolta per questo solo dato.
         $cpuUsedPercent = $null
+        $cpuMeasurementMethod = $null
         $cpuCores = $null
         if ($cpu.Count -gt 0) {
-            $avgLoad = $null
-            try {
-                $counterSamples = (Get-Counter -Counter '\Processor(_Total)\% Processor Time' -SampleInterval 1 -MaxSamples 5 -ErrorAction Stop).CounterSamples
-                $avgLoad = ($counterSamples | Measure-Object -Property CookedValue -Average).Average
-            } catch {
-                # Contatori prestazioni disabilitati/corrotti su alcuni PC
-                # (raro, ma capita - stesso principio di fallback gia' usato
-                # per la velocita' di rete, Get-WifireCimAdapterSpeed): uno
-                # scatto istantaneo resta comunque meglio di nessun dato.
-                $avgLoad = ($cpu | Measure-Object -Property LoadPercentage -Average).Average
+            $cpuStatePath = "C:\ProgramData\WifireTools\last-cpu-sample.json"
+            $currentSample = Get-WifireCpuRawSample
+            $previousSample = $null
+            $previousBootUpTime = $null
+            if (Test-Path $cpuStatePath) {
+                try {
+                    $stored = Get-Content $cpuStatePath -Raw | ConvertFrom-Json
+                    $previousSample = [pscustomobject]@{ Value = [uint64]$stored.Value; Timestamp = [uint64]$stored.Timestamp }
+                    if ($stored.LastBootUpTime) { $previousBootUpTime = [datetime]::Parse($stored.LastBootUpTime) }
+                } catch {
+                    # Stato corrotto/illeggibile (edit manuale, versione
+                    # precedente incompatibile): ripartire da zero con questo
+                    # solo dato, mai bloccare l'intera raccolta per questo.
+                    $previousSample = $null
+                }
             }
-            if ($null -ne $avgLoad) { $cpuUsedPercent = [math]::Round($avgLoad, 1) }
+
+            # I contatori grezzi ripartono da zero ad ogni riavvio - un
+            # confronto con un campione precedente al riavvio produrrebbe un
+            # delta negativo o comunque privo di senso, non solo impreciso.
+            $rebootedSinceLastSample = $previousBootUpTime -and $os.LastBootUpTime -and ($os.LastBootUpTime -gt $previousBootUpTime)
+
+            if ($currentSample -and $previousSample -and -not $rebootedSinceLastSample) {
+                $deltaPercent = Get-WifireCpuPercentFromRawSamples -Previous $previousSample -Current $currentSample
+                if ($null -ne $deltaPercent) {
+                    $cpuUsedPercent = $deltaPercent
+                    $cpuMeasurementMethod = 'delta_since_last_run'
+                }
+            }
+
+            if ($null -eq $cpuUsedPercent) {
+                $avgLoad = $null
+                try {
+                    $counterSamples = (Get-Counter -Counter '\Processor(_Total)\% Processor Time' -SampleInterval 1 -MaxSamples 5 -ErrorAction Stop).CounterSamples
+                    $avgLoad = ($counterSamples | Measure-Object -Property CookedValue -Average).Average
+                    $cpuMeasurementMethod = 'sampled'
+                } catch {
+                    # Contatori prestazioni disabilitati/corrotti su alcuni PC
+                    # (raro, ma capita - stesso principio di fallback gia' usato
+                    # per la velocita' di rete, Get-WifireCimAdapterSpeed): uno
+                    # scatto istantaneo resta comunque meglio di nessun dato.
+                    $avgLoad = ($cpu | Measure-Object -Property LoadPercentage -Average).Average
+                    $cpuMeasurementMethod = 'instant_fallback'
+                }
+                if ($null -ne $avgLoad) { $cpuUsedPercent = [math]::Round($avgLoad, 1) }
+            }
+
+            if ($currentSample) {
+                try {
+                    $stateDir = Split-Path -Path $cpuStatePath -Parent
+                    if (-not (Test-Path $stateDir)) { New-Item -ItemType Directory -Path $stateDir -Force | Out-Null }
+                    [pscustomobject]@{
+                        Value = $currentSample.Value
+                        Timestamp = $currentSample.Timestamp
+                        LastBootUpTime = $os.LastBootUpTime.ToUniversalTime().ToString("o")
+                    } | ConvertTo-Json | Set-Content -Path $cpuStatePath -Encoding UTF8
+                } catch {}
+            }
+
             $coresSum = ($cpu | Measure-Object -Property NumberOfLogicalProcessors -Sum).Sum
             if ($coresSum) { $cpuCores = $coresSum }
         }
@@ -111,6 +233,7 @@ function Get-WifireLocalMetrics {
         $row.IPAddress = $ip
         $row.CpuCores = $cpuCores
         $row.CpuUsedPercent = $cpuUsedPercent
+        $row.CpuMeasurementMethod = $cpuMeasurementMethod
         $row.ProcessCount = $processCount
         if ($computerSystem -and $computerSystem.UserName) {
             $row.LoggedOnUser = [string]$computerSystem.UserName -replace '^.*\\', ''
