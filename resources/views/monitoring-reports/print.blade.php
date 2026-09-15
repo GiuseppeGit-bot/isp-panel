@@ -105,15 +105,17 @@
         .glance-info { background: var(--brand-secondary); color: var(--brand-primary); }
         .glance-info .lbl { color: #1d4fc4; }
 
-        .exec-kpi-table { border-collapse: separate; border-spacing: 6px; margin: 10px 0 16px; }
-        .exec-kpi-table td { border: none; padding: 0; }
-        .exec-trend { display: block; margin-top: 5px; font-size: 6.6pt; font-weight: 600; opacity: 0.85; }
-
         /* Digital Health Score - primo elemento della pagina. */
-        .health-score { text-align: center; padding: 18px 10px 14px; margin: 6px 0 18px; border-radius: 10px; }
-        .health-score-ok { background: #e9f8ef; }
-        .health-score-medium { background: #fff4d9; }
-        .health-score-critical { background: #ffe8e6; }
+        {{--
+            Correzione Business Insight V2 (15/09/2026, richiesto
+            esplicitamente): bordo dello stesso colore del testo/stato -
+            coerenza visiva tra bordo e contenuto, stesso principio già
+            applicato ai tile (v2-tile-status-*) e alle .glance-card.
+        --}}
+        .health-score { text-align: center; padding: 18px 10px 14px; margin: 6px 0 18px; border-radius: 10px; border: 1px solid transparent; }
+        .health-score-ok { background: #e9f8ef; border-color: #a7e0bd; }
+        .health-score-medium { background: #fff4d9; border-color: #f0cf87; }
+        .health-score-critical { background: #ffe8e6; border-color: #f3b3ac; }
         .health-score-number { font-size: 34pt; font-weight: 700; line-height: 1; }
         .health-score-ok .health-score-number { color: #0e5c36; }
         .health-score-medium .health-score-number { color: #7a4d00; }
@@ -122,19 +124,6 @@
         .health-score-label { font-size: 9pt; font-weight: 700; text-transform: uppercase; letter-spacing: 0.06em; margin-top: 2px; }
         .health-score-trend { margin-top: 8px; font-size: 8.3pt; font-weight: 600; }
         .health-score-formula { margin: 8px auto 0; max-width: 420px; font-size: 6.6pt; color: #6b7385; font-style: italic; }
-
-        /* Executive Scorecard - card vere, non etichette. */
-        .exec-scorecard { border-collapse: separate; border-spacing: 6px; margin: 8px 0 16px; }
-        .exec-scorecard td { border: none; padding: 0; vertical-align: top; }
-        .exec-card { border-radius: 8px; padding: 12px 10px; text-align: center; min-height: 108px; }
-        .exec-card-icon { display: block; font-size: 15pt; font-weight: 700; line-height: 1; }
-        .exec-card-title { display: block; margin-top: 6px; font-size: 7pt; font-weight: 700; text-transform: uppercase; letter-spacing: 0.04em; }
-        .exec-card-status { display: block; margin-top: 4px; font-size: 9.5pt; font-weight: 700; }
-        .exec-card-description { display: block; margin-top: 5px; font-size: 6.6pt; line-height: 1.4; }
-        .exec-card-ok { background: #e9f8ef; color: #0e5c36; }
-        .exec-card-medium { background: #fff4d9; color: #7a4d00; }
-        .exec-card-critical { background: #ffe8e6; color: #8f1b12; }
-        .exec-card-nd { background: #eceef4; color: #383d59; }
 
         .exec-actions-list, .exec-attention-list, .exec-changed-list { list-style: none; padding-left: 0; margin: 6px 0 16px; }
         .exec-actions-list li { padding: 7px 10px; margin-bottom: 5px; background: var(--brand-secondary); border-left: 3px solid var(--brand-primary); border-radius: 4px; }
@@ -365,7 +354,15 @@
         .v2-kpi-grid { margin-top: 5px; }
         .v2-kpi-grid .glance-card { min-height: 78px; transition: transform .2s ease, box-shadow .2s ease; }
         .v2-kpi-grid .glance-card:hover { transform: translateY(-2px); box-shadow: 0 6px 14px rgba(15,42,94,.1); }
-        .v2-pc-summary { margin: 18px 0 24px; padding: 14px 16px 10px; border: 1px solid #d7e2f1; border-radius: 12px; background: #f7faff; }
+        {{--
+            Correzione Business Insight V2 (Step 6, 15/09/2026, richiesto
+            esplicitamente: eliminare il "quadrato dentro il quadrato"):
+            .v2-pc-summary viveva sempre dentro un'altra modale/sezione già
+            bordata (.v2-modal-section.is-open) - un secondo bordo/sfondo
+            qui produceva due riquadri annidati. Restano solo spaziatura e
+            titolo, il contenitore visivo unico è quello della modale.
+        --}}
+        .v2-pc-summary { margin: 4px 0 24px; }
         .v2-pc-summary .v2-block-heading { margin-top: 0; }
         .v2-pc-summary .glance-table { margin-bottom: 2px; }
         .v2-reveal { opacity: 0; transform: translateY(12px); transition: opacity .55s ease, transform .55s ease; }
@@ -544,7 +541,12 @@
         .exec-card-description { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
         .v2-kpi-heading h3, .v2-block-heading h3 { letter-spacing: .01em; }
         .v2-icon-heading::before { display: inline-block; margin-right: 7px; font-size: .85em; }
-        h2.v2-icon-heading::before { content: '◈'; } h3.v2-icon-heading::before { content: '•'; color: var(--brand-primary); }
+        {{-- Icona romboidale rimossa dai titoli h2 (richiesto esplicitamente,
+             15/09/2026, "quel coso blu non mi piace") - diventata troppo
+             prominente ora che più sezioni (Riepilogo PC + Dettagli tecnici)
+             convivono nella stessa modale. Il pallino sugli h3 resta,
+             discreto. --}}
+        h3.v2-icon-heading::before { content: '•'; color: var(--brand-primary); }
         @keyframes v2-splash-in { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
         @keyframes v2-splash-out { to { opacity: 0; visibility: hidden; } }
         @media (max-width: 700px) { .v2-app-shell { padding: 14px 12px 40px; } .v2-hero { grid-template-columns: 1fr; } .v2-nav { overflow-x: auto; white-space: nowrap; } }
@@ -650,6 +652,13 @@
             $branding = $branding ?? [];
         @endphp
         @include('monitoring-reports.partials.v2.hero', ['branding' => $branding, 'report' => $report, 'text' => $text ?? null])
+
+        {{--
+            Correzione Business Insight V2 (15/09/2026, richiesto
+            esplicitamente): il Digital Health Score deve essere la prima
+            cosa visibile dopo l'intestazione, sopra ai riquadri cliccabili
+            - non più sotto di essi.
+        --}}
         @include('monitoring-reports.partials.v2.executive-overview', ['dashboard' => $dashboard ?? null, 'executiveSummary' => $executiveSummary ?? [], 'text' => $text ?? null])
 
         @php
@@ -667,49 +676,76 @@
              grande. Il contenuto delle sezioni sotto è IDENTICO a prima,
              solo racchiuso in un contenitore .v2-modal-section invece che
              mostrato in linea nella pagina. --}}
+        {{--
+            Correzione Business Insight V2 (Step 3/4/5, 15/09/2026,
+            richiesto esplicitamente): "Salute infrastruttura" non è più un
+            riquadro a sé - il suo contenuto (Riepilogo PC, distribuzione
+            stati) è confluito dentro "Dettagli tecnici" (vedi modal-details
+            sotto). Safety Scanner ha ora un riquadro/modale autonomi
+            (modal-safety), separati da Dettagli tecnici. Ordine dei
+            riquadri fissato come richiesto: Dettagli tecnici, Attività PC,
+            Safety Scanner, Confronto mensile, Trend storico, Note e
+            disclaimer.
+
+            Spostata SOPRA (richiesto esplicitamente, 15/09/2026): i
+            riquadri cliccabili devono essere la prima cosa visibile dopo
+            l'intestazione, non in fondo dopo Digital Health Score/KPI -
+            "i quadrati devono andare sopra". L'Executive Dashboard (Digital
+            Health Score, KPI, scorecard) resta invariata, solo più in
+            basso nella pagina.
+        --}}
         <section class="v2-tile-grid no-print" aria-label="Sezioni del report">
-            <button type="button" class="v2-tile" data-v2-modal-open="modal-health">
-                <span class="v2-tile-icon">🖥️</span>
-                <span class="v2-tile-title">Salute infrastruttura</span>
-                <span class="v2-tile-caption">Riepilogo parco PC e distribuzione stati</span>
-                <span class="v2-tile-status v2-tile-status-{{ ($glance['critical'] ?? 0) > 0 ? 'critical' : (($glance['medium'] ?? 0) > 0 ? 'warning' : 'ok') }}">{{ $glance['total'] ?? 0 }} PC monitorati</span>
-            </button>
             <button type="button" class="v2-tile" data-v2-modal-open="modal-details">
                 <span class="v2-tile-icon">🧾</span>
-                <span class="v2-tile-title">Dettagli tecnici</span>
-                <span class="v2-tile-caption">Tabella Salute PC, PC senza dati, Safety Scanner, Eventi Windows</span>
-                <span class="v2-tile-status v2-tile-status-{{ (($glance['nd'] ?? 0) > 0) ? 'warning' : 'ok' }}">{{ $glance['total'] ?? 0 }} postazioni</span>
+                <span class="v2-tile-title">{{ ($text ?? null)?->resolve('tiles.details.title') ?? 'Dettagli tecnici' }}</span>
+                <span class="v2-tile-caption">{{ ($text ?? null)?->resolve('tiles.details.caption') ?? 'Salute infrastruttura, tabella PC ed eventi Windows' }}</span>
+                <span class="v2-tile-status v2-tile-status-{{ ($glance['critical'] ?? 0) > 0 ? 'critical' : ((($glance['medium'] ?? 0) > 0 || ($glance['nd'] ?? 0) > 0) ? 'warning' : 'ok') }}">{{ $glance['total'] ?? 0 }} PC monitorati</span>
             </button>
             @if ($digitalActivityEnabled)
                 <button type="button" class="v2-tile" data-v2-modal-open="modal-activity">
                     <span class="v2-tile-icon">📊</span>
-                    <span class="v2-tile-title">Attività PC</span>
-                    <span class="v2-tile-caption">Attività digitale rilevata per postazione</span>
+                    <span class="v2-tile-title">{{ ($text ?? null)?->resolve('tiles.activity.title') ?? 'Attività PC' }}</span>
+                    <span class="v2-tile-caption">{{ ($text ?? null)?->resolve('tiles.activity.caption') ?? 'Attività digitale rilevata per postazione' }}</span>
                     <span class="v2-tile-status v2-tile-status-info">Andamento periodo</span>
                 </button>
             @endif
+            <button type="button" class="v2-tile" data-v2-modal-open="modal-safety">
+                <span class="v2-tile-icon">🛡️</span>
+                <span class="v2-tile-title">{{ ($text ?? null)?->resolve('tiles.safety.title') ?? 'Safety Scanner' }}</span>
+                <span class="v2-tile-caption">{{ ($text ?? null)?->resolve('tiles.safety.caption') ?? 'Controlli di sicurezza periodici sulle postazioni' }}</span>
+                <span class="v2-tile-status v2-tile-status-{{ collect($report->security_scan_summary ?? [])->contains(fn ($day) => ! ($day['all_clean'] ?? true)) ? 'critical' : 'ok' }}">Sicurezza</span>
+            </button>
             <button type="button" class="v2-tile" data-v2-modal-open="modal-comparison">
                 <span class="v2-tile-icon">🔁</span>
-                <span class="v2-tile-title">Confronto mensile</span>
-                <span class="v2-tile-caption">Cosa è cambiato rispetto al mese precedente</span>
+                <span class="v2-tile-title">{{ ($text ?? null)?->resolve('tiles.comparison.title') ?? 'Confronto mensile' }}</span>
+                <span class="v2-tile-caption">{{ ($text ?? null)?->resolve('tiles.comparison.caption') ?? 'Cosa è cambiato rispetto al mese precedente' }}</span>
                 <span class="v2-tile-status v2-tile-status-info">Confronto</span>
             </button>
             <button type="button" class="v2-tile" data-v2-modal-open="modal-trend">
                 <span class="v2-tile-icon">📈</span>
-                <span class="v2-tile-title">Trend storico</span>
-                <span class="v2-tile-caption">Andamento nel tempo degli indicatori</span>
+                <span class="v2-tile-title">{{ ($text ?? null)?->resolve('tiles.trend.title') ?? 'Trend storico' }}</span>
+                <span class="v2-tile-caption">{{ ($text ?? null)?->resolve('tiles.trend.caption') ?? 'Andamento nel tempo degli indicatori' }}</span>
                 <span class="v2-tile-status v2-tile-status-info">Storico</span>
             </button>
             <button type="button" class="v2-tile" data-v2-modal-open="modal-notes">
                 <span class="v2-tile-icon">📄</span>
-                <span class="v2-tile-title">Note e disclaimer</span>
-                <span class="v2-tile-caption">Come interpretare i dati di questo report</span>
+                <span class="v2-tile-title">{{ ($text ?? null)?->resolve('tiles.notes.title') ?? 'Note e disclaimer' }}</span>
+                <span class="v2-tile-caption">{{ ($text ?? null)?->resolve('tiles.notes.caption') ?? 'Come interpretare i dati di questo report' }}</span>
                 <span class="v2-tile-status v2-tile-status-info">Informativo</span>
             </button>
         </section>
         <div class="v2-modal-backdrop no-print" data-v2-modal-backdrop></div>
 
-        <div id="modal-health" class="v2-modal-section v2-section" data-v2-modal>
+        {{--
+            Correzione Business Insight V2 (Step 4, 15/09/2026, richiesto
+            esplicitamente): "Salute infrastruttura" (Riepilogo PC + torta
+            di stato) non è più una modale a sé - confluisce in cima a
+            "Dettagli tecnici", stesso contenuto di sempre, solo spostato.
+            .v2-pc-summary non ha più un proprio bordo/sfondo (Step 6,
+            "quadrato dentro il quadrato"): il contenitore visivo è già la
+            modale stessa, non serve un secondo riquadro annidato dentro.
+        --}}
+        <div id="modal-details" class="v2-modal-section v2-section" data-v2-modal>
             <div class="v2-modal-close-bar no-print"><button type="button" data-v2-modal-close aria-label="Chiudi">×</button></div>
             @if (($glance['total'] ?? 0) > 0)
                 <section class="v2-pc-summary v2-reveal" data-tutorial-point>
@@ -732,11 +768,17 @@
                     </tr>
                 </table>
             </div>
+            @include('monitoring-reports.partials.v2.technical-tables', ['report' => $report])
         </div>
 
-        <div id="modal-details" class="v2-modal-section v2-section" data-v2-modal>
+        {{--
+            Correzione Business Insight V2 (Step 5, 15/09/2026, richiesto
+            esplicitamente): Safety Scanner ora ha una modale/riquadro
+            autonomi, non più incluso dentro v2-technical-sections.
+        --}}
+        <div id="modal-safety" class="v2-modal-section v2-section" data-v2-modal>
             <div class="v2-modal-close-bar no-print"><button type="button" data-v2-modal-close aria-label="Chiudi">×</button></div>
-            @include('monitoring-reports.partials.v2.technical-tables', ['report' => $report])
+            @include('monitoring-reports.partials.security-scan-summary', ['days' => $report->security_scan_summary ?? []])
         </div>
 
         @if ($digitalActivityEnabled)
@@ -851,6 +893,23 @@
             document.addEventListener('keydown', function (event) {
                 if (event.key === 'Escape') closeAllModals();
             });
+
+            {{--
+                Correzione Business Insight V2 (Step 5/8, 15/09/2026,
+                richiesto esplicitamente): "Vai al dettaglio" dell'Assistente
+                Wi-Fire (v2-tutorial.blade.php) deve aprire la modale
+                corretta PRIMA di scorrere fino all'elemento, altrimenti un
+                target dentro una .v2-modal-section chiusa (display:none)
+                resta invisibile anche dopo lo scroll. Funzione globale
+                minimale, riusa la stessa openModal() di sopra - nessuna
+                logica duplicata.
+            --}}
+            window.v2OpenModalContaining = function (selectorOrElement) {
+                var el = typeof selectorOrElement === 'string' ? document.querySelector(selectorOrElement) : selectorOrElement;
+                if (!el) return;
+                var modal = el.closest('.v2-modal-section');
+                if (modal) openModal(modal.id);
+            };
         }());
 
         window.v2BootQueue = window.v2BootQueue || [];

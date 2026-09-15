@@ -345,6 +345,4 @@
             </table>
         @endif
     @endif
-
-    @include('monitoring-reports.partials.security-scan-summary', ['days' => $report->security_scan_summary ?? []])
 </section>

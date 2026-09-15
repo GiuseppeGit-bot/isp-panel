@@ -126,6 +126,11 @@
     function highlightTarget(target, filterName) {
         var el = document.querySelector(target);
         if (!el) return;
+        // Correzione Business Insight V2 (Step 5/8, 15/09/2026, richiesto
+        // esplicitamente): il target può oggi vivere dentro una
+        // .v2-modal-section chiusa (dashboard a riquadri) - va aperta
+        // prima di scorrere, altrimenti resta invisibile (display:none).
+        if (window.v2OpenModalContaining) window.v2OpenModalContaining(el);
         el.scrollIntoView({ behavior: 'smooth', block: 'center' });
         var rowsToHighlight = [el];
         if (filterName) {

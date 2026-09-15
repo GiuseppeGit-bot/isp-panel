@@ -121,6 +121,34 @@ class ReportMessageDefaults
             'header.subtitle' => 'Report Direzionale',
             'header.version' => '1.0',
 
+            // --- Introduzione dashboard (correzione Business Insight V2,
+            // Step 7, 15/09/2026): testi prima scritti direttamente in
+            // executive-dashboard.blade.php, ora configurabili come il
+            // resto della Executive Dashboard. ---
+            'intro.eyebrow' => 'La tua infrastruttura, in sintesi',
+            'intro.title' => 'Come sta andando la tua azienda',
+            'intro.lead' => 'Partiamo dal quadro generale, poi potrai entrare nei dettagli tecnici quando lo desideri.',
+
+            // --- Digital Health Score: descrizione della formula ---
+            'health_score.formula' => 'Media pesata di copertura monitoraggio, salute infrastruttura, Safety Scanner e anomalie operative.',
+
+            // --- Titoli/descrizioni dei riquadri della dashboard a
+            // schermo (correzione Business Insight V2, Step 7) - stesso
+            // principio delle altre chiavi: un root può personalizzarli
+            // dal gestionale senza toccare il codice. ---
+            'tiles.details.title' => 'Dettagli tecnici',
+            'tiles.details.caption' => 'Salute infrastruttura, tabella PC ed eventi Windows',
+            'tiles.activity.title' => 'Attività PC',
+            'tiles.activity.caption' => 'Attività digitale rilevata per postazione',
+            'tiles.safety.title' => 'Safety Scanner',
+            'tiles.safety.caption' => 'Controlli di sicurezza periodici sulle postazioni',
+            'tiles.comparison.title' => 'Confronto mensile',
+            'tiles.comparison.caption' => 'Cosa è cambiato rispetto al mese precedente',
+            'tiles.trend.title' => 'Trend storico',
+            'tiles.trend.caption' => 'Andamento nel tempo degli indicatori',
+            'tiles.notes.title' => 'Note e disclaimer',
+            'tiles.notes.caption' => 'Come interpretare i dati di questo report',
+
             // --- Disclaimer ---
             'disclaimer.activity' => "I dati relativi all'attività digitale rappresentano esclusivamente informazioni tecniche rilevate attraverso le postazioni monitorate. Non costituiscono, isolatamente, una misura della produttività, della qualità o dell'effettiva durata della prestazione lavorativa: attività svolte telefonicamente, in riunione, presso clienti o su apparecchiature esterne potrebbero non essere rappresentate.",
             // Sezione finale "Nota sull'interpretazione dei dati" (richiesta
