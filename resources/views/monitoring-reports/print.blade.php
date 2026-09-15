@@ -420,6 +420,13 @@
              niente contorni ovunque. --}}
         [data-insight-key] { cursor: pointer; }
         [data-insight-key]:hover { box-shadow: 0 0 0 1px rgba(17,62,168,.16); }
+        {{-- Correzione (15/09/2026, richiesto esplicitamente): niente
+             riquadro al passaggio del mouse sui TITOLI (h2/h3/
+             .v2-block-heading) che portano data-insight-key - il segnale
+             di "cliccabile" resta solo sui dati veri (celle, card, grafici),
+             mai su un'intestazione di sezione. --}}
+        h1[data-insight-key]:hover, h2[data-insight-key]:hover, h3[data-insight-key]:hover,
+        .v2-block-heading[data-insight-key]:hover { box-shadow: none; }
         .v2-insight-popover { position: fixed; z-index: 30; width: min(320px, calc(100vw - 24px)); padding: 14px 16px 13px; border: 1px solid #dbe4f0; border-radius: 12px; background: #fff; color: #334155; box-shadow: 0 14px 36px rgba(15,42,94,.2); }
         .v2-insight-popover.v2-insight-guide { position: fixed; left: 50%; top: 50%; transform: translate(-50%, -50%); width: min(360px, calc(100vw - 32px)); }
         .v2-insight-popover h3 { margin: 0 24px 6px 0; color: #171a2b; font-size: 11pt; }
