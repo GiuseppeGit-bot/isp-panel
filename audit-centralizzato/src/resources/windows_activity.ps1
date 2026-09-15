@@ -134,26 +134,48 @@ function Get-WifireWindowsActivity {
         return [pscustomobject]$result
     }
 
-    $wantedIds = 1,42,4624,4625,4634,4647,4778,4779,4800,4801,6005,6006,6008
-    try {
-        $rawEvents = @(Get-WinEvent -FilterHashtable @{
-            LogName = $LogName
-            Id = $wantedIds
-            StartTime = $StartTime
-            EndTime = $EndTime
-        } -MaxEvents $MaxEvents -ErrorAction Stop | Sort-Object TimeCreated)
-    } catch {
-        # Windows PowerShell 5.1 non espone sempre il tipo .NET
-        # NoMatchingEventsFoundException. Il FullyQualifiedErrorId del cmdlet
-        # e invece stabile e non dipende dalla lingua del sistema operativo.
-        if ([string]$_.FullyQualifiedErrorId -match '^NoMatchingEventsFound') {
-            $rawEvents = @()
-        } else {
-            $result.status = 'error'
-            $result.message = $_.Exception.Message
-            return [pscustomobject]$result
+    # BUG REALE trovato il 15/09/2026 (dati di produzione reali: "Ore
+    # accensione"/"Spegnimenti anomali"/"Eventi Windows" sempre "Dato non
+    # disponibile" su OGNI PC, non solo quelli con poco storico): 1
+    # (ripresa da sospensione), 42 (sospensione) e 6005/6006/6008 (avvio/
+    # spegnimento regolare/anomalo) non vengono mai scritti nel registro
+    # Security - stanno nel registro System. Una singola query con un solo
+    # LogName='Security' (pipeline nuova, monitor-local.ps1) non li trova
+    # MAI, su nessun PC. La modalita' legacy (LogName='ForwardedEvents')
+    # non ha invece questo problema: quel registro riceve gia' entrambe le
+    # sorgenti insieme via Windows Event Forwarding, quindi resta una sola
+    # interrogazione, invariata.
+    $securityIds = 4624, 4625, 4634, 4647, 4778, 4779, 4800, 4801
+    $systemIds = 1, 42, 6005, 6006, 6008
+    $wantedIds = $securityIds + $systemIds
+    $queries = if ($LogName -eq 'ForwardedEvents') {
+        @(@{ LogName = $LogName; Id = $wantedIds })
+    } else {
+        @(
+            @{ LogName = $LogName; Id = $securityIds }
+            @{ LogName = 'System'; Id = $systemIds }
+        )
+    }
+
+    $rawEvents = @()
+    foreach ($query in $queries) {
+        try {
+            $rawEvents += @(Get-WinEvent -FilterHashtable ($query + @{ StartTime = $StartTime; EndTime = $EndTime }) -MaxEvents $MaxEvents -ErrorAction Stop)
+        } catch {
+            # Windows PowerShell 5.1 non espone sempre il tipo .NET
+            # NoMatchingEventsFoundException. Il FullyQualifiedErrorId del
+            # cmdlet e invece stabile e non dipende dalla lingua del sistema
+            # operativo. Nessun evento in UNO dei due registri (es. nessuno
+            # spegnimento anomalo questo mese) non deve azzerare anche
+            # l'altro - ogni query fallisce per conto suo.
+            if ([string]$_.FullyQualifiedErrorId -notmatch '^NoMatchingEventsFound') {
+                $result.status = 'error'
+                $result.message = $_.Exception.Message
+                return [pscustomobject]$result
+            }
         }
     }
+    $rawEvents = @($rawEvents | Sort-Object TimeCreated)
 
     $result.events_read = $rawEvents.Count
     $result.max_events_reached = $rawEvents.Count -ge $MaxEvents
