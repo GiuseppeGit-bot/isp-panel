@@ -7,6 +7,7 @@ use App\Http\Controllers\Controller;
 use App\Http\Requests\DaneaSyncRequest;
 use App\Models\DaneaSyncCommand;
 use Illuminate\Http\JsonResponse;
+use Throwable;
 
 class DaneaSyncController extends Controller
 {
@@ -15,16 +16,35 @@ class DaneaSyncController extends Controller
      * delega l'allineamento atomico all'azione di dominio. CodAnagr è la
      * chiave stabile; i record marcati NO arrivano soltanto come codici da
      * escludere, senza trasmettere la loro anagrafica.
+     *
+     * Correzione (16/09/2026, code review Danea, "nessuna gestione
+     * eccezioni"): SyncDaneaCustomers::execute() ora isola i fallimenti
+     * per singolo cliente (vedi lì), ma un errore PRIMA di quel punto
+     * (es. connessione al database persa) risalirebbe comunque fino a
+     * qui - senza un try/catch esplicito, lo script Python riceverebbe la
+     * pagina di errore HTML di Laravel invece di un JSON, che non sa
+     * interpretare. Risposta di errore esplicita e prevedibile, mai
+     * un'eccezione non gestita verso un client esterno.
      */
     public function sync(DaneaSyncRequest $request, SyncDaneaCustomers $syncCustomers): JsonResponse
     {
         $data = $request->validated();
-        $result = $syncCustomers->execute(
-            $data['customers'],
-            $data['excluded_danea_codes'],
-            $data['source_checksum'],
-            $data['sync_command_id'] ?? null,
-        );
+
+        try {
+            $result = $syncCustomers->execute(
+                $data['customers'],
+                $data['excluded_danea_codes'],
+                $data['source_checksum'],
+                $data['sync_command_id'] ?? null,
+            );
+        } catch (Throwable $exception) {
+            report($exception);
+
+            return response()->json([
+                'status' => 'error',
+                'message' => 'Sincronizzazione non riuscita, riprovare al prossimo ciclo.',
+            ], 500);
+        }
 
         return response()->json([
             'status' => 'ok',

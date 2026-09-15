@@ -63,6 +63,24 @@ class DaneaSyncControllerTest extends TestCase
         $this->assertNotNull($command->danea_sync_run_id);
     }
 
+    /**
+     * Correzione (16/09/2026, code review Danea, "nessuna gestione
+     * eccezioni"): un errore imprevisto (qui simulato) non deve mai
+     * risalire come pagina di errore HTML - lo script Python che chiama
+     * questo endpoint sa leggere solo JSON.
+     */
+    public function test_an_unexpected_failure_returns_a_clean_json_error_instead_of_a_crash(): void
+    {
+        $this->mock(\App\Actions\SyncDaneaCustomers::class, function ($mock): void {
+            $mock->shouldReceive('execute')->andThrow(new \RuntimeException('Connessione al database persa'));
+        });
+
+        $this->withHeaders($this->authHeaders())
+            ->postJson(route('api.danea.sync'), $this->payload([$this->customerRow()]))
+            ->assertStatus(500)
+            ->assertJson(['status' => 'error']);
+    }
+
     public function test_wifire_customer_is_imported_with_complete_profile_and_connectivity(): void
     {
         $response = $this->withHeaders($this->authHeaders())

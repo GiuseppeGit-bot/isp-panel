@@ -19,12 +19,15 @@ class DaneaSyncRun extends Model
         'updated_count',
         'excluded_count',
         'archived_count',
+        'failed_count',
+        'failed_rows',
         'completed_at',
     ];
 
     protected function casts(): array
     {
         return [
+            'failed_rows' => 'array',
             'completed_at' => 'datetime',
         ];
     }
