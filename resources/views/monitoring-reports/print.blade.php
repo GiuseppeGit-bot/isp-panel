@@ -336,11 +336,23 @@
         .v2-nav a:hover { color: var(--brand-primary); background: var(--brand-secondary); }
         .v2-nav button { border: 1px solid var(--v2-line); border-radius: 8px; background: #fff; color: var(--brand-primary); cursor: pointer; font: inherit; font-size: 8pt; font-weight: 700; padding: 7px 10px; }
         .v2-nav button:hover { background: var(--brand-secondary); }
-        .v2-hero { display: grid; grid-template-columns: 1fr auto; gap: 14px; align-items: center; margin-bottom: 18px; padding: 16px 20px; border-radius: 12px; color: #fff; background: linear-gradient(135deg, var(--brand-primary), #1f66f2); box-shadow: 0 8px 20px rgba(17,62,168,.14); }
-        .v2-hero-kicker { margin: 0 0 5px; font-size: 8pt; font-weight: 700; letter-spacing: .14em; text-transform: uppercase; opacity: .75; }
-        .v2-hero h1 { font-size: 20pt; margin: 0; }
-        .v2-hero-meta { margin: 5px 0 0; font-size: 10pt; opacity: .82; }
-        .v2-hero-period { align-self: end; font-size: 7.5pt; opacity: .7; white-space: nowrap; }
+        {{--
+            Step 1 (15/09/2026, correzione Business Insight V2): header
+            compatto a 3 colonne (loghi | testo | periodo), colore fisso
+            #0C649D con sfumatura verso un azzurro/bianco tenue - non più
+            legato a --brand-primary, che resta usato altrove nel documento
+            (bottoni, link, eyebrow) ma non deve più determinare il colore
+            dell'header, per uniformità del brand Wi-Fire sopra ogni report.
+        --}}
+        .v2-hero { display: grid; grid-template-columns: auto 1fr auto auto; gap: 14px; align-items: center; margin-bottom: 16px; padding: 10px 20px; border-radius: 12px; color: #fff; background: linear-gradient(90deg, #eaf3fa 0%, #bcdcf2 3%, #3f7fb8 9%, #0C649D 16%); box-shadow: 0 6px 16px rgba(12,100,157,.16); }
+        .v2-hero-logos { display: flex; align-items: center; gap: 10px; }
+        .v2-hero-logos:empty { display: none; }
+        .v2-splash-logo-customer, .v2-splash-logo-wifire { width: 34px; height: 34px; object-fit: contain; margin: 0; border-radius: 6px; background: rgba(255,255,255,.9); padding: 3px; }
+        .v2-hero-text { min-width: 0; }
+        .v2-hero-kicker { margin: 0 0 3px; font-size: 7.5pt; font-weight: 700; letter-spacing: .14em; text-transform: uppercase; opacity: .8; }
+        .v2-hero h1 { font-size: 15pt; margin: 0; line-height: 1.2; overflow-wrap: anywhere; }
+        .v2-hero-meta { margin: 3px 0 0; font-size: 9pt; opacity: .85; }
+        .v2-hero-period { justify-self: end; text-align: right; font-size: 8pt; font-weight: 600; opacity: .92; white-space: nowrap; }
         .v2-section { scroll-margin-top: 86px; }
         .v2-hardware-value { display:block; font-size:7pt; line-height:1.4; font-weight:400; overflow-wrap:anywhere; }
         .v2-executive { padding: 24px 26px; border: 1px solid var(--v2-line); border-radius: 18px; background: var(--v2-surface); box-shadow: 0 8px 26px rgba(15,42,94,.06); }

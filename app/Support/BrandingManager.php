@@ -37,7 +37,7 @@ class BrandingManager
     private const MAX_LOGO_SIZE_BYTES = 2 * 1024 * 1024; // 2MB, un logo non deve appesantire ogni email
 
     /**
-     * @return array{display_name: string, primary_color: string, secondary_color: string, footer_text: string, disclaimer_text: string|null, contact_phone: string|null, contact_email: string|null, website: string|null, logo_data_uri: string}
+     * @return array{display_name: string, primary_color: string, secondary_color: string, footer_text: string, disclaimer_text: string|null, contact_phone: string|null, contact_email: string|null, website: string|null, logo_data_uri: string, customer_logo_data_uri: string|null, wifire_logo_data_uri: string}
      */
     public function resolve(Customer $customer): array
     {
@@ -50,7 +50,18 @@ class BrandingManager
             'contact_phone' => $customer->brand_contact_phone,
             'contact_email' => $customer->brand_contact_email,
             'website' => $customer->brand_website,
+            // Invariato per i consumer esistenti (print.blade.php): il logo
+            // del cliente se caricato, altrimenti quello Wi-Fire di ripiego,
+            // un solo valore, chi lo usa non distingue le due fonti.
             'logo_data_uri' => $this->logoDataUri($customer),
+            // Dashboard V2 (revisione 15/09/2026, richiesta esplicitamente:
+            // "logo cliente a sinistra SOLO se caricato, logo Wi-Fire
+            // sempre a destra") - qui invece le due fonti vanno distinte:
+            // null se il cliente non ha caricato nulla, mai un ripiego
+            // silenzioso che confonderebbe "logo del cliente" con quello
+            // di Wi-Fire duplicato due volte nello stesso header.
+            'customer_logo_data_uri' => $this->customerLogoDataUri($customer),
+            'wifire_logo_data_uri' => $this->wifireLogoDataUri(),
         ];
     }
 
@@ -62,6 +73,11 @@ class BrandingManager
      */
     private function logoDataUri(Customer $customer): string
     {
+        return $this->customerLogoDataUri($customer) ?? $this->wifireLogoDataUri();
+    }
+
+    private function customerLogoDataUri(Customer $customer): ?string
+    {
         if ($customer->brand_logo_path && Storage::disk('local')->exists($customer->brand_logo_path)) {
             $contents = Storage::disk('local')->get($customer->brand_logo_path);
             $mime = Storage::disk('local')->mimeType($customer->brand_logo_path) ?: 'image/png';
@@ -69,6 +85,11 @@ class BrandingManager
             return "data:{$mime};base64,".base64_encode($contents);
         }
 
+        return null;
+    }
+
+    private function wifireLogoDataUri(): string
+    {
         $defaultPath = public_path('images/wifire-logo.png');
         if (is_file($defaultPath)) {
             return 'data:image/png;base64,'.base64_encode(file_get_contents($defaultPath));

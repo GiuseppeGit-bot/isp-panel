@@ -1,25 +1,29 @@
 {{--
-    Intestazione più formale (Fase 1 "Wi-Fire Business Insight", revisione
-    10/09/2026, richiesto esplicitamente: "dare immediatamente la
-    sensazione di un documento professionale") - eyebrow/sottotitolo/
-    versione configurabili dal gestionale, stessi testi già usati da
-    print-v1.blade.php (header.eyebrow/header.subtitle/header.version),
-    mai duplicati con un default diverso qui. Persi quando questa
-    intestazione V2 ha sostituito quella V1 (mai portati qui) - ripristinati
-    14/09/2026 insieme alla data di generazione, che qui prima mancava del
-    tutto.
+    Intestazione compatta (revisione 15/09/2026, richiesta esplicitamente:
+    "header più piccolo, professionale, non invasivo" - via da "Generato
+    il"/"v1.0", che occupavano spazio senza essere essenziali per chi apre
+    il report). Eyebrow/sottotitolo configurabili dal gestionale via
+    ReportTextResolver, come prima - solo la riga meta è stata ridotta al
+    minimo: sottotitolo + periodo effettivo, nient'altro.
+
+    Due loghi distinti, non più uno solo con ripiego silenzioso: quello
+    Wi-Fire (a sinistra, sempre presente, permanente) e quello del cliente
+    (SOLO se lo ha caricato lui stesso - nessun placeholder/icona vuota se
+    manca), posizionato in fondo all'header subito dopo il periodo
+    effettivo - richiesto esplicitamente il 15/09/2026 - vedi
+    BrandingManager::customer_logo_data_uri/wifire_logo_data_uri.
 --}}
 <section id="overview" class="v2-hero v2-section v2-reveal" data-story-step="1">
-    <div>
-        <img class="v2-splash-logo" src="{{ $branding['logo_data_uri'] ?? asset('images/wifire-logo.png') }}" alt="Wi-Fire">
+    <div class="v2-hero-logos">
+        <img class="v2-splash-logo v2-splash-logo-wifire" src="{{ $branding['wifire_logo_data_uri'] ?? asset('images/wifire-logo.png') }}" alt="Wi-Fire">
+    </div>
+    <div class="v2-hero-text">
         <p class="v2-hero-kicker">{{ ($text ?? null)?->resolve('header.eyebrow') ?? 'Wi-Fire Business Insight' }}</p>
         <h1>{{ ($branding['display_name'] ?? null) ?: $report->customer->name }}</h1>
-        <p class="v2-hero-meta">
-            {{ ($text ?? null)?->resolve('header.subtitle') ?? 'Report Direzionale' }}
-            · Periodo: {{ ucfirst($report->period_start->translatedFormat('F Y')) }}
-            · Generato il {{ now()->translatedFormat('d/m/Y H:i') }}
-            · v{{ ($text ?? null)?->resolve('header.version') ?? '1.0' }}
-        </p>
+        <p class="v2-hero-meta">{{ ($text ?? null)?->resolve('header.subtitle') ?? 'Report Direzionale' }}</p>
     </div>
-    <div class="v2-hero-period">Dal {{ $report->period_start->format('d/m/Y') }} al {{ $report->period_end->format('d/m/Y') }}</div>
+    <div class="v2-hero-period">Periodo effettivo: dal {{ $report->period_start->format('d/m/Y') }} al {{ $report->period_end->format('d/m/Y') }}</div>
+    @if ($branding['customer_logo_data_uri'] ?? null)
+        <img class="v2-splash-logo v2-splash-logo-customer" src="{{ $branding['customer_logo_data_uri'] }}" alt="{{ ($branding['display_name'] ?? null) ?: $report->customer->name }}">
+    @endif
 </section>

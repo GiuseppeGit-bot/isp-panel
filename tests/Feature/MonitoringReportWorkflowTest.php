@@ -1313,13 +1313,14 @@ class MonitoringReportWorkflowTest extends TestCase
     }
 
     /**
-     * Scelta ribaltata esplicitamente il 10/09/2026 (revisione Fase 1 di
-     * "Wi-Fire Business Insight", sezione 5 - "dare immediatamente la
-     * sensazione di un documento professionale"): prima la data di
-     * generazione era volutamente assente, ora richiesta in intestazione
-     * insieme a versione e sottotitolo.
+     * Scelta ribaltata di nuovo esplicitamente il 15/09/2026 (correzione
+     * Business Insight V2, Step 1 - header): "Generato il" e la versione
+     * (v1.0) sono stati rimossi dall'intestazione perché non essenziali per
+     * chi apre il report e occupavano spazio in un header che deve restare
+     * compatto; resta invece, ben visibile, il periodo effettivo del
+     * report con le date esatte.
      */
-    public function test_the_print_document_header_shows_the_period_and_the_generation_date(): void
+    public function test_the_print_document_header_shows_the_effective_period_without_generation_date(): void
     {
         $report = MonitoringReport::factory()->create([
             'period_start' => '2026-09-01',
@@ -1328,14 +1329,11 @@ class MonitoringReportWorkflowTest extends TestCase
 
         $html = view('monitoring-reports.print', ['report' => $report])->render();
 
-        $this->assertStringContainsString('Periodo: Settembre 2026', $html);
-        // Richiesto esplicitamente il 14/09/2026: periodo di analisi
-        // preciso (date esatte, non solo mese/anno) in piccolo in basso a
-        // destra nell'intestazione - vedi .v2-hero-period.
-        $this->assertStringContainsString('Dal 01/09/2026 al 30/09/2026', $html);
-        $this->assertStringContainsString('Generato il', $html);
+        $this->assertStringContainsString('Periodo effettivo: dal 01/09/2026 al 30/09/2026', $html);
         $this->assertStringContainsString('Wi-Fire Business Insight', $html);
         $this->assertStringContainsString('Report Direzionale', $html);
+        $this->assertStringNotContainsString('Generato il', $html);
+        $this->assertStringNotContainsString('v1.0', $html);
     }
 
     public function test_status_cells_keep_their_color_on_even_table_rows(): void
