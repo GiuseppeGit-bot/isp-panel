@@ -82,16 +82,26 @@
             <tbody>
                 @foreach ($pcDetails as $pc)
                     @php
-                        // --- Ore accensione (dispositivo, mai la persona) ---
-                        $uptimeHours = $pc['uptime_daily_average_hours'] ?? null;
-                        $uptimeValue = $uptimeHours !== null
-                            ? number_format($uptimeHours, 1, ',', '').' h/g'
+                        // Ore accensione (dispositivo, mai la persona) -
+                        // ridefinita 15/09/2026, richiesto esplicitamente:
+                        // non più "PC fisicamente acceso" ma "postazione
+                        // davvero usata" (sessione sbloccata, non in
+                        // sospensione/blocco) - vedi
+                        // DeviceUptimeAnalyzer::summarizeUsage(). Valore
+                        // principale = TOTALE ore nel periodo (fino a oggi
+                        // se il mese non è finito), media/giorno tra
+                        // parentesi - calcolata solo sui giorni in cui
+                        // risulta almeno un minuto d'uso, non su tutti i
+                        // giorni del periodo.
+                        $uptimeTotalHours = $pc['uptime_total_hours'] ?? null;
+                        $uptimeDailyAverage = $pc['uptime_daily_average_hours'] ?? null;
+                        $uptimeValue = $uptimeTotalHours !== null
+                            ? number_format($uptimeTotalHours, 1, ',', '').' h (media '.number_format($uptimeDailyAverage, 1, ',', '').' h/g)'
                             : 'Dato non disponibile';
-                        $uptimeDetail = $uptimeHours !== null
-                            ? 'Media stimata di '.number_format($uptimeHours, 1, ',', '').' ore di accensione al giorno, calcolata su '.($pc['uptime_days_with_data'] ?? 0).' giorni osservati nel periodo.'
-                                .($pc['uptime_still_on'] ?? false ? ' La postazione risultava ancora accesa al momento della rilevazione.' : '')
+                        $uptimeDetail = $uptimeTotalHours !== null
+                            ? 'Totale '.number_format($uptimeTotalHours, 1, ',', '').' ore di utilizzo effettivo nel periodo (sessione sbloccata, esclude sospensione/blocco), media di '.number_format($uptimeDailyAverage, 1, ',', '').' ore nei '.($pc['uptime_days_with_data'] ?? 0).' giorni in cui la postazione risulta usata.'
                                 .' Dato tecnico sul dispositivo: non misura produttività, presenza o prestazione lavorativa.'
-                            : 'Non sono disponibili eventi di avvio/spegnimento sufficienti per stimare le ore di accensione in questo periodo.';
+                            : 'Non sono disponibili sessioni utente sufficienti per stimare le ore di utilizzo in questo periodo.';
 
                         // --- Spegnimenti anomali ---
                         $abnormalCount = $pc['abnormal_shutdowns'] ?? null;

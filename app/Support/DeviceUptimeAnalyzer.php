@@ -109,19 +109,23 @@ class DeviceUptimeAnalyzer
      * su ogni nuovo campo - mai un valore inventato.
      *
      * @param  list<array<string, mixed>>  $pcDetails  da WindowsHostReportRenderer::healthDetails()
-     * @param  list<array<string, mixed>>  $deviceDetails  da summarize()
+     * @param  list<array<string, mixed>>  $deviceDetails  da summarize() (boot/shutdown - alimenta SOLO spegnimenti anomali/eventi Windows)
+     * @param  list<array<string, mixed>>  $usageDetails  da summarizeUsage() (sessioni utente - alimenta SOLO le ore di utilizzo)
      * @return list<array<string, mixed>>
      */
-    public function mergeIntoPcDetails(array $pcDetails, array $deviceDetails): array
+    public function mergeIntoPcDetails(array $pcDetails, array $deviceDetails, array $usageDetails = []): array
     {
         $byComputer = collect($deviceDetails)->keyBy(fn (array $device): string => strtolower($device['computer']));
+        $usageByComputer = collect($usageDetails)->keyBy(fn (array $usage): string => strtolower($usage['computer']));
 
-        return collect($pcDetails)->map(function (array $pc) use ($byComputer): array {
+        return collect($pcDetails)->map(function (array $pc) use ($byComputer, $usageByComputer): array {
             $device = $byComputer->get(strtolower($pc['name'] ?? ''));
+            $usage = $usageByComputer->get(strtolower($pc['name'] ?? ''));
 
-            if ($device === null) {
+            if ($device === null && $usage === null) {
                 return $pc + [
                     'uptime_daily_average_hours' => null,
+                    'uptime_total_hours' => null,
                     'uptime_days_with_data' => 0,
                     'uptime_still_on' => false,
                     'uptime_tier' => 'nd',
@@ -131,21 +135,29 @@ class DeviceUptimeAnalyzer
                 ];
             }
 
-            $abnormalShutdowns = $device['abnormal_shutdowns'];
+            // "Ore accensione" ridefinita (15/09/2026, richiesto
+            // esplicitamente): viene ORA da $usage (sessioni utente
+            // sbloccate, non fisicamente "PC acceso") - $device
+            // (boot/shutdown) resta la fonte SOLO per spegnimenti anomali/
+            // eventi Windows, le due cose sono indipendenti (un PC può
+            // avere l'uno senza l'altro, es. nessun utente collegato ma
+            // eventi di sistema sì, o viceversa).
+            $abnormalShutdowns = $device['abnormal_shutdowns'] ?? null;
 
             return $pc + [
-                'uptime_daily_average_hours' => $device['daily_average_hours'],
-                'uptime_days_with_data' => $device['days_with_data'],
-                'uptime_still_on' => $device['still_on'],
-                'uptime_tier' => $device['daily_average_hours'] === null ? 'nd' : 'ok',
+                'uptime_daily_average_hours' => $usage['daily_average_hours'] ?? null,
+                'uptime_total_hours' => $usage['total_hours'] ?? null,
+                'uptime_days_with_data' => $usage['days_with_data'] ?? 0,
+                'uptime_still_on' => $device['still_on'] ?? false,
+                'uptime_tier' => ($usage['daily_average_hours'] ?? null) === null ? 'nd' : 'ok',
                 'abnormal_shutdowns' => $abnormalShutdowns,
-                'abnormal_shutdowns_tier' => match (true) {
+                'abnormal_shutdowns_tier' => $device === null ? 'nd' : match (true) {
                     $abnormalShutdowns >= self::SEVERITY_CRITICAL_FROM => 'critical',
                     $abnormalShutdowns >= self::SEVERITY_MEDIUM_FROM => 'medium',
                     default => 'ok',
                 },
-                'abnormal_shutdown_events' => $device['abnormal_shutdown_events'],
-                'windows_events' => $device['windows_events'],
+                'abnormal_shutdown_events' => $device['abnormal_shutdown_events'] ?? [],
+                'windows_events' => $device['windows_events'] ?? null,
             ];
         })->values()->all();
     }
@@ -345,6 +357,24 @@ class DeviceUptimeAnalyzer
      */
     private function averageHoursPerDay(array $intervals): array
     {
+        $minutesByDay = $this->minutesByDayFromIntervals($intervals);
+
+        if ($minutesByDay === []) {
+            return [null, 0];
+        }
+
+        $totalHours = array_sum($minutesByDay) / 60;
+        $days = count($minutesByDay);
+
+        return [round($totalHours / $days, 1), $days];
+    }
+
+    /**
+     * @param  list<array{start: Carbon, end: Carbon}>  $intervals
+     * @return array<string, int> minuti per giorno di calendario ("2026-09-13" => 60)
+     */
+    private function minutesByDayFromIntervals(array $intervals): array
+    {
         $minutesByDay = [];
 
         foreach ($intervals as $interval) {
@@ -363,13 +393,103 @@ class DeviceUptimeAnalyzer
             }
         }
 
-        if ($minutesByDay === []) {
-            return [null, 0];
+        return $minutesByDay;
+    }
+
+    /**
+     * "Ore accensione" ridefinita (15/09/2026, richiesto esplicitamente,
+     * "conta le ore effettivo di utilizzo totale mensile... e poi c'è la
+     * media giornaliera ma la media non la fa su tutti i giorni del
+     * periodo, solo sui giorni in cui è stato contato acceso"): non più
+     * "PC fisicamente acceso" (boot->shutdown, vedi summarize() sopra) ma
+     * "postazione davvero USATA" - sessione utente sbloccata (Type
+     * login/unlock, chiusa da lock/logout/session_end/rdp_disconnect),
+     * esattamente le sessioni che windows_activity.ps1 già assembla per
+     * "Attività PC" (Add-WifireClosedSession) - qui aggregate per
+     * COMPUTER invece che per singolo utente.
+     *
+     * total_hours = somma di tutti i minuti "in uso" nel periodo (fino ad
+     * "adesso" se il mese non è ancora finito, stesso clamp di
+     * summarize()). daily_average_hours = total_hours diviso SOLO per il
+     * numero di giorni di calendario in cui è stato registrato almeno un
+     * minuto d'uso - non per tutti i giorni del periodo/dall'inizio alla
+     * fine: 1 ora il 13 + 1 ora il 15 = 2 ore totali, media calcolata su 2
+     * giorni (13 e 15), non su 3 (13-14-15).
+     *
+     * @param  list<array<string, mixed>>  $sessions  sessioni già assemblate dal bot (Computer/Start/End), stesso dato di mergedUserActivityPayload()
+     * @return list<array{computer: string, total_hours: float|null, daily_average_hours: float|null, days_with_data: int}>
+     */
+    public function summarizeUsage(array $sessions, Carbon $periodStart, Carbon $periodEnd): array
+    {
+        $periodEndClamped = $periodEnd->copy()->min(now());
+
+        return collect($sessions)
+            ->filter(fn ($session): bool => is_array($session)
+                && filled($session['Computer'] ?? null)
+                && filled($session['Start'] ?? null)
+                && filled($session['End'] ?? null))
+            ->groupBy('Computer')
+            ->map(function (Collection $computerSessions, string $computer) use ($periodEndClamped): array {
+                $intervals = $computerSessions
+                    ->map(function (array $session) use ($periodEndClamped): ?array {
+                        $start = Carbon::parse($session['Start'])->min($periodEndClamped);
+                        $end = Carbon::parse($session['End'])->min($periodEndClamped);
+
+                        return $end->gt($start) ? ['start' => $start, 'end' => $end] : null;
+                    })
+                    ->filter()
+                    ->values()
+                    ->all();
+
+                $minutesByDay = $this->minutesByDayFromIntervals($this->mergeOverlappingIntervals($intervals));
+                if ($minutesByDay === []) {
+                    return ['computer' => $computer, 'total_hours' => null, 'daily_average_hours' => null, 'days_with_data' => 0];
+                }
+
+                $totalHours = round(array_sum($minutesByDay) / 60, 1);
+                $daysWithData = count($minutesByDay);
+
+                return [
+                    'computer' => $computer,
+                    'total_hours' => $totalHours,
+                    'daily_average_hours' => round($totalHours / $daysWithData, 1),
+                    'days_with_data' => $daysWithData,
+                ];
+            })
+            ->values()
+            ->all();
+    }
+
+    /**
+     * Più utenti sulla stessa postazione (es. account condiviso, RDP +
+     * sessione locale insieme) possono generare sessioni sovrapposte - una
+     * postazione "in uso" da due utenti insieme nella stessa ora conta
+     * comunque UNA sola ora di utilizzo, non due: gli intervalli si
+     * uniscono prima di sommare i minuti.
+     *
+     * @param  list<array{start: Carbon, end: Carbon}>  $intervals
+     * @return list<array{start: Carbon, end: Carbon}>
+     */
+    private function mergeOverlappingIntervals(array $intervals): array
+    {
+        if ($intervals === []) {
+            return [];
         }
 
-        $totalHours = array_sum($minutesByDay) / 60;
-        $days = count($minutesByDay);
+        usort($intervals, fn (array $a, array $b): int => $a['start']->timestamp <=> $b['start']->timestamp);
 
-        return [round($totalHours / $days, 1), $days];
+        $merged = [$intervals[0]];
+        foreach (array_slice($intervals, 1) as $interval) {
+            $lastIndex = array_key_last($merged);
+            if ($interval['start']->lte($merged[$lastIndex]['end'])) {
+                if ($interval['end']->gt($merged[$lastIndex]['end'])) {
+                    $merged[$lastIndex]['end'] = $interval['end'];
+                }
+            } else {
+                $merged[] = $interval;
+            }
+        }
+
+        return $merged;
     }
 }

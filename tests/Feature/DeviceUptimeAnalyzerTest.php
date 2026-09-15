@@ -232,6 +232,70 @@ class DeviceUptimeAnalyzerTest extends TestCase
         $this->assertSame(0, $result[0]['abnormal_shutdowns']);
     }
 
+    /**
+     * "Ore accensione" ridefinita (15/09/2026, richiesto esplicitamente):
+     * non più "PC fisicamente acceso" (summarize(), sopra) ma "postazione
+     * davvero usata" - sessioni utente (login/unlock -> lock/logout),
+     * stesso dato già assemblato dal bot per "Attività PC".
+     */
+    public function test_summarize_usage_totals_all_sessions_and_averages_only_over_days_with_data(): void
+    {
+        // 1 ora il 13, 1 ora il 15 (nessuna sessione il 14) -> 2 ore
+        // totali, media sui 2 giorni CON dati, non sui 3 giorni del range.
+        $sessions = [
+            ['Computer' => 'PC-MARIO', 'User' => 'mario', 'Start' => '2026-09-13T09:00:00+00:00', 'End' => '2026-09-13T10:00:00+00:00'],
+            ['Computer' => 'PC-MARIO', 'User' => 'mario', 'Start' => '2026-09-15T09:00:00+00:00', 'End' => '2026-09-15T10:00:00+00:00'],
+        ];
+
+        $result = $this->analyzer()->summarizeUsage($sessions, Carbon::parse('2026-09-01'), Carbon::parse('2026-09-30 23:59:59'));
+
+        $this->assertSame('PC-MARIO', $result[0]['computer']);
+        $this->assertSame(2.0, $result[0]['total_hours']);
+        $this->assertSame(1.0, $result[0]['daily_average_hours']);
+        $this->assertSame(2, $result[0]['days_with_data']);
+    }
+
+    public function test_summarize_usage_excludes_sleep_and_lock_time_because_sessions_already_stop_there(): void
+    {
+        // Il bot chiude la sessione al blocco/sospensione (EndReason
+        // 'lock'/'sleep') - qui basta passare la sessione già chiusa
+        // dal bot: il buco tra le due sessioni (12:00-13:00) non deve
+        // contare come utilizzo.
+        $sessions = [
+            ['Computer' => 'PC-MARIO', 'User' => 'mario', 'Start' => '2026-09-01T09:00:00+00:00', 'End' => '2026-09-01T12:00:00+00:00', 'EndReason' => 'lock'],
+            ['Computer' => 'PC-MARIO', 'User' => 'mario', 'Start' => '2026-09-01T13:00:00+00:00', 'End' => '2026-09-01T14:00:00+00:00', 'EndReason' => 'session_end'],
+        ];
+
+        $result = $this->analyzer()->summarizeUsage($sessions, Carbon::parse('2026-09-01'), Carbon::parse('2026-09-30 23:59:59'));
+
+        // 3h + 1h = 4h, tutte nello stesso giorno -> media 4h su 1 giorno.
+        $this->assertSame(4.0, $result[0]['total_hours']);
+        $this->assertSame(4.0, $result[0]['daily_average_hours']);
+        $this->assertSame(1, $result[0]['days_with_data']);
+    }
+
+    public function test_summarize_usage_merges_overlapping_sessions_from_different_users_on_the_same_pc(): void
+    {
+        // Account condiviso/RDP + sessione locale insieme: un'ora "in uso"
+        // da due utenti insieme conta come UN'ora, non due.
+        $sessions = [
+            ['Computer' => 'PC-CONDIVISO', 'User' => 'mario', 'Start' => '2026-09-01T09:00:00+00:00', 'End' => '2026-09-01T10:00:00+00:00'],
+            ['Computer' => 'PC-CONDIVISO', 'User' => 'luca', 'Start' => '2026-09-01T09:30:00+00:00', 'End' => '2026-09-01T10:30:00+00:00'],
+        ];
+
+        $result = $this->analyzer()->summarizeUsage($sessions, Carbon::parse('2026-09-01'), Carbon::parse('2026-09-30 23:59:59'));
+
+        // Unione 09:00-10:30 = 1.5h, non 2h (1h + 1h separate).
+        $this->assertSame(1.5, $result[0]['total_hours']);
+    }
+
+    public function test_summarize_usage_returns_no_devices_when_there_are_no_sessions(): void
+    {
+        $result = $this->analyzer()->summarizeUsage([], Carbon::parse('2026-09-01'), Carbon::parse('2026-09-30 23:59:59'));
+
+        $this->assertSame([], $result);
+    }
+
     /** @return iterable<string, array{list<array<string,mixed>>}> */
     public static function irrelevantEventLists(): iterable
     {

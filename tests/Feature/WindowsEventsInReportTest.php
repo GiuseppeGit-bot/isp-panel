@@ -159,6 +159,60 @@ class WindowsEventsInReportTest extends TestCase
     }
 
     /**
+     * "Ore accensione" ridefinita (15/09/2026, richiesto esplicitamente):
+     * il valore mostrato è il TOTALE di utilizzo nel periodo (sessione
+     * sbloccata, non "PC fisicamente acceso"), con la media/giorno tra
+     * parentesi - calcolata solo sui giorni con dati, non su tutto il range.
+     */
+    public function test_the_health_table_shows_total_usage_hours_with_daily_average_in_parentheses(): void
+    {
+        $customer = Customer::factory()->create();
+        $machine = Machine::query()->create([
+            'customer_id' => $customer->id, 'machine_id' => 'win-usage', 'hostname' => 'WIN-USAGE', 'platform' => 'windows',
+        ]);
+
+        // 1 ora il giorno 1, 1 ora il giorno 3 del mese: 2 ore totali,
+        // media 1,0 h/g (su 2 giorni CON dati, non sui 3 del range).
+        $monthStart = now()->startOfMonth();
+        $sessions = [
+            ['Computer' => 'WIN-USAGE', 'User' => 'DEVIVO\\mario', 'Start' => $monthStart->copy()->addDays(0)->addHours(9)->toIso8601String(), 'End' => $monthStart->copy()->addDays(0)->addHours(10)->toIso8601String()],
+            ['Computer' => 'WIN-USAGE', 'User' => 'DEVIVO\\mario', 'Start' => $monthStart->copy()->addDays(2)->addHours(9)->toIso8601String(), 'End' => $monthStart->copy()->addDays(2)->addHours(10)->toIso8601String()],
+        ];
+
+        MachineReport::query()->create([
+            'customer_id' => $customer->id,
+            'machine_id' => $machine->id,
+            'payload' => [
+                'hostname' => 'WIN-USAGE',
+                'data' => [
+                    'zabbix_hosts' => [
+                        ['hostid' => '1', 'host' => 'WIN-USAGE', 'interfaces' => [['ip' => '10.0.0.8', 'type' => '1']], 'metrics' => ['disk_free_percent' => 50.0, 'ram_used_percent' => 30.0, 'cpu_used_percent' => 10.0]],
+                    ],
+                    'zabbix_problems' => [],
+                    'user_activity' => ['status' => 'available', 'sessions' => $sessions, 'events' => []],
+                ],
+            ],
+            'generated_at' => now(),
+        ]);
+
+        $report = MonitoringReport::query()->where('customer_id', $customer->id)->sole();
+        $pc = collect($report->refresh()->pc_status_summary['details'])->firstOrFail();
+
+        // json_encode/decode del cast 'array' del modello non preserva la
+        // ".0" di un float intero (PHP: json_encode(2.0) -> "2") - lo
+        // stesso identico comportamento già accettato altrove nel progetto
+        // per i valori numerici di pc_status_summary dopo il giro DB.
+        $this->assertEquals(2.0, $pc['uptime_total_hours']);
+        $this->assertEquals(1.0, $pc['uptime_daily_average_hours']);
+        $this->assertSame(2, $pc['uptime_days_with_data']);
+
+        $data = app(BusinessInsightDocumentRenderer::class)->compose($report);
+        $html = view('monitoring-reports.print', array_merge(['report' => $report], $data))->render();
+
+        $this->assertStringContainsString('2,0 h (media 1,0 h/g)', $html);
+    }
+
+    /**
      * Il dato è di DISPOSITIVO: le nuove colonne stanno dentro "Dettagli
      * tecnici", mai dentro la modal "Attività PC" (attività utenti).
      */

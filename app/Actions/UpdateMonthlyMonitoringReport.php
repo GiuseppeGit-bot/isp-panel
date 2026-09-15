@@ -110,11 +110,12 @@ class UpdateMonthlyMonitoringReport
             if ($deviceUptime !== null) {
                 $changes['device_uptime_summary'] = $deviceUptime;
             }
+            $deviceUsage = $this->deviceUsageSummaryFor($source, $periodStart, $periodEnd);
             $summary = $this->pcStatusSummaryFor($source, $periodStart, $periodEnd);
             if ($summary !== null) {
                 $payload = $this->enrichedPayloadFor($source, $periodStart, $periodEnd);
                 $details = $payload === null ? [] : $this->hostReportRenderer->healthDetails($payload);
-                $details = app(DeviceUptimeAnalyzer::class)->mergeIntoPcDetails($details, $deviceUptime['details'] ?? []);
+                $details = app(DeviceUptimeAnalyzer::class)->mergeIntoPcDetails($details, $deviceUptime['details'] ?? [], $deviceUsage['details'] ?? []);
                 $unavailable = $payload === null ? [] : $this->hostReportRenderer->unavailableDetails($payload);
                 [$pcStatusDetails, $pcStatusUnavailable] = $this->pcStatusRowsFromExistingSummary($report->pc_status_summary ?? []);
                 $this->mergePcStatusRows($pcStatusDetails, $pcStatusUnavailable, $details, $unavailable, $source);
@@ -209,11 +210,12 @@ class UpdateMonthlyMonitoringReport
             if ($deviceUptime !== null) {
                 $deviceUptimeSummary = $deviceUptime;
             }
+            $deviceUsage = $this->deviceUsageSummaryFor($machineReport, $report->period_start, $report->period_end);
             $summary = $this->pcStatusSummaryFor($machineReport, $report->period_start, $report->period_end);
             if ($summary !== null) {
                 $payload = $this->enrichedPayloadFor($machineReport, $report->period_start, $report->period_end);
                 $details = $payload === null ? [] : $this->hostReportRenderer->healthDetails($payload);
-                $details = app(DeviceUptimeAnalyzer::class)->mergeIntoPcDetails($details, $deviceUptime['details'] ?? []);
+                $details = app(DeviceUptimeAnalyzer::class)->mergeIntoPcDetails($details, $deviceUptime['details'] ?? [], $deviceUsage['details'] ?? []);
                 $unavailable = $payload === null ? [] : $this->hostReportRenderer->unavailableDetails($payload);
                 $this->mergePcStatusRows($pcStatusDetails, $pcStatusUnavailable, $details, $unavailable, $machineReport);
                 $pcStatusSummary = $this->mergedPcStatusSummary($pcStatusDetails, $pcStatusUnavailable);
@@ -787,6 +789,37 @@ class UpdateMonthlyMonitoringReport
         }
 
         $details = app(DeviceUptimeAnalyzer::class)->summarize($events, $periodStart, $periodEnd);
+
+        return $details === [] ? null : ['details' => $details];
+    }
+
+    /**
+     * "Ore accensione" ridefinita (15/09/2026, richiesto esplicitamente): non
+     * più "PC fisicamente acceso" (boot->shutdown, sopra) ma "postazione
+     * davvero in uso" - sessione utente sbloccata, non in sospensione/
+     * blocco. Riusa le stesse sessioni già assemblate dal bot per
+     * "Attività PC" (mergedUserActivityPayload(), login/unlock->lock/
+     * logout/session_end) - qui aggregate per COMPUTER invece che per
+     * utente, così più utenti sullo stesso PC (raro, ma possibile con
+     * account condivisi) non vengono persi né sommati due volte se le
+     * sessioni si sovrappongono (DeviceUptimeAnalyzer::summarizeUsage()
+     * unisce gli intervalli sovrapposti prima di sommare).
+     *
+     * @return array{details: list<array<string, mixed>>}|null
+     */
+    private function deviceUsageSummaryFor(Model $source, Carbon $periodStart, Carbon $periodEnd): ?array
+    {
+        if (! $source instanceof MachineReport) {
+            return null;
+        }
+
+        $payload = $this->mergedUserActivityPayload($source->customer_id, $periodStart, $periodEnd);
+        $sessions = data_get($payload, 'data.user_activity.sessions', []);
+        if (! is_array($sessions) || $sessions === []) {
+            return null;
+        }
+
+        $details = app(DeviceUptimeAnalyzer::class)->summarizeUsage($sessions, $periodStart, $periodEnd);
 
         return $details === [] ? null : ['details' => $details];
     }
