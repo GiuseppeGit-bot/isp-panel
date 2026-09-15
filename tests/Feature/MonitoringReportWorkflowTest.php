@@ -579,6 +579,118 @@ class MonitoringReportWorkflowTest extends TestCase
         $this->assertStringContainsString('25.0%', $documentHtml);
     }
 
+    public function test_regenerate_merges_pc_status_details_from_multiple_per_pc_machine_reports(): void
+    {
+        $customer = Customer::factory()->create();
+        $first = $this->machineFor($customer, 'PC-UNO');
+        $second = $this->machineFor($customer, 'PC-DUE');
+        $report = MonitoringReport::factory()->for($customer)->create([
+            'period_start' => '2026-09-01',
+            'period_end' => '2026-09-30',
+        ]);
+
+        MachineReport::query()->create([
+            'customer_id' => $customer->id,
+            'machine_id' => $first->id,
+            'payload' => $this->perPcPayload('PC-UNO', ram: 40.0, cpu: 10.0, networkSpeedBps: 1000000000),
+            'generated_at' => '2026-09-15 08:00:00',
+        ]);
+        MachineReport::query()->create([
+            'customer_id' => $customer->id,
+            'machine_id' => $second->id,
+            'payload' => $this->perPcPayload('PC-DUE', ram: 45.0, cpu: 12.0, networkSpeedBps: 100000000),
+            'generated_at' => '2026-09-15 08:05:00',
+        ]);
+
+        app(UpdateMonthlyMonitoringReport::class)->regenerate($report);
+
+        $names = collect($report->refresh()->pc_status_summary['details'])->pluck('name')->all();
+        $this->assertContains('PC-UNO', $names);
+        $this->assertContains('PC-DUE', $names);
+        $this->assertSame(2, $report->pc_status_summary['total']);
+    }
+
+    public function test_regenerate_includes_a_per_pc_source_saved_in_sources_in_the_visible_details(): void
+    {
+        $customer = Customer::factory()->create();
+        $machine = $this->machineFor($customer, 'DESKTOP-B1PUOTS');
+        $report = MonitoringReport::factory()->for($customer)->create([
+            'period_start' => '2026-09-01',
+            'period_end' => '2026-09-30',
+        ]);
+        $source = MachineReport::query()->create([
+            'customer_id' => $customer->id,
+            'machine_id' => $machine->id,
+            'payload' => $this->perPcPayload('DESKTOP-B1PUOTS', ram: 40.0, cpu: 8.0, networkSpeedBps: 1000000000, cpuModel: 'Intel Core Test', diskType: 'NVMe'),
+            'generated_at' => '2026-09-15 13:56:37',
+        ]);
+
+        app(UpdateMonthlyMonitoringReport::class)->regenerate($report);
+        $report->refresh();
+
+        $pc = collect($report->pc_status_summary['details'])->firstWhere('name', 'DESKTOP-B1PUOTS');
+        $this->assertArrayHasKey($source->getMorphClass().':'.$source->id, $report->source_data['sources']);
+        $this->assertNotNull($pc);
+        $this->assertSame('1,0 Gbps', $pc['network_speed']);
+        $this->assertSame('Intel Core Test', data_get($pc, 'hardware.cpu_model'));
+        $this->assertSame('NVMe', data_get($pc, 'hardware.disk_type'));
+    }
+
+    public function test_regenerate_keeps_legacy_collectors_and_adds_modern_per_pc_reports_without_duplicates(): void
+    {
+        $customer = Customer::factory()->create();
+        $collector = $this->machineFor($customer, 'DC-COLLECTOR');
+        $updatedPc = $this->machineFor($customer, 'PC-B');
+        $missingPc = $this->machineFor($customer, 'PC-MISSING');
+        $report = MonitoringReport::factory()->for($customer)->create([
+            'period_start' => '2026-09-01',
+            'period_end' => '2026-09-30',
+        ]);
+
+        MachineReport::query()->create([
+            'customer_id' => $customer->id,
+            'machine_id' => $collector->id,
+            'payload' => ['data' => [
+                'remote_metrics' => [[
+                    'Count' => 2,
+                    'value' => [
+                        $this->remoteMetric('PC-A', ram: 40.0, cpu: 10.0),
+                        $this->remoteMetric('PC-B', ram: 90.0, cpu: 95.0),
+                    ],
+                ]],
+                'zabbix_hosts' => [],
+                'zabbix_problems' => [],
+            ]],
+            'generated_at' => '2026-09-15 08:00:00',
+        ]);
+        MachineReport::query()->create([
+            'customer_id' => $customer->id,
+            'machine_id' => $updatedPc->id,
+            'payload' => $this->perPcPayload('PC-B', ram: 30.0, cpu: 5.0, networkSpeedBps: 1000000000),
+            'generated_at' => '2026-09-15 09:00:00',
+        ]);
+        MachineReport::query()->create([
+            'customer_id' => $customer->id,
+            'machine_id' => $missingPc->id,
+            'payload' => $this->perPcPayload('PC-MISSING', ram: null, cpu: null, reachable: false),
+            'generated_at' => '2026-09-15 09:05:00',
+        ]);
+
+        app(UpdateMonthlyMonitoringReport::class)->regenerate($report);
+
+        $summary = $report->refresh()->pc_status_summary;
+        $details = collect($summary['details']);
+        $unavailable = collect($summary['unavailable']);
+
+        $this->assertSame(['PC-A', 'PC-B'], $details->pluck('name')->sort()->values()->all());
+        $this->assertSame(1, $details->where('name', 'PC-B')->count());
+        $this->assertSame('1,0 Gbps', $details->firstWhere('name', 'PC-B')['network_speed']);
+        $this->assertSame(['PC-MISSING'], $unavailable->pluck('name')->all());
+        $this->assertFalse($unavailable->pluck('name')->contains('PC-B'));
+        $this->assertSame(3, $summary['total']);
+        $this->assertSame(1, $summary['nd']);
+    }
+
     public function test_a_machine_report_still_computes_the_activity_summary_for_the_fixed_chart(): void
     {
         // "Media ore" non è più una colonna della tabella PC (tolta su
@@ -1469,5 +1581,74 @@ class MonitoringReportWorkflowTest extends TestCase
         $response->assertSee('PC monitorati nel periodo');
         $response->assertDontSee('<table class="chart-row">', false);
         $response->assertDontSee('Distribuzione stato PC');
+    }
+
+    private function machineFor(Customer $customer, string $hostname): Machine
+    {
+        return Machine::query()->create([
+            'customer_id' => $customer->id,
+            'machine_id' => strtolower($hostname),
+            'hostname' => $hostname,
+            'platform' => 'windows',
+        ]);
+    }
+
+    /** @return array<string, mixed> */
+    private function perPcPayload(
+        string $hostname,
+        ?float $ram,
+        ?float $cpu,
+        ?int $networkSpeedBps = null,
+        string $cpuModel = 'Intel Core Test',
+        string $diskType = 'SSD',
+        bool $reachable = true,
+    ): array {
+        return ['hostname' => $hostname, 'data' => [
+            'remote_metrics' => [[
+                'Count' => 1,
+                'value' => [$this->remoteMetric(
+                    hostname: $hostname,
+                    ram: $ram,
+                    cpu: $cpu,
+                    networkSpeedBps: $networkSpeedBps,
+                    cpuModel: $cpuModel,
+                    diskType: $diskType,
+                    reachable: $reachable,
+                )],
+            ]],
+            'zabbix_hosts' => [],
+            'zabbix_problems' => [],
+        ]];
+    }
+
+    /** @return array<string, mixed> */
+    private function remoteMetric(
+        string $hostname,
+        ?float $ram,
+        ?float $cpu,
+        ?int $networkSpeedBps = null,
+        string $cpuModel = 'Intel Core Test',
+        string $diskType = 'SSD',
+        bool $reachable = true,
+    ): array {
+        return [
+            'Host' => $hostname,
+            'Name' => $hostname,
+            'Reachable' => $reachable,
+            'IPAddress' => '192.168.16.10',
+            'RamTotalBytes' => $ram === null ? null : 8589934592,
+            'RamFreeBytes' => $ram === null ? null : 4294967296,
+            'RamUsedPercent' => $ram,
+            'DiskTotalBytes' => $reachable ? 256000000000 : null,
+            'DiskFreeBytes' => $reachable ? 128000000000 : null,
+            'DiskFreePercent' => $reachable ? 50.0 : null,
+            'CpuUsedPercent' => $cpu,
+            'NetworkSpeedBps' => $networkSpeedBps,
+            'CpuModel' => $cpuModel,
+            'CpuLogicalProcessors' => 8,
+            'CpuMaxClockMhz' => 2400,
+            'DiskTypeLabel' => $diskType,
+            'LastBootUpTime' => '2026-09-15T07:00:00Z',
+        ];
     }
 }

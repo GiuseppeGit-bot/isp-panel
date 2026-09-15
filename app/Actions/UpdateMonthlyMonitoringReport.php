@@ -183,6 +183,8 @@ class UpdateMonthlyMonitoringReport
         $activitySummary = null;
         $presenceSummary = null;
         $deviceUptimeSummary = null;
+        $pcStatusDetails = [];
+        $pcStatusUnavailable = [];
 
         if ($latestAudit) {
             $html .= $this->sourceHtml($latestAudit, $report->period_start, $report->period_end);
@@ -194,6 +196,27 @@ class UpdateMonthlyMonitoringReport
 
         foreach ($latestMachineReports as $machineReport) {
             $sources[$machineReport->getMorphClass().':'.$machineReport->getKey()] = ['type' => $machineReport->getMorphClass(), 'id' => $machineReport->getKey()];
+
+            // Il corpo HTML resta compatto e continua a usare una sola
+            // sorgente dettagliata principale, ma il riepilogo fisso
+            // "Salute PC" deve fondere l'ultimo report valido di OGNI
+            // macchina: con la pipeline per-PC ogni agente invia il suo
+            // dettaglio, quindi saltarlo qui significherebbe salvarlo in
+            // sources senza mostrarlo nella tabella finale.
+            $deviceUptime = $this->deviceUptimeSummaryFor($machineReport, $report->period_start, $report->period_end);
+            if ($deviceUptime !== null) {
+                $deviceUptimeSummary = $deviceUptime;
+            }
+            $summary = $this->pcStatusSummaryFor($machineReport, $report->period_start, $report->period_end);
+            if ($summary !== null) {
+                $payload = $this->enrichedPayloadFor($machineReport, $report->period_start, $report->period_end);
+                $details = $payload === null ? [] : $this->hostReportRenderer->healthDetails($payload);
+                $details = app(DeviceUptimeAnalyzer::class)->mergeIntoPcDetails($details, $deviceUptime['details'] ?? []);
+                $unavailable = $payload === null ? [] : $this->hostReportRenderer->unavailableDetails($payload);
+                $this->mergePcStatusRows($pcStatusDetails, $pcStatusUnavailable, $details, $unavailable, $machineReport);
+                $pcStatusSummary = $this->mergedPcStatusSummary($pcStatusDetails, $pcStatusUnavailable);
+            }
+
             if ($this->hasDetailedPayload($machineReport) && ! $machineReport->is($latestDetailedReport)) {
                 continue;
             }
@@ -203,18 +226,6 @@ class UpdateMonthlyMonitoringReport
             // ore accensione/spegnimenti anomali/eventi Windows finiscono
             // dentro ogni riga della tabella Salute PC, non in una sezione
             // a sé (DeviceUptimeAnalyzer::mergeIntoPcDetails()).
-            $deviceUptime = $this->deviceUptimeSummaryFor($machineReport, $report->period_start, $report->period_end);
-            if ($deviceUptime !== null) {
-                $deviceUptimeSummary = $deviceUptime;
-            }
-            $summary = $this->pcStatusSummaryFor($machineReport, $report->period_start, $report->period_end);
-            if ($summary !== null) {
-                $payload = $this->enrichedPayloadFor($machineReport, $report->period_start, $report->period_end);
-                $details = $payload === null ? [] : $this->hostReportRenderer->healthDetails($payload);
-                $summary['details'] = app(DeviceUptimeAnalyzer::class)->mergeIntoPcDetails($details, $deviceUptime['details'] ?? []);
-                $summary['unavailable'] = $payload === null ? [] : $this->hostReportRenderer->unavailableDetails($payload);
-                $pcStatusSummary = $summary;
-            }
             $activity = $this->activitySummaryFor($machineReport, $report->period_start, $report->period_end);
             if ($activity !== null) {
                 $activitySummary = $activity;
@@ -299,6 +310,86 @@ class UpdateMonthlyMonitoringReport
             ->with(['customer', 'machine'])
             ->orderBy('machine_id')
             ->get();
+    }
+
+    /**
+     * @param  array<string, array{row: array<string, mixed>, generated_at: int, source_id: int}>  $detailsByKey
+     * @param  array<string, array{row: array<string, mixed>, generated_at: int, source_id: int}>  $unavailableByKey
+     * @param  list<array<string, mixed>>  $details
+     * @param  list<array<string, mixed>>  $unavailable
+     */
+    private function mergePcStatusRows(array &$detailsByKey, array &$unavailableByKey, array $details, array $unavailable, MachineReport $source): void
+    {
+        $sourceTime = (int) ($source->generated_at ?? $source->created_at ?? now())->getTimestamp();
+
+        foreach ($details as $row) {
+            $key = $this->pcStatusRowKey($row);
+            if ($key === '') {
+                continue;
+            }
+
+            $existing = $detailsByKey[$key] ?? null;
+            if ($existing === null || $this->pcStatusSourceIsNewer($sourceTime, $source->id, $existing)) {
+                $detailsByKey[$key] = ['row' => $row, 'generated_at' => $sourceTime, 'source_id' => $source->id];
+            }
+
+            unset($unavailableByKey[$key]);
+        }
+
+        foreach ($unavailable as $row) {
+            $key = $this->pcStatusRowKey($row);
+            if ($key === '' || array_key_exists($key, $detailsByKey)) {
+                continue;
+            }
+
+            $existing = $unavailableByKey[$key] ?? null;
+            if ($existing === null || $this->pcStatusSourceIsNewer($sourceTime, $source->id, $existing)) {
+                $unavailableByKey[$key] = ['row' => $row, 'generated_at' => $sourceTime, 'source_id' => $source->id];
+            }
+        }
+    }
+
+    /**
+     * @param  array<string, array{row: array<string, mixed>, generated_at: int, source_id: int}>  $detailsByKey
+     * @param  array<string, array{row: array<string, mixed>, generated_at: int, source_id: int}>  $unavailableByKey
+     * @return array{total: int, ok: int, medium: int, critical: int, nd: int, details: list<array<string, mixed>>, unavailable: list<array<string, mixed>>}
+     */
+    private function mergedPcStatusSummary(array $detailsByKey, array $unavailableByKey): array
+    {
+        $details = collect($detailsByKey)->pluck('row')->sortBy('name', SORT_NATURAL | SORT_FLAG_CASE)->values();
+        $unavailable = collect($unavailableByKey)->pluck('row')->sortBy('name', SORT_NATURAL | SORT_FLAG_CASE)->values();
+        $scores = $details->pluck('score')->map(fn (mixed $score): ?int => is_numeric($score) ? (int) $score : null);
+
+        return [
+            'total' => $details->count() + $unavailable->count(),
+            'ok' => $scores->filter(fn (?int $score): bool => $score === 5)->count(),
+            'medium' => $scores->filter(fn (?int $score): bool => $score !== null && $score >= 3 && $score <= 4)->count(),
+            'critical' => $scores->filter(fn (?int $score): bool => $score !== null && $score <= 2)->count(),
+            'nd' => $scores->filter(fn (?int $score): bool => $score === null)->count() + $unavailable->count(),
+            'details' => $details->all(),
+            'unavailable' => $unavailable->all(),
+        ];
+    }
+
+    /** @param  array<string, mixed>  $row */
+    private function pcStatusRowKey(array $row): string
+    {
+        $value = (string) (data_get($row, 'machine_id')
+            ?: data_get($row, 'hostname')
+            ?: data_get($row, 'name')
+            ?: data_get($row, 'host')
+            ?: data_get($row, 'ip')
+            ?: '');
+        $value = trim($value);
+
+        return strtolower(explode('.', $value)[0] ?? $value);
+    }
+
+    /** @param  array{generated_at: int, source_id: int}  $existing */
+    private function pcStatusSourceIsNewer(int $sourceTime, int $sourceId, array $existing): bool
+    {
+        return $sourceTime > $existing['generated_at']
+            || ($sourceTime === $existing['generated_at'] && $sourceId > $existing['source_id']);
     }
 
     private function archiveGeneratedDocument(MonitoringReport $report, string $generatedHtml): void
