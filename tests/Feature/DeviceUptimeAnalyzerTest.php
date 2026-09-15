@@ -176,6 +176,62 @@ class DeviceUptimeAnalyzerTest extends TestCase
         $this->assertSame(2, $result[0]['days_with_data']);
     }
 
+    /**
+     * Caso reale (15/09/2026, DESKTOP-3CO4HG5): una GPO ibernava il PC ogni
+     * 30 minuti - Windows registrava un 6008 ("unexpected_shutdown") a ogni
+     * ripresa, gonfiando "spegnimenti anomali" a 55 nel mese senza che
+     * fosse un guasto. Un 6008 entro pochi minuti da un vero resume (Event
+     * ID 1) non deve più contare come anomalia.
+     */
+    public function test_an_unexpected_shutdown_right_before_a_resume_is_not_counted_as_abnormal(): void
+    {
+        $events = [
+            ['Computer' => 'PC-MARIO', 'Type' => 'boot', 'Time' => '2026-09-01T08:00:00+00:00'],
+            ['Computer' => 'PC-MARIO', 'Type' => 'unexpected_shutdown', 'Time' => '2026-09-01T08:30:00+00:00'],
+            ['Computer' => 'PC-MARIO', 'Type' => 'boot', 'Time' => '2026-09-01T08:30:01+00:00'],
+            ['Computer' => 'PC-MARIO', 'Type' => 'resume', 'Time' => '2026-09-01T08:30:02+00:00'],
+        ];
+
+        $result = $this->analyzer()->summarize($events, Carbon::parse('2026-09-01'), Carbon::parse('2026-09-30 23:59:59'));
+
+        $this->assertSame(0, $result[0]['abnormal_shutdowns']);
+        $this->assertSame([], $result[0]['abnormal_shutdown_events']);
+        $this->assertSame(0, $result[0]['windows_events']['count']);
+    }
+
+    public function test_a_genuine_unexpected_shutdown_far_from_any_resume_still_counts_as_abnormal(): void
+    {
+        $events = [
+            ['Computer' => 'PC-MARIO', 'Type' => 'boot', 'Time' => '2026-09-01T08:00:00+00:00'],
+            ['Computer' => 'PC-MARIO', 'Type' => 'unexpected_shutdown', 'Time' => '2026-09-01T14:00:00+00:00'],
+            // Un resume lo stesso giorno ma molto lontano nel tempo: non è
+            // la stessa transizione, non deve correlarlo.
+            ['Computer' => 'PC-MARIO', 'Type' => 'resume', 'Time' => '2026-09-01T09:00:00+00:00'],
+        ];
+
+        $result = $this->analyzer()->summarize($events, Carbon::parse('2026-09-01'), Carbon::parse('2026-09-30 23:59:59'));
+
+        $this->assertSame(1, $result[0]['abnormal_shutdowns']);
+        $this->assertSame('2026-09-01T14:00:00+00:00', $result[0]['abnormal_shutdown_events'][0]['occurred_at']);
+    }
+
+    public function test_sleep_and_resume_events_alone_do_not_produce_a_device_or_break_uptime(): void
+    {
+        $events = [
+            ['Computer' => 'PC-MARIO', 'Type' => 'boot', 'Time' => '2026-09-01T08:00:00+00:00'],
+            ['Computer' => 'PC-MARIO', 'Type' => 'sleep', 'Time' => '2026-09-01T12:00:00+00:00'],
+            ['Computer' => 'PC-MARIO', 'Type' => 'resume', 'Time' => '2026-09-01T12:05:00+00:00'],
+            ['Computer' => 'PC-MARIO', 'Type' => 'shutdown', 'Time' => '2026-09-01T16:00:00+00:00'],
+        ];
+
+        $result = $this->analyzer()->summarize($events, Carbon::parse('2026-09-01'), Carbon::parse('2026-09-30 23:59:59'));
+
+        // Sospensione/ripresa non devono interrompere l'intervallo acceso:
+        // resta un unico blocco 08:00-16:00 = 8h, non due spezzoni più corti.
+        $this->assertSame(8.0, $result[0]['daily_average_hours']);
+        $this->assertSame(0, $result[0]['abnormal_shutdowns']);
+    }
+
     /** @return iterable<string, array{list<array<string,mixed>>}> */
     public static function irrelevantEventLists(): iterable
     {

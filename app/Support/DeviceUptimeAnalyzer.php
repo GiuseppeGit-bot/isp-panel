@@ -44,6 +44,24 @@ class DeviceUptimeAnalyzer
      */
     private const UNEXPECTED_REBOOT = 'unexpected_reboot';
 
+    /** Stessi Type che windows_activity.ps1 assegna agli Event ID 42/1 (Kernel-Power). */
+    private const SLEEP = 'sleep';
+
+    private const RESUME = 'resume';
+
+    /**
+     * Correzione (15/09/2026, richiesto esplicitamente, caso reale
+     * DESKTOP-3CO4HG5 con GPO che ibernava il PC ogni 30 minuti): un
+     * evento 6008 ("unexpected_shutdown") che il sistema operativo registra
+     * subito prima/dopo una vera ripresa da sospensione (Event ID 1,
+     * "resume") non è un guasto reale - è la conseguenza normale di un
+     * ciclo di sospensione/ibernazione pianificato, che Windows non sa
+     * distinguere da uno spegnimento anomalo genuino nel proprio log. La
+     * finestra di tolleranza (minuti) copre la differenza tipica tra il
+     * timestamp del 6008 e quello del resume/boot immediatamente successivo.
+     */
+    private const HIBERNATE_CORRELATION_WINDOW_MINUTES = 5;
+
     public function __construct(private readonly ReportTextResolver $text) {}
 
     /**
@@ -136,7 +154,7 @@ class DeviceUptimeAnalyzer
     {
         $byComputer = collect($events)
             ->filter(fn ($event): bool => is_array($event)
-                && in_array($event['Type'] ?? null, [self::BOOT, self::SHUTDOWN, self::UNEXPECTED_SHUTDOWN], true)
+                && in_array($event['Type'] ?? null, [self::BOOT, self::SHUTDOWN, self::UNEXPECTED_SHUTDOWN, self::SLEEP, self::RESUME], true)
                 && filled($event['Time'] ?? null)
                 && filled($event['Computer'] ?? null))
             ->groupBy('Computer');
@@ -159,6 +177,17 @@ class DeviceUptimeAnalyzer
      */
     private function summarizeComputer(string $computer, Collection $events, Carbon $periodEndClamped): array
     {
+        // Correzione (15/09/2026, caso reale DESKTOP-3CO4HG5): un 6008
+        // registrato entro pochi minuti da una vera ripresa da sospensione
+        // (Event ID 1) è il ciclo di sospensione/ibernazione pianificato via
+        // GPO, non un guasto - va escluso dal conteggio anomalie. Raccolti
+        // PRIMA del loop principale, perché un resume può comparire nel
+        // flusso eventi prima o dopo lo shutdown a cui è correlato.
+        $resumeTimestamps = $events
+            ->filter(fn (array $event): bool => $event['Type'] === self::RESUME)
+            ->map(fn (array $event): Carbon => Carbon::parse($event['Time']))
+            ->values();
+
         $pendingBootAt = null;
         /** @var list<array{start: Carbon, end: Carbon, complete: bool}> $intervals */
         $intervals = [];
@@ -171,7 +200,14 @@ class DeviceUptimeAnalyzer
             $time = Carbon::parse($event['Time']);
             $type = $event['Type'];
 
-            if ($type === self::UNEXPECTED_SHUTDOWN) {
+            // Sospensione/ripresa servono solo per la correlazione sopra -
+            // non sono avvio/spegnimento del dispositivo, non devono
+            // interrompere/chiudere un intervallo "acceso" in corso.
+            if ($type === self::SLEEP || $type === self::RESUME) {
+                continue;
+            }
+
+            if ($type === self::UNEXPECTED_SHUTDOWN && ! $this->isHibernateCycle($time, $resumeTimestamps)) {
                 $abnormalEvents[] = ['occurred_at' => $time->toIso8601String()];
                 $anomalyEvents[] = ['type' => self::UNEXPECTED_SHUTDOWN, 'occurred_at' => $time->toIso8601String()];
             }
@@ -213,6 +249,26 @@ class DeviceUptimeAnalyzer
 
         [$dailyAverageHours, $daysWithData] = $this->averageHoursPerDay($intervals);
 
+        return $this->buildComputerSummary($computer, $dailyAverageHours, $daysWithData, $abnormalEvents, $anomalyEvents, $stillOn);
+    }
+
+    /**
+     * @param  Collection<int, Carbon>  $resumeTimestamps
+     */
+    private function isHibernateCycle(Carbon $shutdownTime, Collection $resumeTimestamps): bool
+    {
+        return $resumeTimestamps->contains(
+            fn (Carbon $resumeTime): bool => abs($resumeTime->diffInSeconds($shutdownTime)) <= self::HIBERNATE_CORRELATION_WINDOW_MINUTES * 60
+        );
+    }
+
+    /**
+     * @param  list<array{occurred_at: string}>  $abnormalEvents
+     * @param  list<array{type: string, occurred_at: string}>  $anomalyEvents
+     * @return array{computer: string, daily_average_hours: float|null, days_with_data: int, abnormal_shutdowns: int, abnormal_shutdown_events: list<array{occurred_at: string}>, still_on: bool, windows_events: array{count: int, severity: string, last_event: array{type: string, label: string, occurred_at: string}|null, description: string, recommended_action: string, events: list<array{type: string, label: string, occurred_at: string}>}}
+     */
+    private function buildComputerSummary(string $computer, ?float $dailyAverageHours, int $daysWithData, array $abnormalEvents, array $anomalyEvents, bool $stillOn): array
+    {
         return [
             'computer' => $computer,
             'daily_average_hours' => $dailyAverageHours,

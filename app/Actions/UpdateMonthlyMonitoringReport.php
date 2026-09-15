@@ -792,16 +792,22 @@ class UpdateMonthlyMonitoringReport
     }
 
     /**
-     * Unisce gli eventi avvio/spegnimento (Type boot/shutdown/
-     * unexpected_shutdown - Event ID 6005/6006/6008) di TUTTE le macchine
-     * del cliente nel periodo, stesso identico principio già usato da
-     * mergedUserActivityPayload() per le sessioni utente (un report
-     * arriva da UN SOLO PC, va unito con gli altri per avere il quadro
-     * del cliente): dedup per (PC, tipo, orario), tenendo la versione più
-     * recente in caso di conflitto. Stessa ottimizzazione query
-     * (JSON_EXTRACT + cursor() invece di caricare l'intero payload) già
-     * applicata a mergedUserActivityPayload() dopo il problema di memoria
-     * risolto sulla stessa colonna.
+     * Unisce gli eventi avvio/spegnimento/sospensione (Type boot/shutdown/
+     * unexpected_shutdown/sleep/resume - Event ID 6005/6006/6008/42/1) di
+     * TUTTE le macchine del cliente nel periodo, stesso identico principio
+     * già usato da mergedUserActivityPayload() per le sessioni utente (un
+     * report arriva da UN SOLO PC, va unito con gli altri per avere il
+     * quadro del cliente): dedup per (PC, tipo, orario), tenendo la
+     * versione più recente in caso di conflitto. Stessa ottimizzazione
+     * query (JSON_EXTRACT + cursor() invece di caricare l'intero payload)
+     * già applicata a mergedUserActivityPayload() dopo il problema di
+     * memoria risolto sulla stessa colonna.
+     *
+     * sleep/resume servono a DeviceUptimeAnalyzer solo per riconoscere un
+     * 6008 dovuto a un ciclo di sospensione/ibernazione pianificato (GPO)
+     * invece di un vero guasto - richiesto esplicitamente dopo il caso
+     * reale DESKTOP-3CO4HG5 (55 "spegnimenti anomali" ogni 30 minuti,
+     * spiegati da una policy di ibernazione, non da un problema hardware).
      *
      * @return list<array<string, mixed>>
      */
@@ -814,7 +820,7 @@ class UpdateMonthlyMonitoringReport
             ->selectRaw("JSON_EXTRACT(payload, '$.data.user_activity.events') as user_activity_events_json")
             ->cursor();
 
-        $wantedTypes = ['boot', 'shutdown', 'unexpected_shutdown'];
+        $wantedTypes = ['boot', 'shutdown', 'unexpected_shutdown', 'sleep', 'resume'];
         $eventsByKey = [];
         foreach ($reports as $report) {
             $events = json_decode((string) $report->user_activity_events_json, true) ?? [];

@@ -110,6 +110,55 @@ class WindowsEventsInReportTest extends TestCase
     }
 
     /**
+     * Caso reale (15/09/2026, DESKTOP-3CO4HG5): una GPO ibernava il PC ogni
+     * 30 minuti - ogni ripresa veniva registrata da Windows come 6008
+     * ("unexpected_shutdown"), gonfiando "Spegnimenti anomali" a decine nel
+     * mese senza che il PC avesse alcun guasto. Un 6008 correlato a un vero
+     * resume (Event ID 1) non deve comparire nel report come anomalia.
+     */
+    public function test_a_hibernation_cycle_does_not_inflate_abnormal_shutdowns_end_to_end(): void
+    {
+        $events = [];
+        $start = now()->startOfMonth()->addHours(8);
+        for ($cycle = 0; $cycle < 4; $cycle++) {
+            $cycleStart = $start->copy()->addMinutes(30 * $cycle);
+            $events[] = ['Computer' => 'WIN-CRASH', 'Type' => 'boot', 'Time' => $cycleStart->toIso8601String()];
+            $events[] = ['Computer' => 'WIN-CRASH', 'Type' => 'unexpected_shutdown', 'Time' => $cycleStart->copy()->addMinutes(30)->toIso8601String()];
+            $events[] = ['Computer' => 'WIN-CRASH', 'Type' => 'resume', 'Time' => $cycleStart->copy()->addMinutes(30)->addSecond()->toIso8601String()];
+        }
+
+        $customer = Customer::factory()->create();
+        $machine = Machine::query()->create([
+            'customer_id' => $customer->id, 'machine_id' => 'win-crash', 'hostname' => 'WIN-CRASH', 'platform' => 'windows',
+        ]);
+
+        MachineReport::query()->create([
+            'customer_id' => $customer->id,
+            'machine_id' => $machine->id,
+            'payload' => [
+                'hostname' => 'WIN-CRASH',
+                'data' => [
+                    'zabbix_hosts' => [
+                        ['hostid' => '1', 'host' => 'WIN-CRASH', 'interfaces' => [['ip' => '10.0.0.9', 'type' => '1']], 'metrics' => ['disk_free_percent' => 50.0, 'ram_used_percent' => 30.0, 'cpu_used_percent' => 10.0]],
+                    ],
+                    'zabbix_problems' => [],
+                    'user_activity' => ['status' => 'available', 'sessions' => [], 'events' => $events],
+                ],
+            ],
+            'generated_at' => now(),
+        ]);
+
+        $report = MonitoringReport::query()->where('customer_id', $customer->id)->sole();
+        $data = app(BusinessInsightDocumentRenderer::class)->compose($report);
+        $html = view('monitoring-reports.print', array_merge(['report' => $report], $data))->render();
+
+        $pc = collect($report->refresh()->pc_status_summary['details'])->firstOrFail();
+
+        $this->assertSame(0, $pc['abnormal_shutdowns']);
+        $this->assertStringContainsString('WIN-CRASH', $html);
+    }
+
+    /**
      * Il dato è di DISPOSITIVO: le nuove colonne stanno dentro "Dettagli
      * tecnici", mai dentro la modal "Attività PC" (attività utenti).
      */
