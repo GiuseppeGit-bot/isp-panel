@@ -527,6 +527,58 @@ class MonitoringReportWorkflowTest extends TestCase
         $this->assertStringContainsString('25.0%', $documentHtml);
     }
 
+    /**
+     * BUG REALE trovato il 15/09/2026 (verificato leggendo il codice su
+     * dati di produzione reali): withMonthlyHardwareAverages() calcolava
+     * la media mensile SOLO per i PC via Zabbix (data.zabbix_hosts) - un
+     * PC raccolto dall'agente diretto (monitor-local.ps1, senza Zabbix,
+     * la maggior parte dei PC reali) mostrava sempre e solo l'ultima
+     * lettura istantanea come "RAM media"/"CPU media", anche con decine
+     * di report accumulati nel mese.
+     */
+    public function test_the_monthly_hardware_average_also_covers_agent_only_machines_without_zabbix(): void
+    {
+        $customer = Customer::factory()->create();
+        $machine = Machine::query()->create([
+            'customer_id' => $customer->id,
+            'machine_id' => 'orazio',
+            'hostname' => 'ORAZIO',
+            'platform' => 'windows',
+        ]);
+
+        $remoteMetrics = fn (float $ram, float $cpu): array => [[
+            'Count' => 1,
+            'value' => [[
+                'Host' => 'ORAZIO', 'Name' => 'ORAZIO', 'Reachable' => true,
+                'RamTotalBytes' => 1, 'RamFreeBytes' => 1, 'RamUsedPercent' => $ram,
+                'DiskTotalBytes' => 1, 'DiskFreeBytes' => 1, 'CpuUsedPercent' => $cpu,
+            ]],
+        ]];
+
+        MachineReport::query()->create([
+            'customer_id' => $customer->id,
+            'machine_id' => $machine->id,
+            'payload' => ['hostname' => 'ORAZIO', 'data' => ['remote_metrics' => $remoteMetrics(50.0, 20.0), 'zabbix_hosts' => [], 'zabbix_problems' => []]],
+            'generated_at' => now()->subDays(5),
+        ]);
+
+        // Media dei due report: (50+70)/2=60.0 per la RAM, (20+30)/2=25.0
+        // per la CPU - stesso calcolo, stessa aspettativa del test Zabbix
+        // sopra, ma per un PC che non ha mai avuto Zabbix.
+        MachineReport::query()->create([
+            'customer_id' => $customer->id,
+            'machine_id' => $machine->id,
+            'payload' => ['hostname' => 'ORAZIO', 'data' => ['remote_metrics' => $remoteMetrics(70.0, 30.0), 'zabbix_hosts' => [], 'zabbix_problems' => []]],
+            'generated_at' => now(),
+        ]);
+
+        $report = MonitoringReport::query()->where('customer_id', $customer->id)->sole();
+        $documentHtml = app(BusinessInsightArchiver::class)->readArchivedHtml($report) ?? '';
+
+        $this->assertStringContainsString('60.0%', $documentHtml);
+        $this->assertStringContainsString('25.0%', $documentHtml);
+    }
+
     public function test_a_machine_report_still_computes_the_activity_summary_for_the_fixed_chart(): void
     {
         // "Media ore" non è più una colonna della tabella PC (tolta su

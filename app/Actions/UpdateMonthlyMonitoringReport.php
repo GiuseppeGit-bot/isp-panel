@@ -13,6 +13,7 @@ use App\Support\BusinessInsightDocumentRenderer;
 use App\Support\DeviceUptimeAnalyzer;
 use App\Support\SecurityScanDailySummaryBuilder;
 use App\Support\WindowsHostReportRenderer;
+use Closure;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\Relation;
 use Illuminate\Support\Carbon;
@@ -405,8 +406,11 @@ class UpdateMonthlyMonitoringReport
      */
     private function withMonthlyHardwareAverages(array $payload, MachineReport $source, Carbon $periodStart, Carbon $periodEnd): array
     {
-        $hosts = data_get($payload, 'data.zabbix_hosts');
-        if (! is_array($hosts) || $hosts === []) {
+        $zabbixHosts = data_get($payload, 'data.zabbix_hosts');
+        $remoteHosts = data_get($payload, 'data.remote_metrics.0.value');
+        $hasZabbixHosts = is_array($zabbixHosts) && $zabbixHosts !== [];
+        $hasRemoteHosts = is_array($remoteHosts) && $remoteHosts !== [];
+        if (! $hasZabbixHosts && ! $hasRemoteHosts) {
             return $payload;
         }
 
@@ -417,35 +421,77 @@ class UpdateMonthlyMonitoringReport
         // arrivare fino al giorno/ora di generazione del report". Stesso
         // principio già usato per activity_period_to sopra in
         // enrichWithZabbix().
-        // BUG REALE trovato il 14/09/2026: questa query selezionava
-        // l'intera colonna `payload` (JSON, casta automaticamente da
-        // Eloquent) per OGNI report storico della macchina nel periodo,
-        // solo per leggere due numeri (ram/cpu) per host - inclusi i
-        // report con il log attività Windows da migliaia di eventi
-        // (vedi Causa #9/#11 in docs/DEBUG_GESTIONALE_TOTALE.md), pesanti
-        // anche centinaia di KB l'uno. Con decine/centinaia di report
-        // accumulati per macchina (backlog del 14/09/2026), la
-        // rigenerazione di un solo Business Insight ha superato il
-        // timeout di nginx (504) - non un limite arbitrario, un vero
-        // trasferimento/decodifica di megabyte di dati mai usati.
-        // JSON_EXTRACT lato MySQL prende solo `data.zabbix_hosts`
-        // (piccolo) invece di tutto il payload: niente più giro a vuoto.
-        $historyHosts = MachineReport::query()
-            ->where('customer_id', $source->customer_id)
-            ->where('machine_id', $source->machine_id)
-            ->whereBetween('generated_at', [$periodStart, $periodEnd->copy()->endOfDay()->min(now())])
-            ->selectRaw("JSON_EXTRACT(payload, '$.data.zabbix_hosts') as zabbix_hosts_json")
-            ->cursor()
-            ->flatMap(fn (MachineReport $row): array => json_decode((string) $row->zabbix_hosts_json, true) ?? []);
+        $periodEndClamped = $periodEnd->copy()->endOfDay()->min(now());
 
-        foreach ($hosts as $index => $host) {
-            $hostName = (string) (data_get($host, 'name') ?: data_get($host, 'host'));
-            $sameHost = $historyHosts->filter(
-                fn (array $historyHost): bool => (string) (data_get($historyHost, 'name') ?: data_get($historyHost, 'host')) === $hostName
-            );
+        if ($hasZabbixHosts) {
+            // BUG REALE trovato il 14/09/2026: questa query selezionava
+            // l'intera colonna `payload` (JSON, casta automaticamente da
+            // Eloquent) per OGNI report storico della macchina nel periodo,
+            // solo per leggere due numeri (ram/cpu) per host - inclusi i
+            // report con il log attività Windows da migliaia di eventi
+            // (vedi Causa #9/#11 in docs/DEBUG_GESTIONALE_TOTALE.md), pesanti
+            // anche centinaia di KB l'uno. Con decine/centinaia di report
+            // accumulati per macchina (backlog del 14/09/2026), la
+            // rigenerazione di un solo Business Insight ha superato il
+            // timeout di nginx (504) - non un limite arbitrario, un vero
+            // trasferimento/decodifica di megabyte di dati mai usati.
+            // JSON_EXTRACT lato MySQL prende solo `data.zabbix_hosts`
+            // (piccolo) invece di tutto il payload: niente più giro a vuoto.
+            $historyHosts = MachineReport::query()
+                ->where('customer_id', $source->customer_id)
+                ->where('machine_id', $source->machine_id)
+                ->whereBetween('generated_at', [$periodStart, $periodEndClamped])
+                ->selectRaw("JSON_EXTRACT(payload, '$.data.zabbix_hosts') as zabbix_hosts_json")
+                ->cursor()
+                ->flatMap(fn (MachineReport $row): array => json_decode((string) $row->zabbix_hosts_json, true) ?? []);
 
-            $payload['data']['zabbix_hosts'][$index]['metrics']['ram_used_percent_avg'] = $this->averageMetric($sameHost, 'ram_used_percent');
-            $payload['data']['zabbix_hosts'][$index]['metrics']['cpu_used_percent_avg'] = $this->averageMetric($sameHost, 'cpu_used_percent');
+            foreach ($zabbixHosts as $index => $host) {
+                $hostName = (string) (data_get($host, 'name') ?: data_get($host, 'host'));
+                $sameHost = $historyHosts->filter(
+                    fn (array $historyHost): bool => (string) (data_get($historyHost, 'name') ?: data_get($historyHost, 'host')) === $hostName
+                );
+
+                $payload['data']['zabbix_hosts'][$index]['metrics']['ram_used_percent_avg'] = $this->averageMetric($sameHost, fn (array $h) => data_get($h, 'metrics.ram_used_percent'));
+                $payload['data']['zabbix_hosts'][$index]['metrics']['cpu_used_percent_avg'] = $this->averageMetric($sameHost, fn (array $h) => data_get($h, 'metrics.cpu_used_percent'));
+            }
+        }
+
+        if ($hasRemoteHosts) {
+            // Stessa media mensile di sopra, ma per i PC raccolti
+            // dall'agente diretto (WifireAgent.exe via monitor-local.ps1),
+            // non da Zabbix - BUG REALE trovato il 15/09/2026 (verificato
+            // leggendo il codice, non solo a occhio): questa funzione
+            // esisteva SOLO per `data.zabbix_hosts`, quindi per un PC senza
+            // Zabbix (la maggior parte dei PC in modalità diretta) le
+            // colonne "RAM media"/"CPU media" mostravano sempre e solo
+            // l'ultima lettura istantanea, mai una vera media del mese,
+            // anche con decine di report accumulati. Il formato qui è
+            // diverso da zabbix_hosts (PascalCase, nessun sotto-oggetto
+            // "metrics" - viene da un oggetto PowerShell serializzato
+            // direttamente, non da un array associativo scritto a mano),
+            // quindi le chiavi History/estrazione sono diverse ma il
+            // principio e' identico.
+            $historyRemoteHosts = MachineReport::query()
+                ->where('customer_id', $source->customer_id)
+                ->where('machine_id', $source->machine_id)
+                ->whereBetween('generated_at', [$periodStart, $periodEndClamped])
+                ->selectRaw("JSON_EXTRACT(payload, '$.data.remote_metrics') as remote_metrics_json")
+                ->cursor()
+                ->flatMap(function (MachineReport $row): array {
+                    $pages = json_decode((string) $row->remote_metrics_json, true) ?? [];
+
+                    return collect($pages)->flatMap(fn (array $page): array => $page['value'] ?? [])->all();
+                });
+
+            foreach ($remoteHosts as $index => $host) {
+                $hostName = (string) (data_get($host, 'Name') ?: data_get($host, 'Host'));
+                $sameHost = $historyRemoteHosts->filter(
+                    fn (array $historyHost): bool => (string) (data_get($historyHost, 'Name') ?: data_get($historyHost, 'Host')) === $hostName
+                );
+
+                $payload['data']['remote_metrics'][0]['value'][$index]['RamUsedPercentAvg'] = $this->averageMetric($sameHost, fn (array $h) => data_get($h, 'RamUsedPercent'));
+                $payload['data']['remote_metrics'][0]['value'][$index]['CpuUsedPercentAvg'] = $this->averageMetric($sameHost, fn (array $h) => data_get($h, 'CpuUsedPercent'));
+            }
         }
 
         return $payload;
@@ -454,10 +500,10 @@ class UpdateMonthlyMonitoringReport
     /**
      * @param  Enumerable<int, array<string, mixed>>  $hosts
      */
-    private function averageMetric(Enumerable $hosts, string $metricKey): ?float
+    private function averageMetric(Enumerable $hosts, Closure $extractor): ?float
     {
         $values = $hosts
-            ->map(fn (array $host) => data_get($host, "metrics.{$metricKey}"))
+            ->map($extractor)
             ->filter(fn ($value): bool => is_numeric($value))
             ->map(fn ($value): float => (float) $value);
 

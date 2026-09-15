@@ -794,6 +794,15 @@ class WindowsHostReportRenderer
                 'ram_free_gb' => is_numeric($freeRam) ? $freeRam / 1073741824 : null,
                 'ram_used_percent' => data_get($metrics, 'RamUsedPercent'),
                 'cpu_used_percent' => data_get($metrics, 'CpuUsedPercent'),
+                // Media mensile vera (richiesto esplicitamente, 15/09/2026:
+                // "RAM media"/"CPU media" mostrava sempre solo l'ultima
+                // lettura per i PC senza Zabbix) - valorizzata solo da
+                // UpdateMonthlyMonitoringReport::withMonthlyHardwareAverages(),
+                // che rilegge lo storico dei report del mese; assente
+                // (null) finché quel calcolo non gira, healthRow() usa
+                // comunque il fallback all'istantaneo tramite monthlyOrInstant().
+                'ram_used_percent_avg' => data_get($metrics, 'RamUsedPercentAvg'),
+                'cpu_used_percent_avg' => data_get($metrics, 'CpuUsedPercentAvg'),
                 'logged_on_user' => $loggedOnUser,
                 'collection_failed' => ! $reachable,
                 'last_update_id' => data_get($metrics, 'LastUpdateId'),
