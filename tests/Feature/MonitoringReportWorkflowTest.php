@@ -691,6 +691,119 @@ class MonitoringReportWorkflowTest extends TestCase
         $this->assertSame(1, $summary['nd']);
     }
 
+    public function test_execute_merges_a_second_per_pc_report_without_removing_the_first_pc(): void
+    {
+        $customer = Customer::factory()->create();
+        $pcA = $this->machineFor($customer, 'PC-A');
+        $pcB = $this->machineFor($customer, 'PC-B');
+
+        MachineReport::query()->create([
+            'customer_id' => $customer->id,
+            'machine_id' => $pcA->id,
+            'payload' => $this->perPcPayload('PC-A', ram: 40.0, cpu: 10.0),
+            'generated_at' => '2026-09-15 08:00:00',
+        ]);
+        MachineReport::query()->create([
+            'customer_id' => $customer->id,
+            'machine_id' => $pcB->id,
+            'payload' => $this->perPcPayload('PC-B', ram: 45.0, cpu: 12.0),
+            'generated_at' => '2026-09-15 08:05:00',
+        ]);
+
+        $report = MonitoringReport::query()->where('customer_id', $customer->id)->sole();
+        $names = collect($report->pc_status_summary['details'])->pluck('name')->sort()->values()->all();
+
+        $this->assertSame(['PC-A', 'PC-B'], $names);
+        $this->assertArrayHasKey('App\Models\MachineReport:'.$pcA->reports()->first()->id, $report->source_data['sources']);
+        $this->assertSame(2, $report->pc_status_summary['total']);
+    }
+
+    public function test_execute_updates_an_existing_pc_with_the_newer_per_pc_report_without_duplicates(): void
+    {
+        $customer = Customer::factory()->create();
+        $pcA = $this->machineFor($customer, 'PC-A');
+
+        MachineReport::query()->create([
+            'customer_id' => $customer->id,
+            'machine_id' => $pcA->id,
+            'payload' => $this->perPcPayload('PC-A', ram: 90.0, cpu: 95.0, networkSpeedBps: 100000000),
+            'generated_at' => '2026-09-15 08:00:00',
+        ]);
+        MachineReport::query()->create([
+            'customer_id' => $customer->id,
+            'machine_id' => $pcA->id,
+            'payload' => $this->perPcPayload('PC-A', ram: 30.0, cpu: 5.0, networkSpeedBps: 1000000000),
+            'generated_at' => '2026-09-15 08:05:00',
+        ]);
+
+        $details = collect(MonitoringReport::query()->where('customer_id', $customer->id)->sole()->pc_status_summary['details']);
+
+        $this->assertSame(1, $details->where('name', 'PC-A')->count());
+        $this->assertSame('1,0 Gbps', $details->firstWhere('name', 'PC-A')['network_speed']);
+    }
+
+    public function test_execute_moves_a_pc_between_details_and_unavailable_when_newer_reports_change_state(): void
+    {
+        $customer = Customer::factory()->create();
+        $pcA = $this->machineFor($customer, 'PC-A');
+
+        MachineReport::query()->create([
+            'customer_id' => $customer->id,
+            'machine_id' => $pcA->id,
+            'payload' => $this->perPcPayload('PC-A', ram: 35.0, cpu: 10.0),
+            'generated_at' => '2026-09-15 08:00:00',
+        ]);
+        MachineReport::query()->create([
+            'customer_id' => $customer->id,
+            'machine_id' => $pcA->id,
+            'payload' => $this->perPcPayload('PC-A', ram: null, cpu: null, reachable: false),
+            'generated_at' => '2026-09-15 08:05:00',
+        ]);
+
+        $report = MonitoringReport::query()->where('customer_id', $customer->id)->sole();
+        $this->assertFalse(collect($report->pc_status_summary['details'])->pluck('name')->contains('PC-A'));
+        $this->assertTrue(collect($report->pc_status_summary['unavailable'])->pluck('name')->contains('PC-A'));
+
+        MachineReport::query()->create([
+            'customer_id' => $customer->id,
+            'machine_id' => $pcA->id,
+            'payload' => $this->perPcPayload('PC-A', ram: 25.0, cpu: 5.0),
+            'generated_at' => '2026-09-15 08:10:00',
+        ]);
+
+        $report->refresh();
+        $this->assertTrue(collect($report->pc_status_summary['details'])->pluck('name')->contains('PC-A'));
+        $this->assertFalse(collect($report->pc_status_summary['unavailable'])->pluck('name')->contains('PC-A'));
+    }
+
+    public function test_execute_keeps_a_desktop_b1puots_style_source_visible_after_other_pc_reports_arrive(): void
+    {
+        $customer = Customer::factory()->create();
+        $b1 = $this->machineFor($customer, 'DESKTOP-B1PUOTS');
+        $other = $this->machineFor($customer, 'DESKTOP-ALTRO');
+
+        $b1Report = MachineReport::query()->create([
+            'customer_id' => $customer->id,
+            'machine_id' => $b1->id,
+            'payload' => $this->perPcPayload('DESKTOP-B1PUOTS', ram: 40.0, cpu: 8.0, networkSpeedBps: 1000000000, cpuModel: 'Intel Core Test', diskType: 'NVMe'),
+            'generated_at' => '2026-09-15 13:56:37',
+        ]);
+        MachineReport::query()->create([
+            'customer_id' => $customer->id,
+            'machine_id' => $other->id,
+            'payload' => $this->perPcPayload('DESKTOP-ALTRO', ram: 50.0, cpu: 15.0),
+            'generated_at' => '2026-09-15 14:00:00',
+        ]);
+
+        $report = MonitoringReport::query()->where('customer_id', $customer->id)->sole();
+        $pc = collect($report->pc_status_summary['details'])->firstWhere('name', 'DESKTOP-B1PUOTS');
+
+        $this->assertArrayHasKey('App\Models\MachineReport:'.$b1Report->id, $report->source_data['sources']);
+        $this->assertNotNull($pc);
+        $this->assertSame('1,0 Gbps', $pc['network_speed']);
+        $this->assertSame('Intel Core Test', data_get($pc, 'hardware.cpu_model'));
+    }
+
     public function test_a_machine_report_still_computes_the_activity_summary_for_the_fixed_chart(): void
     {
         // "Media ore" non è più una colonna della tabella PC (tolta su

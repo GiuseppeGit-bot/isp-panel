@@ -114,9 +114,11 @@ class UpdateMonthlyMonitoringReport
             if ($summary !== null) {
                 $payload = $this->enrichedPayloadFor($source, $periodStart, $periodEnd);
                 $details = $payload === null ? [] : $this->hostReportRenderer->healthDetails($payload);
-                $summary['details'] = app(DeviceUptimeAnalyzer::class)->mergeIntoPcDetails($details, $deviceUptime['details'] ?? []);
-                $summary['unavailable'] = $payload === null ? [] : $this->hostReportRenderer->unavailableDetails($payload);
-                $changes['pc_status_summary'] = $summary;
+                $details = app(DeviceUptimeAnalyzer::class)->mergeIntoPcDetails($details, $deviceUptime['details'] ?? []);
+                $unavailable = $payload === null ? [] : $this->hostReportRenderer->unavailableDetails($payload);
+                [$pcStatusDetails, $pcStatusUnavailable] = $this->pcStatusRowsFromExistingSummary($report->pc_status_summary ?? []);
+                $this->mergePcStatusRows($pcStatusDetails, $pcStatusUnavailable, $details, $unavailable, $source);
+                $changes['pc_status_summary'] = $this->mergedPcStatusSummary($pcStatusDetails, $pcStatusUnavailable);
             }
             $security = $this->securitySummaryFor($source);
             if ($security !== null) {
@@ -338,8 +340,17 @@ class UpdateMonthlyMonitoringReport
 
         foreach ($unavailable as $row) {
             $key = $this->pcStatusRowKey($row);
-            if ($key === '' || array_key_exists($key, $detailsByKey)) {
+            if ($key === '') {
                 continue;
+            }
+
+            $existingDetail = $detailsByKey[$key] ?? null;
+            if ($existingDetail !== null) {
+                if (! $this->pcStatusSourceIsNewer($sourceTime, $source->id, $existingDetail)) {
+                    continue;
+                }
+
+                unset($detailsByKey[$key]);
             }
 
             $existing = $unavailableByKey[$key] ?? null;
@@ -347,6 +358,40 @@ class UpdateMonthlyMonitoringReport
                 $unavailableByKey[$key] = ['row' => $row, 'generated_at' => $sourceTime, 'source_id' => $source->id];
             }
         }
+    }
+
+    /**
+     * @param  array<string, mixed>  $summary
+     * @return array{0: array<string, array{row: array<string, mixed>, generated_at: int, source_id: int}>, 1: array<string, array{row: array<string, mixed>, generated_at: int, source_id: int}>}
+     */
+    private function pcStatusRowsFromExistingSummary(array $summary): array
+    {
+        $detailsByKey = [];
+        $unavailableByKey = [];
+
+        foreach (data_get($summary, 'details', []) as $row) {
+            if (! is_array($row)) {
+                continue;
+            }
+
+            $key = $this->pcStatusRowKey($row);
+            if ($key !== '') {
+                $detailsByKey[$key] = ['row' => $row, 'generated_at' => 0, 'source_id' => 0];
+            }
+        }
+
+        foreach (data_get($summary, 'unavailable', []) as $row) {
+            if (! is_array($row)) {
+                continue;
+            }
+
+            $key = $this->pcStatusRowKey($row);
+            if ($key !== '' && ! array_key_exists($key, $detailsByKey)) {
+                $unavailableByKey[$key] = ['row' => $row, 'generated_at' => 0, 'source_id' => 0];
+            }
+        }
+
+        return [$detailsByKey, $unavailableByKey];
     }
 
     /**
