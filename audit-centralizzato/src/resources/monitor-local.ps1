@@ -67,10 +67,34 @@ function Get-WifireLocalMetrics {
         # [math]::Round($null,1) restituisce 0, non $null - va controllato
         # PRIMA di arrotondare (stesso motivo gia' documentato in
         # Get-RemoteComputersMetrics per LoadPercentage non sempre disponibile).
+        #
+        # BUG REALE (15/09/2026, segnalato dall'utente dopo aver visto medie
+        # mensili di CPU sospettosamente basse, es. 0,7%): Win32_Processor.
+        # LoadPercentage e' uno scatto ISTANTANEO di 1 secondo (documentato
+        # da Microsoft come "la media nell'ultimo secondo") - per un PC
+        # tipicamente idle, la stragrande maggioranza di questi scatti da 1
+        # secondo cattura il processore a riposo, producendo una media
+        # mensile molto piu' bassa dell'uso reale nelle ore tra un
+        # campionamento e l'altro (il bot gira ogni poche ore, non in
+        # continuo). Get-Counter su 5 campioni con 1 secondo di intervallo
+        # (5 secondi REALI di osservazione, non 1 istantaneo) e' una stima
+        # molto piu' robusta dell'uso corrente - i nomi contatore inglesi
+        # funzionano su qualunque lingua di Windows (comportamento
+        # documentato di Get-Counter, non richiede localizzazione).
         $cpuUsedPercent = $null
         $cpuCores = $null
         if ($cpu.Count -gt 0) {
-            $avgLoad = ($cpu | Measure-Object -Property LoadPercentage -Average).Average
+            $avgLoad = $null
+            try {
+                $counterSamples = (Get-Counter -Counter '\Processor(_Total)\% Processor Time' -SampleInterval 1 -MaxSamples 5 -ErrorAction Stop).CounterSamples
+                $avgLoad = ($counterSamples | Measure-Object -Property CookedValue -Average).Average
+            } catch {
+                # Contatori prestazioni disabilitati/corrotti su alcuni PC
+                # (raro, ma capita - stesso principio di fallback gia' usato
+                # per la velocita' di rete, Get-WifireCimAdapterSpeed): uno
+                # scatto istantaneo resta comunque meglio di nessun dato.
+                $avgLoad = ($cpu | Measure-Object -Property LoadPercentage -Average).Average
+            }
             if ($null -ne $avgLoad) { $cpuUsedPercent = [math]::Round($avgLoad, 1) }
             $coresSum = ($cpu | Measure-Object -Property NumberOfLogicalProcessors -Sum).Sum
             if ($coresSum) { $cpuCores = $coresSum }
