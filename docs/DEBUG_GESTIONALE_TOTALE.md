@@ -595,7 +595,118 @@ correttamente filtrata per periodo nei test automatici di
 agosto, ma alla logica di filtro periodo in generale, che è la stessa
 per qualunque mese).
 
+### Causa #16 (15/09/2026) — lucchetto `relay-pull-reports-running` bloccato: `relay-poller` in crash-restart loop infinito ✅ RISOLTO A CALDO in produzione + mitigazione strutturale committata
+
+Osservato in DIRETTA sulla VM di produzione durante il debug della
+Causa #15 (stesso pomeriggio): `docker compose ps relay-poller`
+mostrava `Restarting (0) 5 seconds ago`, e i log un unico messaggio
+ripetuto all'infinito con intervalli CRESCENTI (1s → 3s → 6s → 14s →
+26s → 52s → ~60s, il classico backoff esponenziale di Docker su un
+container che continua a terminare):
+
+```
+Un'altra esecuzione di relay:pull-reports è già in corso, esco subito.
+```
+
+`docker inspect` ha escluso l'OOM (`OOMKilled: false`, `ExitCode: 0`,
+CPU/RAM della VM ampiamente sotto controllo) - il container usciva
+PULITO ogni volta perché `handleLoop()`/`handleOnce()` trovava il
+lucchetto Cache `relay-pull-reports-running` (TTL 1 ora) già occupato,
+uscendo subito con successo per non sovrapporsi - ma un comando `--loop`
+che esce subito è comunque "il container si è fermato" per Docker
+(`restart: unless-stopped`), che lo faceva ripartire da capo,
+all'infinito, senza che NESSUNA esecuzione arrivasse mai a interrogare
+davvero il relay. Stesso tipo di sintomo già descritto nei commenti di
+`PullRelayReports::handleLoop()` per la Causa #13 (un container morto
+senza passare dal gestore SIGTERM lascia il lucchetto occupato per
+un'ora) - qui la causa esatta della morte del processo PRECEDENTE non è
+stata isolata (non OOM; possibile un riavvio Docker/VM, o un'eccezione
+sfuggita al gestore segnali in una finestra particolare), ma l'effetto
+osservato è identico.
+
+- **Fix immediato applicato IN PRODUZIONE** (via tinker, per sbloccare
+  subito): `Cache::lock("relay-pull-reports-running")->forceRelease()`
+  seguito da `docker compose restart relay-poller`. Il container è
+  tornato "Up" stabile e ha iniziato a importare per davvero: "Report
+  importati dal relay: 25" ripetuto per diversi cicli (backlog
+  accumulato durante il blocco, smaltito senza nessun payload rotto -
+  `relay:import-failures` è rimasto vuoto per tutto lo smaltimento).
+- **Nessun dato perso**: il relay non cancella mai un report non
+  consegnato (vedi Causa #15) - il blocco ha solo RITARDATO l'arrivo
+  del backlog di settembre, non l'ha reso irrecuperabile.
+- Non è stata scritta una fix di codice per QUESTO episodio specifico
+  (il lucchetto bloccato va sbloccato a mano quando càpita, non c'è un
+  automatismo sicuro per farlo da soli senza rischiare di far
+  sovrapporre due esecuzioni vere) - resta un'operazione manuale
+  documentata qui per la prossima volta: `Cache::lock("relay-pull-reports-running")->forceRelease()`
+  poi riavviare `relay-poller`.
+
+### Causa #17 (15/09/2026) — `UpdateMonthlyMonitoringReportJob` in timeout ripetuto per un cliente con volume anomalo di report ✅ RISOLTO (commit da confermare)
+
+Scoperta indagando la Causa #16: `php artisan queue:failed` mostrava 4
+`TimeoutExceededException` in poche ore, tutte sulla stessa query
+`JSON_EXTRACT` (introdotta dal fix memoria del commit `0580922` per
+`mergedUserActivityPayload()`/`mergedDeviceEventsPayload()` in
+`UpdateMonthlyMonitoringReport`). Causa radice isolata con dati reali di
+produzione: il cliente `customer_id=83` (De Vivo S.R.L., 31 macchine)
+ha generato **2807 `MachineReport`** in 6 giorni (9-15 settembre),
+payload medio 97,9 KB (massimo 358,5 KB) - contro i circa 8 report/
+giorno per macchina attesi con `data_collection_interval_hours=3`.
+Andamento giornaliero per una singola macchina (FRANCESCOPANICO):
+11 → 31 → 72 → 192 → 0 → 7 → 3 report/giorno - un volume già anomalo e
+CRESCENTE prima di stabilizzarsi.
+
+`mergedUserActivityPayload()`/`mergedDeviceEventsPayload()` rileggono
+SEMPRE tutti i `MachineReport` del cliente/mese con `JSON_EXTRACT` ad
+OGNI singolo report che arriva (mai un calcolo incrementale) - con
+centinaia di report/giorno per un solo cliente, questo produce un
+carico che cresce con il quadrato del numero di report nel mese,
+finendo prima o poi oltre il timeout della coda (300s).
+
+**Non ancora chiusa la causa del volume anomalo stesso** (probabile bug
+di frequenza lato bot/agente, simile alla Causa #7 storica - l'agente
+ha un poll leggero ogni 60 secondi che controlla se è pendente una
+scansione pesante, `agent_runtime.py`; se quel flag non viene azzerato
+in tempo lato relay/gestionale, l'agente può rilanciare la scansione
+pesante molto più spesso del dovuto) - richiede un'indagine dedicata
+separata sulla sincronizzazione `run_full_check`/`full_check_requested_at`
+tra Laravel, relay e agente, non fatta in questa sessione.
+
+- **Fix strutturale applicato** (non un tampone sul timeout):
+  `UpdateMonthlyMonitoringReportJob::dispatch()` ora fa **debounce per
+  cliente** quando la coda gira su `database` (produzione): il primo
+  report di una raffica accoda il ricalcolo subito come sempre; ogni
+  report successivo entro 5 minuti (`DEBOUNCE_SECONDS`) non ne accoda
+  un altro identico, ma il primo di quelli "assorbiti" accoda un SOLO
+  ricalcolo di richiamo ritardato alla fine della finestra - garantendo
+  che l'ultimo dato arrivato in una raffica venga comunque riflesso
+  entro al massimo 5 minuti, mai perso. Il `MachineReport` grezzo resta
+  sempre salvato subito, indipendentemente da questo: il debounce
+  riguarda SOLO il ricalcolo pesante del Business Insight, mai
+  l'ingest.
+- **Nessun impatto sui test/uso normale**: sotto `QUEUE_CONNECTION=sync`
+  (tutta la suite di test, e qualunque uso locale senza worker) il
+  debounce è disattivato di proposito - `->delay()` non avrebbe
+  comunque effetto lì, e decine di test esistenti si aspettano che ogni
+  `MachineReport` ricalcoli subito. Per un cliente con la frequenza
+  normale attesa (un report ogni 3+ ore) il debounce non scatta mai
+  (il primo `Cache::add()` va sempre a buon fine).
+- Test: `tests/Feature/UpdateMonthlyMonitoringReportJobDebounceTest.php`
+  (4 - primo report di una raffica immediato, tre report ravvicinati
+  collassano in 1 immediato + 1 di richiamo, debounce isolato per
+  cliente, debounce disattivato sotto `sync`).
+- **Non risolto in questa sessione**: la causa del volume anomalo stesso
+  (perché arrivano così tanti report) - il debounce rende il sintomo
+  (timeout della coda) innocuo, ma non spiega né corregge perché
+  l'agente di questo cliente manda report così frequenti. Da
+  investigare separatamente lato bot/relay.
+
 ### 🔲 Da fare / aperto
+- [ ] Investigare la causa del volume anomalo di report per customer_id
+      83 (De Vivo S.R.L.) - probabile bug di sincronizzazione
+      `run_full_check`/`full_check_requested_at` tra Laravel, relay e
+      agente (vedi Causa #17) - il debounce del job Business Insight
+      rende il sintomo innocuo ma non è la causa radice.
 - [ ] Monitorare per qualche giorno se il tentativo HTTP/1.1 (ora
       davvero attivo dal commit `a965159`, dopo la correzione della
       regressione) riduce/elimina i crash `exit code [255]`.

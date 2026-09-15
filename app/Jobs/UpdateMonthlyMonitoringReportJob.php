@@ -8,6 +8,7 @@ use App\Models\MachineReport;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Queue\Queueable;
 use Illuminate\Support\Facades\Bus;
+use Illuminate\Support\Facades\Cache;
 
 /**
  * Ricalcola/aggiorna il Business Insight mensile del cliente in
@@ -31,6 +32,23 @@ class UpdateMonthlyMonitoringReportJob implements ShouldQueue
 {
     use Queueable;
 
+    /**
+     * Debug mirato "risoluzione definitiva timeout" (15/09/2026, richiesto
+     * esplicitamente): UpdateMonthlyMonitoringReport::execute() rilegge
+     * SEMPRE tutti i dati del cliente/periodo (query JSON_EXTRACT su ogni
+     * MachineReport del mese, per sessioni/eventi) - mai solo l'ultimo
+     * report arrivato. Con un cliente che manda report molto più spesso
+     * del previsto (bug di frequenza lato bot, sotto indagine separata:
+     * 300+ report/giorno per macchina invece degli ~8 attesi ogni 3 ore),
+     * questo ricalcolo pesante ripartiva da capo più volte al minuto,
+     * finendo spesso oltre il timeout della coda (osservato in produzione:
+     * 4 job fabbriti con TimeoutExceededException in poche ore). Non è
+     * un problema di dato perso - il MachineReport resta comunque salvato
+     * subito, sempre, indipendentemente da questo - solo di quante volte
+     * si rifà un calcolo che rilegge comunque tutto da capo ogni volta.
+     */
+    private const DEBOUNCE_SECONDS = 300;
+
     public function __construct(public int $customerId, public int $machineReportId) {}
 
     /**
@@ -46,10 +64,48 @@ class UpdateMonthlyMonitoringReportJob implements ShouldQueue
      * Chiamare il Dispatcher direttamente invece di passare da
      * `PendingDispatch` spedisce il job subito, senza dipendere da
      * quando il garbage collector di PHP decide di intervenire.
+     *
+     * Debounce per cliente (15/09/2026, vedi DEBOUNCE_SECONDS): il primo
+     * report di una "raffica" per questo cliente accoda il ricalcolo
+     * SUBITO, come sempre; ogni report successivo entro la finestra non
+     * ne accoda un altro identico (Cache::add() su $activeKey fallisce,
+     * "già in corso/appena fatto per questo cliente") - ma il PRIMO di
+     * quei report "assorbiti" accoda un SOLO ricalcolo di richiamo
+     * ritardato alla fine della finestra (Cache::add() su $trailingKey,
+     * stesso principio, evita di accodarne uno per ogni report assorbito).
+     * UpdateMonthlyMonitoringReport::execute() rilegge sempre lo stato
+     * più recente del cliente/periodo - il ricalcolo di richiamo, quando
+     * gira, riflette comunque TUTTO quello arrivato nel frattempo: nessun
+     * dato va perso, solo il momento in cui si riflette nel report si
+     * sposta al massimo di DEBOUNCE_SECONDS.
      */
     public static function dispatch(Customer $customer, MachineReport $report): void
     {
-        Bus::dispatch(new self($customer->id, $report->id));
+        // Il debounce protegge un worker VERO che elabora un job alla
+        // volta con latenza reale (QUEUE_CONNECTION=database in
+        // produzione) - sotto 'sync' (test, e qualunque uso locale senza
+        // worker) ogni dispatch gira comunque subito e per intero,
+        // ->delay() non ha alcun effetto: saltare il debounce qui
+        // preserva esattamente il comportamento "ogni report ricalcola
+        // subito" che decine di test già si aspettano (stesso motivo
+        // dell'eccezione a Queue::fake() in tests/TestCase.php).
+        if (config('queue.default') === 'sync') {
+            Bus::dispatch(new self($customer->id, $report->id));
+
+            return;
+        }
+
+        $activeKey = 'business-insight-debounce:'.$customer->id;
+        if (Cache::add($activeKey, true, self::DEBOUNCE_SECONDS)) {
+            Bus::dispatch(new self($customer->id, $report->id));
+
+            return;
+        }
+
+        $trailingKey = 'business-insight-debounce-trailing:'.$customer->id;
+        if (Cache::add($trailingKey, true, self::DEBOUNCE_SECONDS)) {
+            Bus::dispatch((new self($customer->id, $report->id))->delay(now()->addSeconds(self::DEBOUNCE_SECONDS)));
+        }
     }
 
     public function handle(UpdateMonthlyMonitoringReport $updateMonthlyReport): void
