@@ -125,6 +125,33 @@
         .health-score-trend { margin-top: 8px; font-size: 8.3pt; font-weight: 600; }
         .health-score-formula { margin: 8px auto 0; max-width: 420px; font-size: 6.6pt; color: #6b7385; font-style: italic; }
 
+        {{--
+            Correzione Business Insight V2 (15/09/2026, richiesto
+            esplicitamente): a schermo la home resta un launcher pulito
+            (solo Digital Health Score + riquadri); il riepilogo KPI/
+            scorecard sotto esiste SOLO per la stampa/PDF, che deve restare
+            un documento tecnico completo - stessi dati, stesso markup di
+            prima, invariato in tutto tranne la visibilità a schermo.
+        --}}
+        .v2-print-only-block { display: none; }
+        @media print {
+            .v2-print-only-block { display: block !important; }
+        }
+        .exec-kpi-table { border-collapse: separate; border-spacing: 6px; margin: 10px 0 16px; }
+        .exec-kpi-table td { border: none; padding: 0; }
+        .exec-trend { display: block; margin-top: 5px; font-size: 6.6pt; font-weight: 600; opacity: 0.85; }
+        .exec-scorecard { border-collapse: separate; border-spacing: 6px; margin: 8px 0 16px; }
+        .exec-scorecard td { border: none; padding: 0; vertical-align: top; }
+        .exec-card { border-radius: 8px; padding: 12px 10px; text-align: center; min-height: 108px; }
+        .exec-card-icon { display: block; font-size: 15pt; font-weight: 700; line-height: 1; }
+        .exec-card-title { display: block; margin-top: 6px; font-size: 7pt; font-weight: 700; text-transform: uppercase; letter-spacing: 0.04em; }
+        .exec-card-status { display: block; margin-top: 4px; font-size: 9.5pt; font-weight: 700; }
+        .exec-card-description { display: block; margin-top: 5px; font-size: 6.6pt; line-height: 1.4; }
+        .exec-card-ok { background: #e9f8ef; color: #0e5c36; }
+        .exec-card-medium { background: #fff4d9; color: #7a4d00; }
+        .exec-card-critical { background: #ffe8e6; color: #8f1b12; }
+        .exec-card-nd { background: #eceef4; color: #383d59; }
+
         .exec-actions-list, .exec-attention-list, .exec-changed-list { list-style: none; padding-left: 0; margin: 6px 0 16px; }
         .exec-actions-list li { padding: 7px 10px; margin-bottom: 5px; background: var(--brand-secondary); border-left: 3px solid var(--brand-primary); border-radius: 4px; }
         .exec-attention-list li { padding: 7px 10px; margin-bottom: 5px; background: #fff4d9; border-left: 3px solid #e8a800; border-radius: 4px; }

@@ -44,5 +44,62 @@
                 <p class="health-score-formula">{{ ($text ?? null)?->resolve('health_score.formula') ?? 'Media pesata di copertura monitoraggio, salute infrastruttura, Safety Scanner e anomalie operative.' }}</p>
             </div>
         @endif
+
+        {{--
+            Correzione Business Insight V2 (15/09/2026, richiesto
+            esplicitamente): a schermo la home resta pulita (niente KPI/
+            scorecard sotto il Digital Health Score), ma la stampa/PDF deve
+            restare un documento tecnico completo - stessi dati di
+            $dashboard già disponibili qui, nessuna nuova query/logica,
+            solo racchiusi in un blocco visibile SOLO in stampa
+            (.v2-print-only-block, vedi CSS in print.blade.php: display:none
+            a schermo, display:block dentro @media print). Non è cliccabile
+            né apre popup dell'Assistente (niente data-insight-key: in
+            stampa i popup non esistono comunque).
+        --}}
+        <div class="v2-print-only-block">
+            <div class="v2-block-heading"><h3>Indicatori principali</h3><span>Il quadro dei dati raccolti nel periodo</span></div>
+            @php
+                $directionalKpiKeys = ['coverage', 'daily_activity', 'inactivity_rate', 'users_with_anomalies', 'safety_scanner'];
+                $directionalKpis = array_filter(
+                    $dashboard['kpis'],
+                    fn (array $kpi, string $key): bool => in_array($key, $directionalKpiKeys, true),
+                    ARRAY_FILTER_USE_BOTH
+                );
+            @endphp
+            <table class="exec-kpi-table v2-kpi-grid">
+                @foreach (array_chunk($directionalKpis, 5, true) as $chunk)
+                    <tr>
+                        @foreach ($chunk as $kpi)
+                            <td style="width:20%">
+                                <div class="glance-card glance-{{ $kpi['tier'] }}">
+                                    <span class="num" style="font-size:13pt;">{{ $kpi['value'] }}</span>
+                                    <span class="lbl">{{ $kpi['label'] }}</span>
+                                    @if ($kpi['trend'])
+                                        <span class="exec-trend">{{ $kpi['trend']['arrow'] }} {{ $kpi['trend']['label'] }}</span>
+                                    @endif
+                                </div>
+                            </td>
+                        @endforeach
+                    </tr>
+                @endforeach
+            </table>
+
+            <div class="v2-block-heading"><h3>Cosa sta funzionando</h3><span>Le aree più importanti, spiegate in modo semplice</span></div>
+            <table class="exec-scorecard">
+                <tr>
+                    @foreach ($dashboard['classifications'] as $card)
+                        <td style="width:20%">
+                            <div class="exec-card exec-card-{{ $card['tier'] }}">
+                                <span class="exec-card-icon">{{ $card['icon'] }}</span>
+                                <span class="exec-card-title">{{ $card['label'] }}</span>
+                                <span class="exec-card-status">{{ $card['value'] }}</span>
+                                <span class="exec-card-description">{{ $card['description'] }}</span>
+                            </div>
+                        </td>
+                    @endforeach
+                </tr>
+            </table>
+        </div>
     </section>
 @endif
