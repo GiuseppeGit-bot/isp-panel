@@ -1,8 +1,10 @@
 <?php
 
-namespace Tests\Unit;
+namespace Tests\Feature;
 
 use App\Support\DeviceUptimeAnalyzer;
+use App\Support\ReportTextResolver;
+use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Carbon;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Tests\TestCase;
@@ -10,13 +12,19 @@ use Tests\TestCase;
 /**
  * Fase 3 "Nuovi controlli PC" (15/09/2026): copre l'accoppiamento avvio
  * (Event ID 6005)/spegnimento (6006/6008) - stesso principio delle
- * sessioni utente in windows_activity.ps1, applicato qui al dispositivo.
+ * sessioni utente in windows_activity.ps1, applicato qui al dispositivo -
+ * e l'aggregazione "Eventi Windows da verificare" (spegnimenti anomali +
+ * riavvii inattesi). In tests/Feature (non Unit) perché
+ * DeviceUptimeAnalyzer usa ReportTextResolver, che legge da
+ * report_message_templates.
  */
 class DeviceUptimeAnalyzerTest extends TestCase
 {
+    use RefreshDatabase;
+
     private function analyzer(): DeviceUptimeAnalyzer
     {
-        return new DeviceUptimeAnalyzer;
+        return new DeviceUptimeAnalyzer(new ReportTextResolver);
     }
 
     public function test_pairs_a_boot_and_a_regular_shutdown_into_a_daily_average(): void
@@ -85,6 +93,55 @@ class DeviceUptimeAnalyzerTest extends TestCase
         // Due intervalli chiusi nello stesso giorno: 08-14 (6h) e 14-18 (4h) = 10h in un solo giorno.
         $this->assertSame(10.0, $result[0]['daily_average_hours']);
         $this->assertSame(1, $result[0]['days_with_data']);
+    }
+
+    public function test_a_second_boot_without_an_observed_shutdown_is_counted_as_an_unexpected_reboot(): void
+    {
+        $events = [
+            ['Computer' => 'PC-MARIO', 'Type' => 'boot', 'Time' => '2026-09-01T08:00:00+00:00'],
+            ['Computer' => 'PC-MARIO', 'Type' => 'boot', 'Time' => '2026-09-01T14:00:00+00:00'],
+            ['Computer' => 'PC-MARIO', 'Type' => 'shutdown', 'Time' => '2026-09-01T18:00:00+00:00'],
+        ];
+
+        $result = $this->analyzer()->summarize($events, Carbon::parse('2026-09-01'), Carbon::parse('2026-09-30 23:59:59'));
+
+        $this->assertSame(1, $result[0]['windows_events']['count']);
+        $this->assertSame('unexpected_reboot', $result[0]['windows_events']['last_event']['type']);
+        $this->assertSame('2026-09-01T14:00:00+00:00', $result[0]['windows_events']['last_event']['occurred_at']);
+        $this->assertSame('medium', $result[0]['windows_events']['severity']);
+    }
+
+    public function test_windows_events_combine_unexpected_shutdowns_and_unexpected_reboots(): void
+    {
+        $events = [
+            ['Computer' => 'PC-MARIO', 'Type' => 'boot', 'Time' => '2026-09-01T08:00:00+00:00'],
+            ['Computer' => 'PC-MARIO', 'Type' => 'unexpected_shutdown', 'Time' => '2026-09-01T10:00:00+00:00'],
+            ['Computer' => 'PC-MARIO', 'Type' => 'boot', 'Time' => '2026-09-02T08:00:00+00:00'],
+            ['Computer' => 'PC-MARIO', 'Type' => 'boot', 'Time' => '2026-09-02T09:00:00+00:00'],
+            ['Computer' => 'PC-MARIO', 'Type' => 'unexpected_shutdown', 'Time' => '2026-09-03T08:00:00+00:00'],
+        ];
+
+        $result = $this->analyzer()->summarize($events, Carbon::parse('2026-09-01'), Carbon::parse('2026-09-30 23:59:59'));
+
+        // 2 spegnimenti anomali + 1 riavvio inatteso = 3 -> soglia "critical".
+        $this->assertSame(3, $result[0]['windows_events']['count']);
+        $this->assertSame('critical', $result[0]['windows_events']['severity']);
+        $this->assertCount(3, $result[0]['windows_events']['events']);
+    }
+
+    public function test_no_windows_events_means_ok_severity_and_no_last_event(): void
+    {
+        $events = [
+            ['Computer' => 'PC-MARIO', 'Type' => 'boot', 'Time' => '2026-09-01T08:00:00+00:00'],
+            ['Computer' => 'PC-MARIO', 'Type' => 'shutdown', 'Time' => '2026-09-01T16:00:00+00:00'],
+        ];
+
+        $result = $this->analyzer()->summarize($events, Carbon::parse('2026-09-01'), Carbon::parse('2026-09-30 23:59:59'));
+
+        $this->assertSame(0, $result[0]['windows_events']['count']);
+        $this->assertSame('ok', $result[0]['windows_events']['severity']);
+        $this->assertNull($result[0]['windows_events']['last_event']);
+        $this->assertSame([], $result[0]['windows_events']['events']);
     }
 
     public function test_handles_multiple_computers_independently(): void

@@ -14,17 +14,20 @@ namespace App\Support\Demo;
  * (v2-technical-sections.blade.php, ecc.) non sanno la differenza fra
  * questi dati e quelli veri.
  *
- * Nota (14/09/2026): "ore medie di accensione PC", "spegnimenti anomali" e
- * "velocità scheda di rete" (Fase 3, richiesti in un'altra conversazione)
- * non hanno ancora un posto nel template reale - il bot non li manda
- * ancora, quindi print.blade.php non li mostra da nessuna parte. Niente
- * dati finti per loro qui: aggiungerli al layout è lavoro per quando quei
- * 3 controlli saranno davvero implementati, altrimenti la preview
- * mostrerebbe un pezzo di UI che poi non esiste nel report vero.
+ * Nota (15/09/2026, aggiornata): dei 3 controlli PC della Fase 3, "ore
+ * medie di accensione" e "spegnimenti/riavvii anomali" (Event ID
+ * 6005/6006/6008 + "Eventi Windows da verificare") sono ora implementati
+ * nel template reale - qui NON si costruisce a mano lo shape già calcolato
+ * da DeviceUptimeAnalyzer (rischio di disallineamento), si passano solo
+ * gli eventi grezzi ('device_events', stesso formato di
+ * data.user_activity.events) e BusinessInsightDemoDataBuilder li fa
+ * passare dalla STESSA classe usata in produzione. "Velocità scheda di
+ * rete" resta assente (bot non ancora modificato) - niente dati finti per
+ * quello, aggiungerlo qui è lavoro per quando sarà implementato davvero.
  */
 class BusinessInsightDemoScenarios
 {
-    /** @return array{pc_status_summary: array, activity_summary: array, presence_summary: array, security_scan_summary: array} */
+    /** @return array{pc_status_summary: array, activity_summary: array, presence_summary: array, security_scan_summary: array, device_events: list<array{Computer: string, Type: string, Time: string}>} */
     public function for(string $scenario): array
     {
         return match ($scenario) {
@@ -53,6 +56,10 @@ class BusinessInsightDemoScenarios
                 $this->user('DEMO\\marco.bianchi', '7h 40m', '7h 40m', 'Regolare (5/5)', 'ok', '0h 15m', 'ok'),
             ],
             'security_scan_summary' => $this->safetyScannerDays(allClean: true),
+            'device_events' => [
+                ['Computer' => 'RECEPTION-PC', 'Type' => 'boot', 'Time' => now()->startOfMonth()->addHours(8)->toIso8601String()],
+                ['Computer' => 'RECEPTION-PC', 'Type' => 'shutdown', 'Time' => now()->startOfMonth()->addHours(18)->toIso8601String()],
+            ],
         ];
     }
 
@@ -77,6 +84,14 @@ class BusinessInsightDemoScenarios
                 $this->user('DEMO\\marco.bianchi', '4h 10m', '4h 10m', 'Da verificare (2/5)', 'medium', '2h 05m', 'medium'),
             ],
             'security_scan_summary' => $this->safetyScannerDays(allClean: true),
+            // UFFICIO-01: un secondo avvio senza uno spegnimento
+            // registrato in mezzo -> 1 "riavvio inatteso" (severità
+            // "medium" / "Da monitorare").
+            'device_events' => [
+                ['Computer' => 'UFFICIO-01', 'Type' => 'boot', 'Time' => now()->startOfMonth()->addHours(8)->toIso8601String()],
+                ['Computer' => 'UFFICIO-01', 'Type' => 'boot', 'Time' => now()->startOfMonth()->addHours(14)->toIso8601String()],
+                ['Computer' => 'UFFICIO-01', 'Type' => 'shutdown', 'Time' => now()->startOfMonth()->addHours(18)->toIso8601String()],
+            ],
         ];
     }
 
@@ -104,6 +119,17 @@ class BusinessInsightDemoScenarios
             // lo shape che security-scan-summary.blade.php si aspetta
             // (date/scanned_at/all_clean/findings).
             'security_scan_summary' => $this->safetyScannerDays(allClean: false),
+            // SERVER-FILE: 3 spegnimenti anomali nel periodo -> severità
+            // "critical" / "Da verificare" (soglia >= 3, vedi
+            // DeviceUptimeAnalyzer::SEVERITY_CRITICAL_FROM).
+            'device_events' => [
+                ['Computer' => 'SERVER-FILE', 'Type' => 'boot', 'Time' => now()->startOfMonth()->addDays(2)->addHours(8)->toIso8601String()],
+                ['Computer' => 'SERVER-FILE', 'Type' => 'unexpected_shutdown', 'Time' => now()->startOfMonth()->addDays(2)->addHours(15)->toIso8601String()],
+                ['Computer' => 'SERVER-FILE', 'Type' => 'boot', 'Time' => now()->startOfMonth()->addDays(9)->addHours(8)->toIso8601String()],
+                ['Computer' => 'SERVER-FILE', 'Type' => 'unexpected_shutdown', 'Time' => now()->startOfMonth()->addDays(9)->addHours(20)->toIso8601String()],
+                ['Computer' => 'SERVER-FILE', 'Type' => 'boot', 'Time' => now()->startOfMonth()->addDays(16)->addHours(8)->toIso8601String()],
+                ['Computer' => 'SERVER-FILE', 'Type' => 'unexpected_shutdown', 'Time' => now()->startOfMonth()->addDays(16)->addHours(11)->toIso8601String()],
+            ],
         ];
     }
 
@@ -134,6 +160,20 @@ class BusinessInsightDemoScenarios
                 $this->user('DEMO\\giulia.russo', '1h 15m', '1h 15m', 'Da verificare (1/5)', 'critical', '5h 00m', 'critical'),
             ],
             'security_scan_summary' => $this->safetyScannerDays(allClean: false),
+            // Dataset misto: SERVER-FILE con 2 spegnimenti anomali
+            // (severità "medium" / "Da monitorare", sotto la soglia
+            // "critical" di 3) + UFFICIO-03 con 1 riavvio inatteso.
+            'device_events' => [
+                ['Computer' => 'SERVER-FILE', 'Type' => 'boot', 'Time' => now()->startOfMonth()->addDays(2)->addHours(8)->toIso8601String()],
+                ['Computer' => 'SERVER-FILE', 'Type' => 'unexpected_shutdown', 'Time' => now()->startOfMonth()->addDays(2)->addHours(15)->toIso8601String()],
+                ['Computer' => 'SERVER-FILE', 'Type' => 'boot', 'Time' => now()->startOfMonth()->addDays(9)->addHours(8)->toIso8601String()],
+                ['Computer' => 'SERVER-FILE', 'Type' => 'unexpected_shutdown', 'Time' => now()->startOfMonth()->addDays(9)->addHours(20)->toIso8601String()],
+                ['Computer' => 'UFFICIO-03', 'Type' => 'boot', 'Time' => now()->startOfMonth()->addHours(8)->toIso8601String()],
+                ['Computer' => 'UFFICIO-03', 'Type' => 'boot', 'Time' => now()->startOfMonth()->addHours(13)->toIso8601String()],
+                ['Computer' => 'UFFICIO-03', 'Type' => 'shutdown', 'Time' => now()->startOfMonth()->addHours(18)->toIso8601String()],
+                ['Computer' => 'RECEPTION-PC', 'Type' => 'boot', 'Time' => now()->startOfMonth()->addHours(8)->toIso8601String()],
+                ['Computer' => 'RECEPTION-PC', 'Type' => 'shutdown', 'Time' => now()->startOfMonth()->addHours(18)->toIso8601String()],
+            ],
         ];
     }
 

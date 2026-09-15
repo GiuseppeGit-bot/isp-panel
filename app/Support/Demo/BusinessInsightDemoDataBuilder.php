@@ -5,8 +5,10 @@ namespace App\Support\Demo;
 use App\Models\AnalyticsSnapshot;
 use App\Models\Customer;
 use App\Models\MonitoringReport;
+use App\Support\DeviceUptimeAnalyzer;
 use Carbon\CarbonImmutable;
 use Closure;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 
 /**
@@ -119,6 +121,21 @@ class BusinessInsightDemoDataBuilder
 
         $data = (new BusinessInsightDemoScenarios)->for($scenario);
 
+        // "Eventi Windows da verificare"/ore di accensione (Fase 3, "Nuovi
+        // controlli PC", 15/09/2026): la preview non costruisce a mano lo
+        // shape già calcolato da DeviceUptimeAnalyzer (rischio di
+        // disallineamento dal reale) - passa solo gli eventi grezzi
+        // (device_events, stesso formato di data.user_activity.events) e
+        // li fa elaborare dalla STESSA classe usata in produzione.
+        // DeviceUptimeAnalyzer vuole Illuminate\Support\Carbon (mutabile),
+        // non CarbonImmutable - stesso tipo che UpdateMonthlyMonitoringReport
+        // gli passa davvero in produzione.
+        $deviceUptimeDetails = app(DeviceUptimeAnalyzer::class)->summarize(
+            $data['device_events'] ?? [],
+            Carbon::parse($currentPeriodStart),
+            Carbon::parse($currentPeriodStart->endOfMonth()),
+        );
+
         $report = MonitoringReport::query()->create([
             'customer_id' => $customer->id,
             'period_start' => $currentPeriodStart->toDateString(),
@@ -128,6 +145,7 @@ class BusinessInsightDemoDataBuilder
             'activity_summary' => $data['activity_summary'],
             'presence_summary' => $data['presence_summary'],
             'security_scan_summary' => $data['security_scan_summary'],
+            'device_uptime_summary' => $deviceUptimeDetails === [] ? null : ['details' => $deviceUptimeDetails],
         ]);
 
         $report->setRelation('customer', $customer);

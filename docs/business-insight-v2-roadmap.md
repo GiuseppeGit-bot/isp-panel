@@ -193,11 +193,18 @@ Stato dei passi:
    - nuova colonna `monitoring_reports.device_uptime_summary` (json, migrazione `2026_09_15_070513_...`), stesso pattern fisso di `pc_status_summary`/`presence_summary` (mai dentro l'HTML modificabile);
    - `UpdateMonthlyMonitoringReport::deviceUptimeSummaryFor()` + `mergedDeviceEventsPayload()` (merge degli eventi di TUTTE le macchine del cliente nel periodo, stesso principio già usato per le sessioni utente - `JSON_EXTRACT`+`cursor()`, stessa ottimizzazione già applicata dopo il fix memoria);
    - **deliberatamente NON dietro `presence_tracking_enabled`**: è un dato di dispositivo, non di persona - un cliente può volerlo anche con "controllo ore" disattivato;
-   - **nessuna vista aggiornata** (Blade non toccato, per scelta esplicita - il dato è calcolato e salvato ma non ancora mostrato da nessuna parte, né nel report reale né nella preview);
-   - test: `tests/Unit/DeviceUptimeAnalyzerTest.php` (10, algoritmo puro) + `tests/Feature/DeviceUptimeSummaryTest.php` (4, wiring end-to-end via `MachineReport`).
+   - test: `tests/Feature/DeviceUptimeAnalyzerTest.php` (13, algoritmo puro) + `tests/Feature/DeviceUptimeSummaryTest.php` (4, wiring end-to-end via `MachineReport`).
+1bis. `[x]` **Fatto** (15/09/2026, aggiunta alla stessa fase) — "Eventi Windows da verificare" (spegnimenti anomali + riavvii inattesi, terminologia prudente, MAI "PC guasto"): stesso principio di `deviceUptimeSummaryFor()`, nessun nuovo Event ID, nessuna modifica al bot.
+   - `DeviceUptimeAnalyzer::windowsEventsSummary()` unisce spegnimenti anomali (6008) e riavvii inattesi (inferiti, non un Event ID diretto) in `device_uptime_summary['details'][]['windows_events']` (count/severità ok-medium-critical/ultimo evento/descrizione/azione consigliata) - stessa colonna già creata al passo 1, nessuna nuova migrazione;
+   - testi in `ReportMessageDefaults` (chiavi `windows_events.*`), personalizzabili dal gestionale come tutto il resto (`ReportTextResolver`);
+   - **vista aggiornata** (a differenza del passo 1): nuovo partial `windows-events-summary.blade.php`, incluso dentro "Dettagli tecnici" (`v2-technical-sections.blade.php`) - PC-oriented, MAI dentro "Attività PC"/attività utenti; stampa/PDF automatica (eredita la regola `@media print` già esistente della modal, nessun CSS nuovo);
+   - Tutorial: nuova regola in `v2-tutorial.blade.php` (`windows_events`), testo di spiegazione + azione consigliata, verificato funzionante nel browser (popover con stato CRITICO/spiegazione/azione);
+   - preview locale aggiornata: `BusinessInsightDemoScenarios` passa solo eventi grezzi (`device_events`), `BusinessInsightDemoDataBuilder` li fa elaborare dalla STESSA classe `DeviceUptimeAnalyzer` usata in produzione (mai uno shape ricostruito a mano, per non disallinearsi);
+   - **Event ID valutati per Bot V2, non ancora raccolti da nessuna pipeline**: Kernel-Power 41, BugCheck 1001, Disk 7/51/55/153, Ntfs 55, Service Control Manager 7000/7001/7031/7034, WHEA-Logger 17/18/19, Windows Error Reporting 1000/1001 - se servono, vanno aggiunti a `windows_activity.ps1` (stesso file che già legge 6005/6006/6008), non un nuovo script;
+   - test: `tests/Feature/WindowsEventsInReportTest.php` (5 - presenza/assenza della tabella, posizione dentro "Dettagli tecnici" e mai dentro "Attività PC", preview).
 2. `[ ]` smettere di scartare `network_speed` già calcolato per i clienti Zabbix + correggere la formattazione;
 3. `[ ]` aggiungere lettura velocità/nome scheda di rete a `monitor-local.ps1` per la pipeline nuova;
-4. `[ ]` disegnare il layout nella preview locale (Fase D) prima di toccare il report reale — **per tutti e 3 i controlli**, incluso quello già calcolato al punto 1 (i dati esistono ma non sono ancora visibili da nessuna parte).
+4. `[ ]` disegnare il layout nella preview locale (Fase D) per la sola velocità di rete (uptime/eventi Windows sono già visibili sia in preview che nel report reale, vedi punto 1bis).
 
 ### Prossima Fase D — Layout definitivo tramite preview locale
 `[ ]` Processo da seguire per ogni nuova sezione grafica (non una singola attività da chiudere una volta sola):

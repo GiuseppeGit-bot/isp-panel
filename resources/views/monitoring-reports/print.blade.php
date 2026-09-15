@@ -639,7 +639,7 @@
             <button type="button" class="v2-tile" data-v2-modal-open="modal-details">
                 <span class="v2-tile-icon">🧾</span>
                 <span class="v2-tile-title">Dettagli tecnici</span>
-                <span class="v2-tile-caption">Tabella Salute PC, PC senza dati, Safety Scanner</span>
+                <span class="v2-tile-caption">Tabella Salute PC, PC senza dati, Safety Scanner, Eventi Windows</span>
                 <span class="v2-tile-status v2-tile-status-{{ (($glance['nd'] ?? 0) > 0) ? 'warning' : 'ok' }}">{{ $glance['total'] ?? 0 }} postazioni</span>
             </button>
             @if ($digitalActivityEnabled)

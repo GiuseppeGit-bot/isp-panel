@@ -35,6 +35,29 @@ class DeviceUptimeAnalyzer
     private const UNEXPECTED_SHUTDOWN = 'unexpected_shutdown';
 
     /**
+     * NON un Event ID diretto: è un segnale INFERITO da questa classe (un
+     * avvio senza uno spegnimento osservato in mezzo dal precedente),
+     * richiesto esplicitamente (15/09/2026, "Raccogliere anche anomalie
+     * Windows"): "riavvii inattesi" tra i segnali da aggregare, usando
+     * SOLO eventi già presenti nel payload (nessuna modifica al bot) -
+     * qui interpretiamo un dato già raccolto, non ne inventiamo uno nuovo.
+     */
+    private const UNEXPECTED_REBOOT = 'unexpected_reboot';
+
+    public function __construct(private readonly ReportTextResolver $text) {}
+
+    /**
+     * Soglie per "Eventi Windows da verificare" (spegnimenti anomali +
+     * riavvii inattesi insieme) - decise per essere prudenti nel testo
+     * ("da verificare", mai "guasto"), facili da cambiare in futuro se in
+     * pratica segnalano troppo/troppo poco (stesso principio già usato
+     * per la soglia "anomalous" di ZabbixApiService::activityFromEvents()).
+     */
+    private const SEVERITY_MEDIUM_FROM = 1;
+
+    private const SEVERITY_CRITICAL_FROM = 3;
+
+    /**
      * @param  list<array<string, mixed>>  $events  Elementi Type/Time/Computer (vedi windows_activity.ps1::Get-WifireWindowsActivity())
      * @return list<array{
      *     computer: string,
@@ -43,6 +66,14 @@ class DeviceUptimeAnalyzer
      *     abnormal_shutdowns: int,
      *     abnormal_shutdown_events: list<array{occurred_at: string}>,
      *     still_on: bool,
+     *     windows_events: array{
+     *         count: int,
+     *         severity: string,
+     *         last_event: array{type: string, label: string, occurred_at: string}|null,
+     *         description: string,
+     *         recommended_action: string,
+     *         events: list<array{type: string, label: string, occurred_at: string}>,
+     *     },
      * }>
      */
     public function summarize(array $events, Carbon $periodStart, Carbon $periodEnd): array
@@ -77,6 +108,8 @@ class DeviceUptimeAnalyzer
         $intervals = [];
         /** @var list<array{occurred_at: string}> $abnormalEvents */
         $abnormalEvents = [];
+        /** @var list<array{type: string, occurred_at: string}> $anomalyEvents spegnimenti anomali + riavvii inattesi, insieme */
+        $anomalyEvents = [];
 
         foreach ($events as $event) {
             $time = Carbon::parse($event['Time']);
@@ -84,6 +117,7 @@ class DeviceUptimeAnalyzer
 
             if ($type === self::UNEXPECTED_SHUTDOWN) {
                 $abnormalEvents[] = ['occurred_at' => $time->toIso8601String()];
+                $anomalyEvents[] = ['type' => self::UNEXPECTED_SHUTDOWN, 'occurred_at' => $time->toIso8601String()];
             }
 
             if ($type === self::BOOT) {
@@ -93,8 +127,11 @@ class DeviceUptimeAnalyzer
                 // comunque l'intervallo aperto AL momento di questo
                 // nuovo avvio, marcato incompleto: stessa idea di
                 // "nuovo_evento_inizio" già usata per le sessioni utente.
+                // Lo stesso momento è anche il segnale "riavvio inatteso"
+                // richiesto esplicitamente (vedi UNEXPECTED_REBOOT sopra).
                 if ($pendingBootAt !== null) {
                     $intervals[] = ['start' => $pendingBootAt, 'end' => $time, 'complete' => false];
+                    $anomalyEvents[] = ['type' => self::UNEXPECTED_REBOOT, 'occurred_at' => $time->toIso8601String()];
                 }
                 $pendingBootAt = $time;
 
@@ -136,6 +173,49 @@ class DeviceUptimeAnalyzer
                 ->values()
                 ->all(),
             'still_on' => $stillOn,
+            'windows_events' => $this->windowsEventsSummary($anomalyEvents),
+        ];
+    }
+
+    /**
+     * "Eventi Windows da verificare" (richiesto esplicitamente, 15/09/2026)
+     * - terminologia prudente, MAI "PC guasto"/"errore certo": unisce
+     * spegnimenti anomali (Event ID 6008) e riavvii inattesi (inferiti,
+     * vedi UNEXPECTED_REBOOT) in un solo riepilogo per PC. Solo questi due
+     * segnali oggi: il payload dell'agente non porta ancora altri Event ID
+     * utili (BugCheck, WHEA, Service Control Manager, Ntfs, Disk...) - vedi
+     * la nota "Bot V2" nella roadmap invece di inventare dati qui.
+     *
+     * @param  list<array{type: string, occurred_at: string}>  $anomalyEvents
+     * @return array{count: int, severity: string, last_event: array{type: string, label: string, occurred_at: string}|null, description: string, recommended_action: string, events: list<array{type: string, label: string, occurred_at: string}>}
+     */
+    private function windowsEventsSummary(array $anomalyEvents): array
+    {
+        $sorted = collect($anomalyEvents)
+            ->sortByDesc('occurred_at')
+            ->take(20)
+            ->map(fn (array $event): array => [
+                'type' => $event['type'],
+                'label' => $this->text->resolve('windows_events.type.'.$event['type']),
+                'occurred_at' => $event['occurred_at'],
+            ])
+            ->values()
+            ->all();
+
+        $count = count($anomalyEvents);
+        $severity = match (true) {
+            $count >= self::SEVERITY_CRITICAL_FROM => 'critical',
+            $count >= self::SEVERITY_MEDIUM_FROM => 'medium',
+            default => 'ok',
+        };
+
+        return [
+            'count' => $count,
+            'severity' => $severity,
+            'last_event' => $sorted[0] ?? null,
+            'description' => $this->text->resolve("windows_events.{$severity}.description", ['count' => $count]),
+            'recommended_action' => $this->text->resolve("windows_events.{$severity}.action"),
+            'events' => $sorted,
         ];
     }
 

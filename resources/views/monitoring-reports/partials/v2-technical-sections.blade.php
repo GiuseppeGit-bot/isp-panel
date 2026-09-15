@@ -33,4 +33,5 @@
     @endif
 
     @include('monitoring-reports.partials.security-scan-summary', ['days' => $report->security_scan_summary ?? []])
+    @include('monitoring-reports.partials.windows-events-summary', ['devices' => $report->device_uptime_summary['details'] ?? []])
 </section>

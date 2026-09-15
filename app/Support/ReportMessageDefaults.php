@@ -134,6 +134,25 @@ class ReportMessageDefaults
             // Nota breve email (sezione 1.4) - discreta, sotto il corpo
             // principale del messaggio.
             'disclaimer.email' => 'Il report allegato contiene indicatori tecnici sullo stato delle postazioni, sulla copertura del monitoraggio e sui controlli di sicurezza. I dati di attività digitale devono essere interpretati come rilevazioni tecniche dei sistemi monitorati e non come misurazione diretta della produttività o della presenza del personale.',
+
+            // --- Eventi Windows da verificare (Fase 3 "Nuovi controlli
+            // PC", 15/09/2026, richiesto esplicitamente: terminologia
+            // professionale, mai "PC guasto"/"errore certo" - vedi
+            // DeviceUptimeAnalyzer::windowsEventsSummary()) ---
+            'windows_events.title' => 'Eventi Windows da verificare',
+            'windows_events.caption' => 'Segnali tecnici rilevati dal sistema operativo delle postazioni nel periodo.',
+            'windows_events.type.unexpected_shutdown' => 'Spegnimento anomalo',
+            'windows_events.type.unexpected_reboot' => 'Riavvio inatteso',
+            'windows_events.ok.description' => 'Nessun segnale tecnico rilevato negli eventi di sistema Windows nel periodo.',
+            'windows_events.ok.action' => 'Nessuna azione necessaria.',
+            'windows_events.medium.description' => 'Rilevati {count} segnali tecnici nel periodo (es. spegnimenti non corretti o riavvii inattesi): da monitorare.',
+            'windows_events.medium.action' => 'Verificare alimentazione, stabilità del sistema e log Windows locali.',
+            'windows_events.critical.description' => 'Rilevati {count} segnali tecnici nel periodo, un numero che richiede verifica prioritaria.',
+            'windows_events.critical.action' => 'Verificare alimentazione, UPS, driver, aggiornamenti e log Windows locali.',
+            // Assistente Wi-Fire (Tutorial contestuale) - stessa idea di
+            // spiegazione neutra già usata per gli altri dati tecnici.
+            'windows_events.tutorial.explanation' => 'Questa voce riepiloga eventi tecnici Windows rilevati dalla postazione. La presenza di eventi non indica necessariamente un guasto, ma può evidenziare spegnimenti non corretti, riavvii inattesi o segnali da verificare.',
+            'windows_events.tutorial.action' => 'Controllare alimentazione, aggiornamenti, driver, stabilità del sistema e log Windows locali.',
         ];
     }
 }
