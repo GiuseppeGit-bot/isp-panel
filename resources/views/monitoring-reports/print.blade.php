@@ -434,7 +434,15 @@
              v2-tutorial.blade.php. --}}
         h1.v2-tutorial-selected, h2.v2-tutorial-selected, h3.v2-tutorial-selected,
         .v2-block-heading.v2-tutorial-selected { box-shadow: none !important; }
-        .v2-insight-popover { position: fixed; z-index: 30; width: min(320px, calc(100vw - 24px)); padding: 14px 16px 13px; border: 1px solid #dbe4f0; border-radius: 12px; background: #fff; color: #334155; box-shadow: 0 14px 36px rgba(15,42,94,.2); }
+        {{--
+            Correzione (15/09/2026, richiesto esplicitamente, "va dietro e
+            non avanti"): il popup dell'Assistente Wi-Fire aveva z-index 30,
+            più basso della modale a schermo intero (.v2-modal-section.is-open,
+            z-index 50) da cui oggi può essere aperto (dashboard a riquadri,
+            14/09/2026) - risultava nascosto dietro la modale invece che
+            sopra. Deve stare sempre sopra qualunque modale aperta.
+        --}}
+        .v2-insight-popover { position: fixed; z-index: 60; width: min(320px, calc(100vw - 24px)); padding: 14px 16px 13px; border: 1px solid #dbe4f0; border-radius: 12px; background: #fff; color: #334155; box-shadow: 0 14px 36px rgba(15,42,94,.2); }
         .v2-insight-popover.v2-insight-guide { position: fixed; left: 50%; top: 50%; transform: translate(-50%, -50%); width: min(360px, calc(100vw - 32px)); }
         .v2-insight-popover h3 { margin: 0 24px 6px 0; color: #171a2b; font-size: 11pt; }
         .v2-insight-popover p { margin: 5px 0; font-size: 8.8pt; line-height: 1.4; }
@@ -578,7 +586,7 @@
         .v2-unavailable-table td:nth-child(4) { color: #7a4d00; font-weight: 700; }
         details[open] > *:not(summary) { animation: v2-detail-in .22s ease both; }
         @keyframes v2-detail-in { from { opacity: 0; transform: translateY(-4px); } to { opacity: 1; transform: none; } }
-        .v2-explain-popover { position: fixed; z-index: 30; max-width: 300px; border: 1px solid #dbe4f0; border-radius: 10px; background: #fff; padding: 12px 14px; color: #334155; font-size: 9pt; line-height: 1.45; box-shadow: 0 12px 30px rgba(15,42,94,.2); }
+        .v2-explain-popover { position: fixed; z-index: 60; max-width: 300px; border: 1px solid #dbe4f0; border-radius: 10px; background: #fff; padding: 12px 14px; color: #334155; font-size: 9pt; line-height: 1.45; box-shadow: 0 12px 30px rgba(15,42,94,.2); }
         .exec-card-description { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
         .v2-kpi-heading h3, .v2-block-heading h3 { letter-spacing: .01em; }
         .v2-icon-heading::before { display: inline-block; margin-right: 7px; font-size: .85em; }
