@@ -812,6 +812,22 @@ class WindowsHostReportRenderer
                 'first_unlock_today' => data_get($metrics, 'FirstUnlockToday'),
                 'last_unlock_today' => data_get($metrics, 'LastUnlockToday'),
                 'unlock_count_today' => data_get($metrics, 'UnlockCountToday'),
+                // Fase 2 "Estensione bot per dati hardware/rete"
+                // (15/09/2026, richiesto esplicitamente): campi opzionali,
+                // presenti solo se il bot li ha raccolti (versione
+                // aggiornata di monitor-local.ps1) - un payload vecchio,
+                // senza questi campi, continua a funzionare esattamente
+                // come prima (tutti null/'Dato non disponibile' qui,
+                // stessa resa già in uso per gli altri dati mancanti).
+                // La velocità di rete usa lo stesso formattatore già
+                // condiviso con Zabbix (NetworkSpeedFormatter), così le
+                // due fonti mostrano la stessa identica etichetta.
+                'network_speed' => NetworkSpeedFormatter::format(data_get($metrics, 'NetworkSpeedBps')),
+                'network_adapter_name' => data_get($metrics, 'NetworkAdapterName'),
+                'cpu_model' => data_get($metrics, 'CpuModel'),
+                'cpu_threads' => data_get($metrics, 'CpuLogicalProcessors'),
+                'cpu_frequency_mhz' => data_get($metrics, 'CpuMaxClockMhz'),
+                'disk_type' => data_get($metrics, 'DiskTypeLabel'),
             ],
         ];
     }

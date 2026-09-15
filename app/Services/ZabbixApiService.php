@@ -3,6 +3,7 @@
 namespace App\Services;
 
 use App\Models\CustomerSite;
+use App\Support\NetworkSpeedFormatter;
 use Carbon\Carbon;
 use Carbon\CarbonInterface;
 use Illuminate\Support\Facades\Cache;
@@ -818,15 +819,7 @@ class ZabbixApiService
      */
     private function formatNetworkSpeed(?float $bitsPerSecond): ?string
     {
-        if ($bitsPerSecond === null || $bitsPerSecond <= 0) {
-            return null;
-        }
-
-        $mbps = $bitsPerSecond / 1_000_000;
-
-        return $mbps >= 1000
-            ? number_format($mbps / 1000, 1, ',', '').' Gbps'
-            : number_format($mbps, 0, ',', '').' Mbps';
+        return NetworkSpeedFormatter::format($bitsPerSecond);
     }
 
     /** @param list<array<string, mixed>> $items */

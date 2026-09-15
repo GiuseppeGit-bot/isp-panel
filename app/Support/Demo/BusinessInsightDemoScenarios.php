@@ -21,9 +21,15 @@ namespace App\Support\Demo;
  * da DeviceUptimeAnalyzer (rischio di disallineamento), si passano solo
  * gli eventi grezzi ('device_events', stesso formato di
  * data.user_activity.events) e BusinessInsightDemoDataBuilder li fa
- * passare dalla STESSA classe usata in produzione. "Velocità scheda di
- * rete" resta assente (bot non ancora modificato) - niente dati finti per
- * quello, aggiungerlo qui è lavoro per quando sarà implementato davvero.
+ * passare dalla STESSA classe usata in produzione.
+ *
+ * Nota (Fase 2 "Estensione bot per dati hardware/rete", 15/09/2026,
+ * aggiornata): "velocità scheda di rete"/"tipo disco"/"modello CPU" sono
+ * ora raccolti davvero da monitor-local.ps1 e passano per
+ * WindowsHostReportRenderer::hostFromRemoteMetrics() in produzione - qui
+ * restano comunque valori di esempio fissi (di serie 1,0 Gbps/SSD, con
+ * qualche PC esplicitamente a 100 Mbps per mostrare il caso "Da
+ * verificare"), perché la preview locale non gira mai un vero agente.
  */
 class BusinessInsightDemoScenarios
 {

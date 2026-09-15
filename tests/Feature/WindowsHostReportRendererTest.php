@@ -680,6 +680,98 @@ class WindowsHostReportRendererTest extends TestCase
         $this->assertStringContainsString('Mario Rossi: scade tra 3 giorni', $html);
     }
 
+    /**
+     * Fase 2 "Estensione bot per dati hardware/rete" (15/09/2026): un
+     * agente aggiornato manda anche velocita' di rete/CPU/tipo disco -
+     * finiscono nella stessa riga hardware gia' usata per disco/RAM/CPU.
+     */
+    public function test_maps_hardware_and_network_fields_from_an_updated_agent_payload(): void
+    {
+        $payload = ['data' => ['remote_metrics' => [[
+            'Count' => 1,
+            'value' => [[
+                'Host' => 'PC-MARIO', 'Name' => 'PC-MARIO', 'Reachable' => true,
+                'CpuCores' => 12, 'RamTotalBytes' => 1, 'RamFreeBytes' => 1, 'RamUsedPercent' => 40.0,
+                'DiskTotalBytes' => 1, 'DiskFreeBytes' => 1, 'DiskFreePercent' => 50.0,
+                'LastBootUpTime' => '2026-09-10T06:00:00Z',
+                'NetworkAdapterName' => 'Ethernet', 'NetworkSpeedBps' => 1000000000,
+                'CpuModel' => 'Intel Core i5-9500T', 'CpuLogicalProcessors' => 6, 'CpuMaxClockMhz' => 2200,
+                'DiskTypeLabel' => 'NVMe',
+            ]],
+        ]]]];
+
+        $details = $this->renderer()->healthDetails($payload);
+        $hardware = $details[0]['hardware'];
+
+        $this->assertSame('Intel Core i5-9500T', $hardware['cpu_model']);
+        $this->assertSame(6, $hardware['cpu_threads']);
+        $this->assertSame(2200, $hardware['cpu_frequency_mhz']);
+        $this->assertSame('NVMe', $hardware['disk_type']);
+        $this->assertSame('1,0 Gbps', $details[0]['network_speed']);
+        $this->assertSame('ok', $details[0]['network_speed_tier']);
+
+        $html = $this->renderPcHealthTable($details);
+        $this->assertStringContainsString('<td class="metric-ok" data-insight-key="network_speed"', $html);
+        $this->assertStringContainsString('1,0 Gbps', $html);
+    }
+
+    /**
+     * Un agente non ancora aggiornato non manda questi campi: il report
+     * deve restare invariato (nessun errore, "Dato non disponibile" dove
+     * serve) - stessa garanzia gia' verificata per gli altri dati opzionali.
+     */
+    public function test_stays_backward_compatible_with_a_payload_without_the_new_hardware_fields(): void
+    {
+        $payload = ['data' => ['remote_metrics' => [[
+            'Count' => 1,
+            'value' => [[
+                'Host' => 'PC-MARIO', 'Name' => 'PC-MARIO', 'Reachable' => true,
+                'CpuCores' => 8, 'RamTotalBytes' => 1, 'RamFreeBytes' => 1, 'RamUsedPercent' => 40.0,
+                'DiskTotalBytes' => 1, 'DiskFreeBytes' => 1, 'DiskFreePercent' => 50.0,
+            ]],
+        ]]]];
+
+        $details = $this->renderer()->healthDetails($payload);
+        $hardware = $details[0]['hardware'];
+
+        $this->assertArrayNotHasKey('cpu_model', $hardware);
+        $this->assertArrayNotHasKey('disk_type', $hardware);
+        $this->assertSame('Dato non disponibile', $details[0]['network_speed']);
+
+        $html = $this->renderPcHealthTable($details);
+        $this->assertStringContainsString('Dato non disponibile', $html);
+    }
+
+    /**
+     * Sotto 1 Gbps il dato tecnico e' "da verificare" (arancio), MAI un
+     * guasto certo - stessa soglia gia' usata per la fonte Zabbix.
+     */
+    public function test_a_100_mbps_link_is_classified_as_medium_and_a_gigabit_link_as_ok(): void
+    {
+        $slow = ['data' => ['remote_metrics' => [[
+            'Count' => 1,
+            'value' => [['Host' => 'PC-LENTO', 'Name' => 'PC-LENTO', 'Reachable' => true, 'RamUsedPercent' => 40.0, 'NetworkSpeedBps' => 100000000]],
+        ]]]];
+        $fast = ['data' => ['remote_metrics' => [[
+            'Count' => 1,
+            'value' => [['Host' => 'PC-VELOCE', 'Name' => 'PC-VELOCE', 'Reachable' => true, 'RamUsedPercent' => 40.0, 'NetworkSpeedBps' => 1000000000]],
+        ]]]];
+
+        $this->assertStringContainsString('<td class="metric-medium" data-insight-key="network_speed"', $this->renderPcHealthTable($this->renderer()->healthDetails($slow)));
+        $this->assertStringContainsString('<td class="metric-ok" data-insight-key="network_speed"', $this->renderPcHealthTable($this->renderer()->healthDetails($fast)));
+    }
+
+    /** @param  list<array<string, mixed>>  $details  da WindowsHostReportRenderer::healthDetails() */
+    private function renderPcHealthTable(array $details): string
+    {
+        return view('monitoring-reports.partials.v2-technical-sections', [
+            'report' => (object) [
+                'pc_status_summary' => ['details' => $details, 'unavailable' => []],
+                'security_scan_summary' => [],
+            ],
+        ])->render();
+    }
+
     public function test_falls_back_to_zabbix_data_for_a_pc_our_agent_could_not_reach(): void
     {
         $payload = [

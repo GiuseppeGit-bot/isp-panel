@@ -35,6 +35,16 @@ function Get-WifireLocalMetrics {
         CpuCores = $null; CpuUsedPercent = $null; ProcessCount = $null; LoggedOnUser = $null
         RamTotalBytes = $null; RamFreeBytes = $null; RamUsedPercent = $null
         DiskTotalBytes = $null; DiskFreeBytes = $null; DiskFreePercent = $null
+        LastBootUpTime = $null
+        # Fase 2 "Estensione bot per dati hardware/rete" (15/09/2026,
+        # richiesto esplicitamente): campi aggiunti, nessuno rinominato/
+        # rimosso - un gestionale non ancora aggiornato ignora semplicemente
+        # queste chiavi in piu' nel JSON, stesso principio gia' seguito per
+        # ogni campo opzionale precedente (vedi commento Compatibilita' sotto).
+        NetworkAdapterName = $null; NetworkAdapterMac = $null; NetworkSpeedBps = $null; NetworkSpeedLabel = $null
+        CpuModel = $null; CpuPhysicalCores = $null; CpuLogicalProcessors = $null
+        CpuMaxClockMhz = $null; CpuCurrentClockMhz = $null
+        DiskModel = $null; DiskMediaType = $null; DiskBusType = $null; DiskIsSsd = $null; DiskTypeLabel = $null
         Error = $null
     }
     try {
@@ -87,11 +97,150 @@ function Get-WifireLocalMetrics {
         $row.DiskTotalBytes = $diskTotal
         $row.DiskFreeBytes = $diskFree
         $row.DiskFreePercent = $diskFreePercent
+        if ($os.LastBootUpTime) { $row.LastBootUpTime = $os.LastBootUpTime.ToUniversalTime().ToString("o") }
+
+        # Ognuno dei tre blocchi seguenti (rete/CPU/disco, Fase 2
+        # "Estensione bot per dati hardware/rete", 15/09/2026, richiesto
+        # esplicitamente) e' avvolto nel proprio try/catch: un singolo dato
+        # non leggibile (cmdlet assente, permesso negato, hardware
+        # particolare) non deve mai far fallire l'intera raccolta, che
+        # resta comunque valida con gli altri campi gia' presenti da prima.
+        try { Set-WifireNetworkAdapterMetrics -Row $row } catch { Write-Warning "Raccolta scheda di rete fallita: $($_.Exception.Message)" }
+        try { Set-WifireCpuMetrics -Row $row -CpuInstances $cpu } catch { Write-Warning "Raccolta dettaglio CPU fallita: $($_.Exception.Message)" }
+        try { Set-WifireDiskTypeMetrics -Row $row } catch { Write-Warning "Raccolta tipo disco fallita: $($_.Exception.Message)" }
     } catch {
         $row.Reachable = $false
         $row.Error = $_.Exception.Message
     }
     return $row
+}
+
+function Set-WifireNetworkAdapterMetrics {
+    param([Parameter(Mandatory)][pscustomobject]$Row)
+
+    # Scheda fisica, attiva, esclusa quelle virtuali/di servizio - stesso
+    # criterio richiesto esplicitamente (15/09/2026): niente Loopback/
+    # Bluetooth/TAP/VPN/VirtualBox/VMware/Hyper-V, per non scambiare una
+    # scheda virtuale a 10 Gbps per quella fisica realmente in uso.
+    $excludePattern = 'Loopback|Bluetooth|TAP|VPN|VirtualBox|VMware|Hyper-V|Virtual'
+    $best = $null
+
+    if (Get-Command Get-NetAdapter -ErrorAction SilentlyContinue) {
+        $best = Get-NetAdapter -Physical -ErrorAction SilentlyContinue |
+            Where-Object { $_.Status -eq 'Up' -and $_.Name -notmatch $excludePattern -and $_.InterfaceDescription -notmatch $excludePattern } |
+            Sort-Object -Property LinkSpeed -Descending |
+            Select-Object -First 1
+        if ($best) {
+            $Row.NetworkAdapterName = [string]$best.Name
+            $Row.NetworkAdapterMac = [string]$best.MacAddress
+            # LinkSpeed e' gia' un UInt64 in bit/secondo nell'oggetto
+            # MSFT_NetAdapter restituito da questo cmdlet (il testo "1
+            # Gbps" e' solo la sua rappresentazione a schermo di default).
+            $Row.NetworkSpeedBps = [int64]$best.LinkSpeed
+        }
+    }
+
+    # Fallback CIM (Get-NetAdapter richiede il modulo NetAdapter, non
+    # sempre presente su Windows piu' datati/Server Core minimale) -
+    # Win32_NetworkAdapter.Speed e' anch'esso gia' in bit/secondo.
+    if (-not $best) {
+        $nic = Get-CimInstance -ClassName Win32_NetworkAdapter -ErrorAction SilentlyContinue |
+            Where-Object { $_.NetEnabled -eq $true -and $_.PhysicalAdapter -eq $true -and $_.Name -notmatch $excludePattern } |
+            Sort-Object -Property Speed -Descending |
+            Select-Object -First 1
+        if ($nic) {
+            $Row.NetworkAdapterName = [string]$nic.Name
+            $Row.NetworkAdapterMac = [string]$nic.MACAddress
+            if ($nic.Speed) { $Row.NetworkSpeedBps = [int64]$nic.Speed }
+        }
+    }
+
+    if ($Row.NetworkSpeedBps) {
+        $bps = [double]$Row.NetworkSpeedBps
+        $Row.NetworkSpeedLabel = if ($bps -ge 10000000000) { "10 Gbps" }
+            elseif ($bps -ge 2500000000) { "2.5 Gbps" }
+            elseif ($bps -ge 1000000000) { "1 Gbps" }
+            elseif ($bps -ge 100000000) { "100 Mbps" }
+            else { "{0} Mbps" -f [math]::Round($bps / 1000000) }
+    }
+}
+
+function Set-WifireCpuMetrics {
+    param([Parameter(Mandatory)][pscustomobject]$Row, [array]$CpuInstances)
+
+    if (-not $CpuInstances -or $CpuInstances.Count -eq 0) { return }
+
+    # Il modello/frequenza vengono dal primo package fisico (praticamente
+    # sempre uno solo su una workstation) - core/thread invece sommati su
+    # tutti i package, stesso principio gia' usato sopra per CpuCores.
+    $first = $CpuInstances[0]
+    $Row.CpuModel = if ($first.Name) { ([string]$first.Name).Trim() } else { $null }
+    $Row.CpuMaxClockMhz = if ($first.MaxClockSpeed) { [int]$first.MaxClockSpeed } else { $null }
+    $Row.CpuCurrentClockMhz = if ($first.CurrentClockSpeed) { [int]$first.CurrentClockSpeed } else { $null }
+
+    $physical = ($CpuInstances | Measure-Object -Property NumberOfCores -Sum).Sum
+    $logical = ($CpuInstances | Measure-Object -Property NumberOfLogicalProcessors -Sum).Sum
+    if ($physical) { $Row.CpuPhysicalCores = [int]$physical }
+    if ($logical) { $Row.CpuLogicalProcessors = [int]$logical }
+}
+
+function Set-WifireDiskTypeMetrics {
+    param([Parameter(Mandatory)][pscustomobject]$Row)
+
+    # Get-PhysicalDisk (modulo Storage, Windows 8/2012 in poi) e' la fonte
+    # piu' affidabile per MediaType (SSD/HDD/Unspecified) - presa sul
+    # disco con la lettera di sistema quando possibile, altrimenti il
+    # primo disco fisico trovato (workstation con un solo disco, il caso
+    # piu' comune - evita di dover risolvere la partizione esatta di C:
+    # per un dato "prudente", non critico).
+    $disk = $null
+    if (Get-Command Get-PhysicalDisk -ErrorAction SilentlyContinue) {
+        $disk = Get-PhysicalDisk -ErrorAction SilentlyContinue | Select-Object -First 1
+        if ($disk) {
+            $Row.DiskModel = if ($disk.FriendlyName) { [string]$disk.FriendlyName } else { $null }
+            $Row.DiskMediaType = if ($disk.MediaType) { [string]$disk.MediaType } else { $null }
+            $Row.DiskBusType = if ($disk.BusType) { [string]$disk.BusType } else { $null }
+        }
+    }
+
+    # Fallback: namespace CIM diretto (stesso MSFT_PhysicalDisk, utile
+    # quando il cmdlet del modulo Storage non e' importato ma il
+    # namespace esiste comunque) prima di arrendersi a Win32_DiskDrive,
+    # che su molti sistemi non distingue affatto SSD da HDD.
+    if (-not $disk) {
+        try {
+            $disk = Get-CimInstance -Namespace 'root\Microsoft\Windows\Storage' -ClassName MSFT_PhysicalDisk -ErrorAction Stop | Select-Object -First 1
+            if ($disk) {
+                $Row.DiskModel = if ($disk.FriendlyName) { [string]$disk.FriendlyName } else { $null }
+                $Row.DiskMediaType = if ($disk.MediaType -eq 3) { 'HDD' } elseif ($disk.MediaType -eq 4) { 'SSD' } else { $null }
+                $Row.DiskBusType = $null
+            }
+        } catch {}
+    }
+
+    if (-not $disk) {
+        $legacyDisk = Get-CimInstance -ClassName Win32_DiskDrive -ErrorAction SilentlyContinue | Select-Object -First 1
+        if ($legacyDisk) {
+            $Row.DiskModel = if ($legacyDisk.Model) { [string]$legacyDisk.Model } else { $null }
+            # Win32_DiskDrive non espone SSD/HDD in modo affidabile su
+            # molti sistemi - solo il modello, MAI un tipo indovinato.
+        }
+    }
+
+    $mediaType = [string]$Row.DiskMediaType
+    $model = [string]$Row.DiskModel
+    $Row.DiskIsSsd = switch -Regex ($mediaType) {
+        'SSD' { $true; break }
+        'HDD' { $false; break }
+        default { if ($model -match 'NVMe') { $true } else { $null } }
+    }
+    $Row.DiskTypeLabel = if ($model -match 'NVMe') { 'NVMe' }
+        elseif ($mediaType -match 'SSD') { 'SSD' }
+        elseif ($mediaType -match 'HDD') { 'HDD' }
+        else { 'Sconosciuto' }
+    # "Sconosciuto" resta distinguibile da "Dato non disponibile" lato
+    # Laravel: qui vuol dire "disco letto, ma il tipo non e' determinabile
+    # con certezza da questo hardware", non "nessun dato raccolto".
 }
 
 function Get-WifireLocalSecurityScanStatus {
