@@ -90,6 +90,63 @@ class WindowsHostReportRendererTest extends TestCase
         $this->assertStringContainsString('<td class="metric-ok">12.0%</td>', $html);
     }
 
+    /**
+     * "Note attive" ridefinite (15/09/2026, richiesto esplicitamente): mai
+     * un riferimento a Zabbix, solo problemi VERI del PC. "Zabbix agent is
+     * not available"/"Active checks are not available" sono problemi del
+     * MONITORAGGIO (l'agente/sensore non risponde), non del PC - restano
+     * fuori sia da "Note attive" sia dal punteggio (un blip del
+     * monitoraggio non deve marcare il PC come critico).
+     */
+    public function test_monitoring_only_zabbix_problems_are_excluded_from_active_notes_and_score(): void
+    {
+        $payload = [
+            'hostname' => 'WIN-DC-01',
+            'data' => [
+                'zabbix_hosts' => [
+                    ['hostid' => '1', 'host' => 'PC-MONITORAGGIO', 'metrics' => ['disk_free_percent' => 50, 'ram_used_percent' => 30, 'cpu_used_percent' => 10]],
+                ],
+                'zabbix_problems' => [
+                    ['name' => 'Zabbix agent is not available (or nodata for 30m)', 'clock' => 1_788_861_600, 'hosts' => [['hostid' => '1']]],
+                    ['name' => 'Active checks are not available', 'clock' => 1_788_861_600, 'hosts' => [['hostid' => '1']]],
+                ],
+            ],
+        ];
+
+        $pc = $this->renderer()->healthDetails($payload)[0];
+
+        $this->assertSame('Non rilevati', $pc['problems']);
+        $this->assertStringNotContainsString('Zabbix', $pc['problems_detail']);
+        $this->assertSame('5', $pc['score']);
+    }
+
+    /**
+     * Un problema reale (un servizio Windows non in esecuzione, disco
+     * pieno, ecc.) deve invece continuare a comparire e a marcare il PC
+     * come da verificare - il filtro toglie solo il "rumore" del
+     * monitoraggio, non i problemi veri.
+     */
+    public function test_a_genuine_windows_service_problem_still_appears_in_active_notes(): void
+    {
+        $payload = [
+            'hostname' => 'WIN-DC-01',
+            'data' => [
+                'zabbix_hosts' => [
+                    ['hostid' => '1', 'host' => 'PC-SERVIZIO', 'metrics' => ['disk_free_percent' => 50, 'ram_used_percent' => 30, 'cpu_used_percent' => 10]],
+                ],
+                'zabbix_problems' => [
+                    ['name' => 'Un servizio del PC non è in esecuzione', 'clock' => 1_788_861_600, 'hosts' => [['hostid' => '1']]],
+                ],
+            ],
+        ];
+
+        $pc = $this->renderer()->healthDetails($payload)[0];
+
+        $this->assertSame('1', $pc['problems']);
+        $this->assertStringContainsString('Un servizio del PC non è in esecuzione', $pc['problems_detail']);
+        $this->assertNotSame('5', $pc['score']);
+    }
+
     public function test_zabbix_inactivity_periods_without_a_real_user_do_not_appear_in_presence_by_user(): void
     {
         // presenceByUser() è raggruppata per PERSONA (richiesto

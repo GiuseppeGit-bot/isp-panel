@@ -1061,9 +1061,36 @@ class WindowsHostReportRenderer
     {
         return array_values(array_filter($problems, function (array $problem) use ($hostId): bool {
             $hostIds = collect(data_get($problem, 'hosts', []))->map(fn ($item) => (string) data_get($item, 'hostid'));
+            if (! $hostIds->contains($hostId)) {
+                return false;
+            }
 
-            return $hostIds->contains($hostId);
+            return ! $this->isMonitoringOnlyProblem((string) data_get($problem, 'name', ''));
         }));
+    }
+
+    /**
+     * "Note attive" ridefinite (15/09/2026, richiesto esplicitamente):
+     * capibili da un utente non tecnico che non sa cos'è Zabbix - MAI un
+     * riferimento a Zabbix, solo problemi VERI che impediscono o
+     * peggiorano il funzionamento del PC. I trigger Zabbix di default
+     * segnalano anche problemi del MONITORAGGIO stesso ("l'agente non
+     * risponde", "i controlli attivi non arrivano", "nessun dato da 30
+     * minuti") - non del PC: quel PC può funzionare perfettamente, è solo
+     * il sensore che ha un problema di rete/configurazione temporaneo. Un
+     * filtro per nome (non per severity Zabbix, che dipende dal template
+     * usato e non è affidabile per distinguere le due cose) toglie questi
+     * trigger PRIMA che arrivino a "Note attive" e al punteggio del PC -
+     * un blip del monitoraggio non deve più marcare un PC come "critico".
+     */
+    private function isMonitoringOnlyProblem(string $name): bool
+    {
+        $normalized = mb_strtolower($name);
+
+        return str_contains($normalized, 'zabbix')
+            || str_contains($normalized, 'active checks are not available')
+            || str_contains($normalized, 'no data')
+            || str_contains($normalized, 'nodata');
     }
 
     /**
