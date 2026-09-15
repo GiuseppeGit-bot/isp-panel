@@ -9,7 +9,15 @@ from unittest.mock import Mock, patch
 AUDIT_ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(AUDIT_ROOT))
 
-from src.installer_gui import TASK_NAME, build_parser, enroll_machine, main, perform_install, register_scheduled_task
+from src.installer_gui import (
+    TASK_NAME,
+    build_parser,
+    enroll_machine,
+    main,
+    perform_install,
+    perform_update,
+    register_scheduled_task,
+)
 
 
 class InstallerGuiTest(unittest.TestCase):
@@ -153,6 +161,181 @@ class InstallerGuiTest(unittest.TestCase):
         request = urlopen.call_args.args[0]
         self.assertEqual(request.full_url, "https://proxy.example/api/relay/agent/enroll")
         self.assertEqual(request.get_header("Authorization"), "Bearer iscrizione-xyz")
+
+    # --- --update-only (16/09/2026, richiesto esplicitamente: aggiornare
+    # una macchina già registrata senza rifare enrollment/toccare token) ---
+
+    def test_update_only_does_nothing_when_the_installed_agent_already_matches(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            state_dir = Path(tmp) / "state"
+            state_dir.mkdir()
+            config_path = state_dir / "config.json"
+            config_path.write_text('{"api_token_protected": "unchanged"}', encoding="utf-8")
+
+            install_dir = Path(tmp) / "install"
+            install_dir.mkdir()
+            same_bytes = b"identical-agent-bytes"
+            installed_exe = install_dir / "WifireAgent.exe"
+            installed_exe.write_bytes(same_bytes)
+            bundled_exe = Path(tmp) / "bundled" / "WifireAgent.exe"
+            bundled_exe.parent.mkdir()
+            bundled_exe.write_bytes(same_bytes)
+
+            with patch("src.installer_gui.STATE_DIR", state_dir), \
+                 patch("src.installer_gui.INSTALL_DIR", install_dir), \
+                 patch("src.installer_gui.bundled_agent_path", return_value=bundled_exe), \
+                 patch("src.installer_gui.enroll_machine") as enroll, \
+                 patch("src.installer_gui.write_secure_config") as write_config, \
+                 patch("src.installer_gui.register_scheduled_task") as register_task, \
+                 patch("src.installer_gui.subprocess.run") as run:
+                success, message = perform_update()
+
+            self.assertTrue(success)
+            self.assertIn("già aggiornato", message)
+            # Contenuto invariato - non solo "nessuna chiamata a write":
+            # verifichiamo il file stesso, non solo il mock.
+            self.assertEqual(installed_exe.read_bytes(), same_bytes)
+            self.assertEqual(config_path.read_text(encoding="utf-8"), '{"api_token_protected": "unchanged"}')
+            enroll.assert_not_called()
+            write_config.assert_not_called()
+            register_task.assert_not_called()
+            run.assert_not_called()
+
+    def test_update_only_replaces_the_binary_when_the_bundled_agent_is_newer(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            state_dir = Path(tmp) / "state"
+            state_dir.mkdir()
+            config_path = state_dir / "config.json"
+            config_path.write_text('{"api_token_protected": "unchanged"}', encoding="utf-8")
+
+            install_dir = Path(tmp) / "install"
+            install_dir.mkdir()
+            installed_exe = install_dir / "WifireAgent.exe"
+            installed_exe.write_bytes(b"old-agent-bytes")
+            bundled_exe = Path(tmp) / "bundled" / "WifireAgent.exe"
+            bundled_exe.parent.mkdir()
+            bundled_exe.write_bytes(b"new-agent-bytes-with-linkspeed-fix")
+
+            with patch("src.installer_gui.STATE_DIR", state_dir), \
+                 patch("src.installer_gui.INSTALL_DIR", install_dir), \
+                 patch("src.installer_gui.bundled_agent_path", return_value=bundled_exe), \
+                 patch("src.installer_gui.enroll_machine") as enroll, \
+                 patch("src.installer_gui.write_secure_config") as write_config, \
+                 patch("src.installer_gui.register_scheduled_task") as register_task, \
+                 patch("src.installer_gui._script_name_from_existing_task", return_value="monitor-local.ps1"), \
+                 patch("src.installer_gui.subprocess.run", return_value=Mock(returncode=0)) as run:
+                success, message = perform_update()
+
+            self.assertTrue(success)
+            self.assertIn("aggiornato", message)
+            self.assertEqual(installed_exe.read_bytes(), b"new-agent-bytes-with-linkspeed-fix")
+            # config.json non toccato - stesso identico contenuto di prima.
+            self.assertEqual(config_path.read_text(encoding="utf-8"), '{"api_token_protected": "unchanged"}')
+            enroll.assert_not_called()
+            write_config.assert_not_called()
+            register_task.assert_called_once_with(installed_exe, "monitor-local.ps1")
+            # L'attività viene fermata (best-effort) prima di sovrascrivere l'exe.
+            run.assert_any_call(
+                ["schtasks.exe", "/End", "/TN", TASK_NAME],
+                check=False, capture_output=True, creationflags=run.call_args_list[0].kwargs["creationflags"],
+            )
+
+    def test_update_only_without_config_refuses_and_does_not_enroll(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            state_dir = Path(tmp) / "state"  # non creata: config.json non esiste
+            install_dir = Path(tmp) / "install"
+
+            with patch("src.installer_gui.STATE_DIR", state_dir), \
+                 patch("src.installer_gui.INSTALL_DIR", install_dir), \
+                 patch("src.installer_gui.enroll_machine") as enroll, \
+                 patch("src.installer_gui.write_secure_config") as write_config, \
+                 patch("src.installer_gui.register_scheduled_task") as register_task:
+                success, message = perform_update()
+
+            self.assertFalse(success)
+            self.assertIn("Nessuna installazione trovata", message)
+            self.assertFalse(install_dir.exists())  # nessuna installazione "a metà" creata
+            enroll.assert_not_called()
+            write_config.assert_not_called()
+            register_task.assert_not_called()
+
+    def test_update_only_restores_a_missing_binary_from_the_bundle_without_touching_config(self) -> None:
+        """Macchina già registrata (config.json presente) ma l'exe non
+        c'è più (es. cancellato per errore) - --update-only deve poterlo
+        ripristinare dal bundle, mai toccando token/config nel farlo."""
+        with tempfile.TemporaryDirectory() as tmp:
+            state_dir = Path(tmp) / "state"
+            state_dir.mkdir()
+            config_path = state_dir / "config.json"
+            config_path.write_text('{"api_token_protected": "unchanged"}', encoding="utf-8")
+
+            install_dir = Path(tmp) / "install"  # non creata: l'exe non esiste
+            bundled_exe = Path(tmp) / "bundled" / "WifireAgent.exe"
+            bundled_exe.parent.mkdir()
+            bundled_exe.write_bytes(b"restored-agent-bytes")
+
+            with patch("src.installer_gui.STATE_DIR", state_dir), \
+                 patch("src.installer_gui.INSTALL_DIR", install_dir), \
+                 patch("src.installer_gui.bundled_agent_path", return_value=bundled_exe), \
+                 patch("src.installer_gui.enroll_machine") as enroll, \
+                 patch("src.installer_gui.write_secure_config") as write_config, \
+                 patch("src.installer_gui.register_scheduled_task") as register_task, \
+                 patch("src.installer_gui._script_name_from_existing_task", return_value=None), \
+                 patch("src.installer_gui.subprocess.run", return_value=Mock(returncode=0)):
+                success, message = perform_update()
+
+            self.assertTrue(success)
+            self.assertEqual((install_dir / "WifireAgent.exe").read_bytes(), b"restored-agent-bytes")
+            self.assertEqual(config_path.read_text(encoding="utf-8"), '{"api_token_protected": "unchanged"}')
+            enroll.assert_not_called()
+            write_config.assert_not_called()
+            # Nessuna attività esistente da cui rileggere lo script - fallback al default.
+            register_task.assert_called_once_with(install_dir / "WifireAgent.exe", "monitor.ps1")
+
+    @patch("src.installer_gui.perform_update")
+    @patch("src.installer_gui.is_admin", return_value=True)
+    def test_update_only_cli_flag_calls_perform_update(self, is_admin: Mock, update: Mock) -> None:
+        update.return_value = (True, "Agente già aggiornato: nessuna modifica necessaria.")
+
+        exit_code = main(["--update-only"])
+
+        self.assertEqual(exit_code, 0)
+        update.assert_called_once_with()
+
+    @patch("src.installer_gui.is_admin", return_value=False)
+    def test_update_only_refuses_to_run_without_admin_privileges(self, is_admin: Mock) -> None:
+        exit_code = main(["--update-only"])
+        self.assertEqual(exit_code, 1)
+
+    @patch("src.installer_gui.perform_update")
+    @patch("src.installer_gui.perform_install")
+    @patch("src.installer_gui.is_admin", return_value=True)
+    def test_update_only_combined_with_silent_flags_is_rejected(
+        self, is_admin: Mock, install: Mock, update: Mock,
+    ) -> None:
+        """--update-only e --silent/--api-url/token sono alternativi: mai
+        un percorso in cui un aggiornamento possa scivolare nell'enrollment."""
+        exit_code = main([
+            "--update-only", "--silent", "--api-url", "https://proxy.example", "--api-token", "abc",
+        ])
+
+        self.assertEqual(exit_code, 1)
+        install.assert_not_called()
+        update.assert_not_called()
+
+    @patch("src.installer_gui.perform_install")
+    @patch("src.installer_gui.is_admin", return_value=True)
+    def test_normal_silent_install_still_works_unaffected_by_update_only(
+        self, is_admin: Mock, install: Mock,
+    ) -> None:
+        """Regressione: l'aggiunta di --update-only non deve cambiare in
+        nulla il comportamento di --silent già esistente."""
+        install.return_value = (True, "Fatto!")
+
+        exit_code = main(["--silent", "--api-url", "https://proxy.example", "--api-token", "abc"])
+
+        self.assertEqual(exit_code, 0)
+        install.assert_called_once_with("https://proxy.example", "abc", "monitor.ps1", is_enrollment_token=False)
 
     def test_enroll_machine_reports_the_error_on_rejection(self) -> None:
         import urllib.error

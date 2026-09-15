@@ -22,8 +22,10 @@ from __future__ import annotations
 
 import argparse
 import ctypes
+import hashlib
 import json
 import os
+import re
 import shutil
 import socket
 import subprocess
@@ -279,6 +281,97 @@ def perform_install(
         return False, f"Errore: {exc}"
 
 
+def _sha256(path: Path) -> str:
+    digest = hashlib.sha256()
+    with path.open("rb") as handle:
+        for chunk in iter(lambda: handle.read(1024 * 1024), b""):
+            digest.update(chunk)
+    return digest.hexdigest()
+
+
+def _script_name_from_existing_task() -> str | None:
+    """Rilegge --script-name dall'attività pianificata già registrata
+    (monitor.ps1 o monitor-local.ps1), cosi' perform_update() non deve
+    saperlo/richiederlo come argomento - eredita semplicemente com'era
+    già configurata questa macchina. Nessuna eccezione propagata: un
+    'None' (poi risolto a 'monitor.ps1' dal chiamante) è un fallback
+    accettabile, mai un motivo per far fallire l'aggiornamento.
+    """
+    try:
+        result = subprocess.run(
+            ["schtasks.exe", "/Query", "/TN", TASK_NAME, "/XML"],
+            check=True, capture_output=True, creationflags=CREATE_NO_WINDOW,
+        )
+        xml_text = result.stdout.decode("utf-16", errors="ignore")
+        match = re.search(r"--script-name\s+(\S+)", xml_text)
+        return match.group(1) if match else None
+    except Exception:
+        return None
+
+
+def perform_update() -> tuple[bool, str]:
+    """Modalità --update-only (16/09/2026, richiesto esplicitamente dopo
+    aver scoperto che wifire-agent-install.ps1 non aggiorna mai i client
+    già installati, fermandosi per sempre se config.json esiste già):
+    sostituisce SOLO WifireAgent.exe quando è davvero diverso da quello
+    incorporato in questo installer, senza mai passare da enroll_machine()
+    né da write_secure_config() - un aggiornamento non deve MAI toccare
+    token o identità macchina, quelli restano quelli dell'installazione
+    originale.
+
+    Separata da perform_install() apposta (non un parametro in più sulla
+    stessa funzione): enrollment (una tantum) e aggiornamento binario
+    (ripetibile ad ogni riavvio, sempre sicuro da rilanciare) sono due
+    operazioni con garanzie diverse - tenerle in due funzioni distinte
+    rende impossibile che un futuro cambiamento a una delle due
+    trascini per errore anche l'altra.
+    """
+    config_path = STATE_DIR / "config.json"
+    if not config_path.exists():
+        return False, (
+            f"Nessuna installazione trovata ({config_path} assente): --update-only serve solo per "
+            "macchine già registrate. Per una prima installazione usa --silent con "
+            "--api-token oppure --enrollment-token."
+        )
+
+    agent_source = bundled_agent_path()
+    if not agent_source.exists():
+        return False, f"Errore interno: agente non trovato nel pacchetto ({agent_source})."
+
+    installed_exe = INSTALL_DIR / "WifireAgent.exe"
+
+    if installed_exe.exists() and _sha256(installed_exe) == _sha256(agent_source):
+        return True, "Agente già aggiornato: nessuna modifica necessaria."
+
+    try:
+        INSTALL_DIR.mkdir(parents=True, exist_ok=True)
+
+        # L'attività pianificata gira come SYSTEM ogni minuto - fermare
+        # l'istanza eventualmente in corso prima di sovrascrivere l'exe
+        # (best-effort: se non sta girando, /End fallisce silenziosamente,
+        # non è un errore da bloccare l'aggiornamento per questo).
+        subprocess.run(
+            ["schtasks.exe", "/End", "/TN", TASK_NAME],
+            check=False, capture_output=True, creationflags=CREATE_NO_WINDOW,
+        )
+
+        shutil.copyfile(agent_source, installed_exe)
+
+        # register_scheduled_task() è già idempotente (schtasks /Create /F,
+        # vedi commento sopra) - richiamarla qui aggiorna anche il
+        # percorso/gli argomenti dell'attività se fossero mai cambiati,
+        # senza bisogno di un ramo di codice separato "solo aggiorna task".
+        script_name = _script_name_from_existing_task() or "monitor.ps1"
+        register_scheduled_task(installed_exe, script_name)
+
+        return True, "Agente aggiornato: nuova versione di WifireAgent.exe installata."
+    except subprocess.CalledProcessError as exc:
+        detail = exc.stderr.decode("utf-8", errors="replace") if exc.stderr else str(exc)
+        return False, f"Errore durante l'aggiornamento dell'attività pianificata: {detail}"
+    except Exception as exc:  # difensivo: mai un crash silenzioso senza spiegazione
+        return False, f"Errore durante l'aggiornamento: {exc}"
+
+
 class InstallerApp:
     def __init__(self, root: tk.Tk) -> None:
         self.root = root
@@ -395,6 +488,12 @@ def build_parser() -> argparse.ArgumentParser:
         help="monitor.ps1 (default, macchina centrale/DC) o monitor-local.ps1 "
              "(un PC qualunque, raccoglie solo se stesso - Fase 4/5, WiFire Agent unificato).",
     )
+    parser.add_argument(
+        "--update-only", action="store_true",
+        help="Aggiorna SOLO l'agente (WifireAgent.exe + attività pianificata) di una macchina già "
+             "registrata (config.json esistente) - non arruola, non tocca config.json/token. "
+             "Alternativo a --silent, mai insieme: un aggiornamento non è una nuova installazione.",
+    )
     return parser
 
 
@@ -404,6 +503,26 @@ def main(argv: list[str] | None = None) -> int:
         return 1
 
     args = build_parser().parse_args(argv)
+
+    if args.update_only:
+        # Modalità separata da --silent apposta (richiesto esplicitamente,
+        # 16/09/2026): un aggiornamento non deve MAI poter scivolare nel
+        # percorso enrollment/config solo perché qualcuno ha passato anche
+        # --api-url/--api-token/--enrollment-token per errore o abitudine.
+        if args.silent or args.api_url or args.api_token or args.enrollment_token or args.script_name != "monitor.ps1":
+            print(
+                "--update-only è alternativo a --silent/--api-url/--api-token/--enrollment-token/--script-name: "
+                "un aggiornamento eredita la configurazione già presente, non ne accetta una nuova.",
+                file=sys.stderr,
+            )
+            return 1
+        if not is_admin():
+            print("--update-only richiede privilegi amministrativi.", file=sys.stderr)
+            return 1
+
+        success, message = perform_update()
+        print(message)
+        return 0 if success else 1
 
     if args.silent:
         # Nessun UAC/relaunch qui: la modalità silenziosa è pensata per
