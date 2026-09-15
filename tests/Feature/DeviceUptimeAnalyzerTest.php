@@ -204,8 +204,10 @@ class DeviceUptimeAnalyzerTest extends TestCase
         $events = [
             ['Computer' => 'PC-MARIO', 'Type' => 'boot', 'Time' => '2026-09-01T08:00:00+00:00'],
             ['Computer' => 'PC-MARIO', 'Type' => 'unexpected_shutdown', 'Time' => '2026-09-01T14:00:00+00:00'],
-            // Un resume lo stesso giorno ma molto lontano nel tempo: non è
-            // la stessa transizione, non deve correlarlo.
+            // Un resume PRIMA del 6008 (non dopo, in sequenza): appartiene
+            // a un'altra transizione, non deve correlare questo 6008 con
+            // quel resume. Il segnale è la SEQUENZA (resume che segue lo
+            // shutdown), non la vicinanza nel tempo.
             ['Computer' => 'PC-MARIO', 'Type' => 'resume', 'Time' => '2026-09-01T09:00:00+00:00'],
         ];
 
@@ -213,6 +215,33 @@ class DeviceUptimeAnalyzerTest extends TestCase
 
         $this->assertSame(1, $result[0]['abnormal_shutdowns']);
         $this->assertSame('2026-09-01T14:00:00+00:00', $result[0]['abnormal_shutdown_events'][0]['occurred_at']);
+    }
+
+    /**
+     * Caso reale segnalato dall'utente (16/09/2026): una GPO fa logout
+     * dopo 10 minuti di inattività e iberna dopo 30 - il PC resta ibernato
+     * finché l'utente non torna, anche ORE dopo (non un ciclo rapido ogni
+     * 30 minuti come il caso originale). La vecchia finestra fissa di 5
+     * minuti non copriva questo caso: la correlazione ora si basa sulla
+     * SEQUENZA (resume che segue il 6008, prima del prossimo spegnimento
+     * regolare), non su un limite di tempo - riconosce l'ibernazione anche
+     * se la ripresa arriva il giorno dopo.
+     */
+    public function test_a_hibernation_resumed_hours_later_is_still_recognized(): void
+    {
+        $events = [
+            ['Computer' => 'PC-UFFICIO', 'Type' => 'boot', 'Time' => '2026-09-01T08:00:00+00:00'],
+            // Ibernazione dopo 30 minuti di inattività (logout già a 10).
+            ['Computer' => 'PC-UFFICIO', 'Type' => 'unexpected_shutdown', 'Time' => '2026-09-01T08:30:00+00:00'],
+            // L'utente torna il giorno dopo: ben oltre i 5 minuti della
+            // vecchia finestra fissa.
+            ['Computer' => 'PC-UFFICIO', 'Type' => 'resume', 'Time' => '2026-09-02T09:00:00+00:00'],
+        ];
+
+        $result = $this->analyzer()->summarize($events, Carbon::parse('2026-09-01'), Carbon::parse('2026-09-30 23:59:59'));
+
+        $this->assertSame(0, $result[0]['abnormal_shutdowns']);
+        $this->assertSame([], $result[0]['abnormal_shutdown_events']);
     }
 
     public function test_sleep_and_resume_events_alone_do_not_produce_a_device_or_break_uptime(): void
@@ -294,6 +323,82 @@ class DeviceUptimeAnalyzerTest extends TestCase
         $result = $this->analyzer()->summarizeUsage([], Carbon::parse('2026-09-01'), Carbon::parse('2026-09-30 23:59:59'));
 
         $this->assertSame([], $result);
+    }
+
+    /**
+     * Caso reale segnalato dall'utente (16/09/2026): un PC con 55
+     * "spegnimenti anomali" nel mese - un timer/presa di risparmio
+     * energetico che lo spegneva ogni 30 minuti, non un guasto. La
+     * correlazione con il resume (vedi test sopra) non si applica qui: lo
+     * spegnimento è un vero power-cycle, non una sospensione, quindi non
+     * c'è nessun evento "resume" da correlare - va riconosciuto per la
+     * REGOLARITÀ statistica degli intervalli, non per un altro Event ID.
+     */
+    public function test_a_regular_automated_shutdown_cycle_is_not_reported_as_critical(): void
+    {
+        $events = [];
+        $start = Carbon::parse('2026-09-01T08:00:00+00:00');
+        for ($cycle = 0; $cycle < 10; $cycle++) {
+            $cycleStart = $start->copy()->addMinutes(30 * $cycle);
+            $events[] = ['Computer' => 'PC-TIMER', 'Type' => 'boot', 'Time' => $cycleStart->toIso8601String()];
+            $events[] = ['Computer' => 'PC-TIMER', 'Type' => 'unexpected_shutdown', 'Time' => $cycleStart->copy()->addMinutes(25)->toIso8601String()];
+        }
+
+        $result = $this->analyzer()->summarize($events, Carbon::parse('2026-09-01'), Carbon::parse('2026-09-30 23:59:59'));
+
+        // Il conteggio resta vero (nessun dato nascosto/inventato)...
+        $this->assertSame(10, $result[0]['abnormal_shutdowns']);
+        // ...ma non risulta mai "critical", anche con 10 spegnimenti.
+        $this->assertSame('regular_cycle', $result[0]['shutdown_pattern']);
+        $this->assertSame('medium', $result[0]['windows_events']['severity']);
+        $this->assertStringContainsString('automatico programmato', $result[0]['windows_events']['description']);
+    }
+
+    /**
+     * Un guasto hardware/elettrico VERO produce eventi a intervalli
+     * irregolari - deve continuare a risultare "critical" con un
+     * conteggio alto, la correzione sopra non deve nascondere guasti reali
+     * dietro un'etichetta rassicurante.
+     */
+    public function test_irregular_repeated_shutdowns_still_count_as_critical(): void
+    {
+        $events = [
+            ['Computer' => 'PC-GUASTO', 'Type' => 'boot', 'Time' => '2026-09-01T08:00:00+00:00'],
+            ['Computer' => 'PC-GUASTO', 'Type' => 'unexpected_shutdown', 'Time' => '2026-09-01T08:07:00+00:00'],
+            ['Computer' => 'PC-GUASTO', 'Type' => 'boot', 'Time' => '2026-09-03T10:00:00+00:00'],
+            ['Computer' => 'PC-GUASTO', 'Type' => 'unexpected_shutdown', 'Time' => '2026-09-03T10:45:00+00:00'],
+            ['Computer' => 'PC-GUASTO', 'Type' => 'boot', 'Time' => '2026-09-10T09:00:00+00:00'],
+            ['Computer' => 'PC-GUASTO', 'Type' => 'unexpected_shutdown', 'Time' => '2026-09-10T09:02:00+00:00'],
+            ['Computer' => 'PC-GUASTO', 'Type' => 'boot', 'Time' => '2026-09-10T09:10:00+00:00'],
+            ['Computer' => 'PC-GUASTO', 'Type' => 'unexpected_shutdown', 'Time' => '2026-09-10T15:00:00+00:00'],
+        ];
+
+        $result = $this->analyzer()->summarize($events, Carbon::parse('2026-09-01'), Carbon::parse('2026-09-30 23:59:59'));
+
+        $this->assertSame(4, $result[0]['abnormal_shutdowns']);
+        $this->assertSame('irregular', $result[0]['shutdown_pattern']);
+        $this->assertSame('critical', $result[0]['windows_events']['severity']);
+    }
+
+    /**
+     * Meno di 4 eventi (3 intervalli): troppo pochi per distinguere un
+     * pattern automatico da 2-3 guasti vicini per puro caso - resta
+     * "irregular" per prudenza, mai un falso "non preoccuparti".
+     */
+    public function test_too_few_events_to_recognize_a_pattern_are_not_downgraded(): void
+    {
+        $events = [
+            ['Computer' => 'PC-POCHI', 'Type' => 'boot', 'Time' => '2026-09-01T08:00:00+00:00'],
+            ['Computer' => 'PC-POCHI', 'Type' => 'unexpected_shutdown', 'Time' => '2026-09-01T08:30:00+00:00'],
+            ['Computer' => 'PC-POCHI', 'Type' => 'boot', 'Time' => '2026-09-01T09:00:00+00:00'],
+            ['Computer' => 'PC-POCHI', 'Type' => 'unexpected_shutdown', 'Time' => '2026-09-01T09:30:00+00:00'],
+            ['Computer' => 'PC-POCHI', 'Type' => 'boot', 'Time' => '2026-09-01T10:00:00+00:00'],
+            ['Computer' => 'PC-POCHI', 'Type' => 'unexpected_shutdown', 'Time' => '2026-09-01T10:30:00+00:00'],
+        ];
+
+        $result = $this->analyzer()->summarize($events, Carbon::parse('2026-09-01'), Carbon::parse('2026-09-30 23:59:59'));
+
+        $this->assertSame('irregular', $result[0]['shutdown_pattern']);
     }
 
     /** @return iterable<string, array{list<array<string,mixed>>}> */

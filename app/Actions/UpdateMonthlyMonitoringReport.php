@@ -33,6 +33,23 @@ class UpdateMonthlyMonitoringReport
 
     private ?int $enrichedPayloadCacheSourceId = null;
 
+    /**
+     * Cache di deviceUptimeSummaryFor()/mergedDeviceEventsPayload() per
+     * (cliente, periodo) - non per singola sorgente come sopra, perché il
+     * dato è già di per sé un'aggregazione di TUTTE le macchine del
+     * cliente nel periodo (mergedDeviceEventsPayload() interroga per
+     * customer_id, non per machine_id). Senza questa cache, la stessa
+     * query customer-wide con cursor()/JSON_EXTRACT su ogni MachineReport
+     * del periodo girava fino a 3 volte per la stessa chiamata a
+     * execute()/regenerate() sulla stessa sorgente (creazione del report,
+     * arricchimento del punteggio PC, merge nella tabella Salute PC) -
+     * trovato in code review il 15/09/2026, corretto qui invece di
+     * lasciarlo com'era.
+     */
+    private ?array $deviceUptimeCache = null;
+
+    private ?string $deviceUptimeCacheKey = null;
+
     public function __construct(
         private readonly WindowsHostReportRenderer $hostReportRenderer,
         private readonly ZabbixApiService $zabbix,
@@ -516,6 +533,7 @@ class UpdateMonthlyMonitoringReport
 
         $enriched = $this->enrichWithZabbix($payload, $source, $periodStart, $periodEnd);
         $enriched = $this->withMonthlyHardwareAverages($enriched, $source, $periodStart, $periodEnd);
+        $enriched = $this->withDeviceUptimeSignals($enriched, $source, $periodStart, $periodEnd);
         $this->enrichedPayloadCache = $enriched;
         $this->enrichedPayloadCacheSourceId = $source->id;
 
@@ -629,6 +647,57 @@ class UpdateMonthlyMonitoringReport
 
                 $payload['data']['remote_metrics'][0]['value'][$index]['RamUsedPercentAvg'] = $this->averageMetric($sameHost, fn (array $h) => data_get($h, 'RamUsedPercent'));
                 $payload['data']['remote_metrics'][0]['value'][$index]['CpuUsedPercentAvg'] = $this->averageMetric($sameHost, fn (array $h) => data_get($h, 'CpuUsedPercent'));
+            }
+        }
+
+        return $payload;
+    }
+
+    /**
+     * Punteggio 1-5 della postazione (correzione 16/09/2026, richiesta
+     * esplicitamente: "le note attive sono una stronzata, voglio una
+     * valutazione oggettiva" - vedi anche WindowsHostReportRenderer::rating()):
+     * inietta `windows_events_severity` ('ok'/'medium'/'critical') per ogni
+     * host del payload, così `rating()` può farne un fattore del punteggio
+     * al posto dei problemi Zabbix (rimossi dal calcolo, restano solo come
+     * colonna informativa "Note attive").
+     *
+     * Iniettato PRIMA che WindowsHostReportRenderer costruisca sia l'HTML
+     * narrativo (sourceHtml() -> render(), con "REGOLARE/MEDIO/CRITICO"
+     * scritto nel testo) sia la tabella strutturata (healthDetails(), per
+     * la dashboard V2) - un'unica fonte per il punteggio, non due calcoli
+     * separati che potrebbero disallinearsi mostrando un voto diverso nei
+     * due punti dello stesso report.
+     *
+     * Abbinamento per NOME host, stesso principio di
+     * withMonthlyHardwareAverages() sopra - mai per riga MachineReport.
+     */
+    private function withDeviceUptimeSignals(array $payload, MachineReport $source, Carbon $periodStart, Carbon $periodEnd): array
+    {
+        $deviceUptime = $this->deviceUptimeSummaryFor($source, $periodStart, $periodEnd);
+        $severityByComputer = collect($deviceUptime['details'] ?? [])
+            ->keyBy(fn (array $device): string => strtolower((string) $device['computer']))
+            ->map(fn (array $device) => data_get($device, 'windows_events.severity'));
+
+        if ($severityByComputer->isEmpty()) {
+            return $payload;
+        }
+
+        $zabbixHosts = data_get($payload, 'data.zabbix_hosts', []);
+        foreach ($zabbixHosts as $index => $host) {
+            $hostName = strtolower((string) (data_get($host, 'name') ?: data_get($host, 'host')));
+            $severity = $severityByComputer->get($hostName);
+            if ($severity !== null) {
+                $payload['data']['zabbix_hosts'][$index]['metrics']['windows_events_severity'] = $severity;
+            }
+        }
+
+        $remoteHosts = data_get($payload, 'data.remote_metrics.0.value', []);
+        foreach ($remoteHosts as $index => $host) {
+            $hostName = strtolower((string) (data_get($host, 'Name') ?: data_get($host, 'Host')));
+            $severity = $severityByComputer->get($hostName);
+            if ($severity !== null) {
+                $payload['data']['remote_metrics'][0]['value'][$index]['WindowsEventsSeverity'] = $severity;
             }
         }
 
@@ -783,14 +852,19 @@ class UpdateMonthlyMonitoringReport
             return null;
         }
 
-        $events = $this->mergedDeviceEventsPayload($source->customer_id, $periodStart, $periodEnd);
-        if ($events === []) {
-            return null;
+        $cacheKey = $source->customer_id.'|'.$periodStart->toDateString().'|'.$periodEnd->toDateString();
+        if ($this->deviceUptimeCacheKey === $cacheKey) {
+            return $this->deviceUptimeCache;
         }
 
-        $details = app(DeviceUptimeAnalyzer::class)->summarize($events, $periodStart, $periodEnd);
+        $events = $this->mergedDeviceEventsPayload($source->customer_id, $periodStart, $periodEnd);
+        $details = $events === [] ? [] : app(DeviceUptimeAnalyzer::class)->summarize($events, $periodStart, $periodEnd);
+        $result = $details === [] ? null : ['details' => $details];
 
-        return $details === [] ? null : ['details' => $details];
+        $this->deviceUptimeCacheKey = $cacheKey;
+        $this->deviceUptimeCache = $result;
+
+        return $result;
     }
 
     /**

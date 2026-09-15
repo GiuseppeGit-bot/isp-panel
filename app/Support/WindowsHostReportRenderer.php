@@ -17,6 +17,17 @@ use Illuminate\Support\Collection;
 class WindowsHostReportRenderer
 {
     /**
+     * Segna un PC il cui dato viene SOLO dal sistema di monitoraggio di
+     * rete, non da un agente installato sulla postazione (richiesto
+     * esplicitamente, 16/09/2026: "un segno sul nome, basta che non fa
+     * riferimento a Zabbix" - un cliente non tecnico non deve trovare quel
+     * nome nel proprio report). Il simbolo è neutro (nessun colore/
+     * significato di allarme, a differenza dei quadrati di stato) e
+     * sopravvive a ReportHtmlSanitizer perché è testo semplice, non un tag.
+     */
+    private const MONITORING_ONLY_SOURCE_MARK = ' †';
+
+    /**
      * @param  array<string, mixed>  $payload  MachineReport::payload (il JSON grezzo di monitor.ps1)
      */
     public function render(array $payload): string
@@ -703,7 +714,7 @@ class WindowsHostReportRenderer
             $reachableByUs = (bool) data_get($metrics, 'Reachable', false);
 
             $hosts[] = (! $reachableByUs && $zabbixHasRealData)
-                ? $zabbixHost
+                ? $this->withMonitoringOnlySourceMark($zabbixHost)
                 // L'inattività (metrics.activity) è un dato SOLO di Zabbix,
                 // indipendente da chi vince per CPU/RAM/disco: un PC
                 // raggiunto via WinRM non deve perdere il dato di
@@ -715,11 +726,30 @@ class WindowsHostReportRenderer
         foreach ($zabbixHosts as $zabbixHost) {
             $key = $this->normalizeHostKey((string) (data_get($zabbixHost, 'host') ?: data_get($zabbixHost, 'name') ?: ''));
             if (! in_array($key, $handledKeys, true)) {
-                $hosts[] = $zabbixHost;
+                $hosts[] = $this->withMonitoringOnlySourceMark($zabbixHost);
             }
         }
 
         return $hosts;
+    }
+
+    /**
+     * @param  array<string, mixed>  $host
+     * @return array<string, mixed>
+     */
+    private function withMonitoringOnlySourceMark(array $host): array
+    {
+        // Solo un flag, MAI il nome stesso: 'name'/'host' restano puliti
+        // apposta perché DeviceUptimeAnalyzer::mergeIntoPcDetails() li usa
+        // per abbinare questa riga agli eventi avvio/spegnimento dello
+        // stesso PC (per nome) - un nome alterato qui romperebbe quel
+        // match per OGNI PC che arriva solo dal monitoraggio di rete (bug
+        // reale, trovato subito in test). Il simbolo va aggiunto solo nel
+        // testo finale mostrato (renderHostRow()/healthRow()), mai nella
+        // chiave usata per confronti interni.
+        $host['monitoring_only_source'] = true;
+
+        return $host;
     }
 
     /**
@@ -837,6 +867,10 @@ class WindowsHostReportRenderer
                 'cpu_threads' => data_get($metrics, 'CpuLogicalProcessors'),
                 'cpu_frequency_mhz' => data_get($metrics, 'CpuMaxClockMhz'),
                 'disk_type' => data_get($metrics, 'DiskTypeLabel'),
+                // Iniettato da UpdateMonthlyMonitoringReport::withDeviceUptimeSignals()
+                // - vedi rating(), fattore del punteggio 1-5 al posto dei
+                // problemi Zabbix (rimossi dal calcolo, correzione 16/09/2026).
+                'windows_events_severity' => data_get($metrics, 'WindowsEventsSeverity'),
             ],
         ];
     }
@@ -906,7 +940,21 @@ class WindowsHostReportRenderer
         return date('d/m/Y', (int) ($matches[1] / 1000));
     }
 
-    /** @return array{0: int|null, 1: string} */
+    /**
+     * Correzione 16/09/2026 (richiesta esplicitamente, "le note attive
+     * sono una stronzata, voglio una valutazione oggettiva"): i problemi
+     * Zabbix ("Note attive") NON pesano più sul punteggio - troppo
+     * dipendenti dal template/dalla configurazione Zabbix del cliente per
+     * essere un segnale oggettivo, restano solo come colonna informativa.
+     * Al loro posto, due segnali puramente tecnici già raccolti ma prima
+     * mai usati nel voto: eventi Windows da verificare (spegnimenti
+     * anomali + riavvii inattesi, vedi DeviceUptimeAnalyzer) e velocità di
+     * rete sotto 1 Gbps. Nessuno dei due penalizza un PC per cui il dato
+     * manca semplicemente (mai punire l'assenza di dato, stesso principio
+     * già applicato a disco/RAM/CPU sotto).
+     *
+     * @return array{0: int|null, 1: string}
+     */
     private function rating(array $host, array $problems): array
     {
         $metrics = data_get($host, 'metrics', []);
@@ -939,7 +987,14 @@ class WindowsHostReportRenderer
             }
         }
 
-        if ($problems !== []) {
+        $windowsEventsSeverity = data_get($metrics, 'windows_events_severity');
+        if ($windowsEventsSeverity === 'critical') {
+            $score -= 2;
+        } elseif ($windowsEventsSeverity === 'medium') {
+            $score -= 1;
+        }
+
+        if ($this->networkSpeedTier(data_get($metrics, 'network_speed')) === 'medium') {
             $score -= 1;
         }
 
@@ -1065,7 +1120,7 @@ class WindowsHostReportRenderer
                 return false;
             }
 
-            return ! $this->isMonitoringOnlyProblem((string) data_get($problem, 'name', ''));
+            return ! $this->isNoiseProblem((string) data_get($problem, 'name', ''));
         }));
     }
 
@@ -1082,15 +1137,41 @@ class WindowsHostReportRenderer
      * usato e non è affidabile per distinguere le due cose) toglie questi
      * trigger PRIMA che arrivino a "Note attive" e al punteggio del PC -
      * un blip del monitoraggio non deve più marcare un PC come "critico".
+     *
+     * Estesa il 16/09/2026 (richiesto esplicitamente: "levami le
+     * stupidaggini come l'aggiornamento di Google, ci devono essere solo i
+     * problemi veri") a un secondo tipo di rumore: le notifiche di
+     * software da aggiornare, generate da template Zabbix di inventario
+     * ("outdated software") - un aggiornamento disponibile non impedisce
+     * né peggiora il funzionamento del PC, è solo un'informazione.
      */
-    private function isMonitoringOnlyProblem(string $name): bool
+    private function isNoiseProblem(string $name): bool
     {
         $normalized = mb_strtolower($name);
 
         return str_contains($normalized, 'zabbix')
             || str_contains($normalized, 'active checks are not available')
             || str_contains($normalized, 'no data')
-            || str_contains($normalized, 'nodata');
+            || str_contains($normalized, 'nodata')
+            || $this->isSoftwareUpdateNotice($normalized);
+    }
+
+    /**
+     * Riconosce la notifica per FRASE ("aggiornamento disponibile" /
+     * "update available" / software "obsoleto"/"outdated"), non per nome
+     * di programma - un elenco di nomi di software (Chrome, Firefox,
+     * Adobe, Java...) sarebbe sempre incompleto e andrebbe aggiornato ad
+     * ogni nuovo template Zabbix, mentre la frase resta la stessa
+     * indipendentemente da quale software venga segnalato.
+     */
+    private function isSoftwareUpdateNotice(string $normalized): bool
+    {
+        return str_contains($normalized, 'update available')
+            || str_contains($normalized, 'new version available')
+            || str_contains($normalized, 'aggiornamento disponibile')
+            || str_contains($normalized, 'nuova versione disponibile')
+            || str_contains($normalized, 'outdated')
+            || str_contains($normalized, 'obsoleto');
     }
 
     /**
@@ -1228,20 +1309,34 @@ class WindowsHostReportRenderer
             fn (array $item) => $this->renderHostRow($item[0], $item[1], $item[2], $item[3])
         )->implode('');
 
+        // Legenda "†" (richiesto esplicitamente, 16/09/2026) mostrata solo
+        // se almeno un PC di questa tabella usa il simbolo - mai un
+        // riferimento a Zabbix nel testo, solo "sistema di monitoraggio di
+        // rete".
+        $hasMonitoringOnlyHost = collect($withData)->contains(fn (array $item) => (bool) data_get($item[0], 'monitoring_only_source', false));
+        $legend = $hasMonitoringOnlyHost
+            ? '<p class="status-description">† Dati rilevati dal sistema di monitoraggio di rete, non da un agente installato sulla postazione.</p>'
+            : '';
+
         // Classe propria (non solo "table" generico): le altre colonne sono
         // corte (un numero/una data), "Descrizione stato" no - senza una
         // larghezza dedicata a testo lungo la tabella sembra "compressa"
         // (segnalato dall'utente), vedi le regole '.health-table' in
         // print.blade.php/app.css. Il testo della descrizione NON è stato
         // accorciato su richiesta esplicita - resta quello di sempre.
-        return '<h3>Salute PC ('.count($withData).')</h3><table class="health-table">'.$head.'<tbody>'.$rows.'</tbody></table>';
+        return '<h3>Salute PC ('.count($withData).')</h3><table class="health-table">'.$head.'<tbody>'.$rows.'</tbody></table>'.$legend;
     }
 
     private function renderHostRow(array $host, array $problems, int $score, string $label): string
     {
         $metrics = data_get($host, 'metrics', []);
         $interface = data_get($host, 'interfaces.0', []);
-        $name = e((string) (data_get($host, 'name') ?: data_get($host, 'host') ?: 'PC'));
+        // Il simbolo va solo qui (rendering finale dell'HTML narrativo),
+        // mai nel dato grezzo di $host - questa funzione non alimenta
+        // DeviceUptimeAnalyzer::mergeIntoPcDetails(), che invece confronta
+        // per nome e romperebbe l'abbinamento se il nome fosse alterato.
+        $isMonitoringOnlySource = (bool) data_get($host, 'monitoring_only_source', false);
+        $name = e((string) (data_get($host, 'name') ?: data_get($host, 'host') ?: 'PC').($isMonitoringOnlySource ? self::MONITORING_ONLY_SOURCE_MARK : ''));
         $ip = e((string) (data_get($interface, 'ip') ?? data_get($interface, 'dns') ?? 'N/D'));
         // Disco = ultima rilevazione; RAM/CPU = media del periodo
         // quando disponibile (richiesto esplicitamente, 11/09/2026).
@@ -1290,7 +1385,15 @@ class WindowsHostReportRenderer
         $networkSpeed = data_get($metrics, 'network_speed');
 
         return [
+            // 'name' resta SEMPRE pulito qui (mai il simbolo "†"):
+            // DeviceUptimeAnalyzer::mergeIntoPcDetails() abbina questa riga
+            // agli eventi avvio/spegnimento dello stesso PC per nome - un
+            // nome alterato romperebbe quel match per ogni PC arrivato solo
+            // dal monitoraggio di rete (bug reale, trovato in test). Il
+            // simbolo va aggiunto solo alla fine, in fase di rendering
+            // (v2-technical-sections.blade.php), usando questo flag.
             'name' => (string) (data_get($host, 'name') ?: data_get($host, 'host') ?: 'PC'),
+            'monitoring_only_source' => (bool) data_get($host, 'monitoring_only_source', false),
             'ip' => (string) (data_get($interface, 'ip') ?? data_get($interface, 'dns') ?? 'N/D'),
             'score' => (string) $score,
             'score_tier' => 'status-square-'.$score,

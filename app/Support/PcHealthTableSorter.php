@@ -28,10 +28,18 @@ class PcHealthTableSorter
      */
     public static function priority(array $pc): int
     {
+        // Correzione 16/09/2026: un ciclo di spegnimento AUTOMATICO
+        // regolare (vedi DeviceUptimeAnalyzer::isRegularAutomatedCycle(),
+        // es. un timer/presa di risparmio energetico che spegne il PC ogni
+        // 30 minuti) non deve finire in cima alla tabella come se fosse il
+        // problema peggiore del cliente, anche con un conteggio alto - il
+        // dato resta comunque visibile nella riga, solo non in testa.
+        $isRegularShutdownCycle = ($pc['shutdown_pattern'] ?? null) === 'regular_cycle';
+
         return match (true) {
             (int) $pc['score'] <= 3 => 0,
-            (int) ($pc['abnormal_shutdowns'] ?? 0) > 0 => 1,
-            (int) ($pc['windows_events']['count'] ?? 0) > 0 => 2,
+            ! $isRegularShutdownCycle && (int) ($pc['abnormal_shutdowns'] ?? 0) > 0 => 1,
+            ! $isRegularShutdownCycle && (int) ($pc['windows_events']['count'] ?? 0) > 0 => 2,
             ($pc['network_speed_tier'] ?? 'nd') === 'medium' => 3,
             ($pc['problems_tier'] ?? 'ok') !== 'ok' => 4,
             in_array($pc['disk_tier'] ?? 'ok', ['medium', 'critical'], true) => 5,

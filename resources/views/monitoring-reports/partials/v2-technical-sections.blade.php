@@ -11,6 +11,13 @@
     @endphp
     @if (! empty($glance))
         <h3>Salute PC ({{ count($pcDetails) }})</h3>
+        @if (collect($pcDetails)->contains('monitoring_only_source', true))
+            {{-- Richiesto esplicitamente (16/09/2026): un segno sul nome per
+                i PC il cui dato viene solo dal sistema di monitoraggio di
+                rete, non da un agente sulla postazione - mai un riferimento
+                a Zabbix nel testo (vedi WindowsHostReportRenderer::withMonitoringOnlySourceMark()). --}}
+            <p class="status-description">† Dati rilevati dal sistema di monitoraggio di rete, non da un agente installato sulla postazione.</p>
+        @endif
         {{--
             Correzione Fase 3 "Nuovi controlli PC" (15/09/2026, richiesto
             esplicitamente): la tabella Salute PC è la vista tecnica
@@ -180,7 +187,14 @@
                         data-pc-notes="{{ $pc['problems'] === 'Non rilevati' ? 0 : $pc['problems'] }}"
                         data-search-text="{{ $searchText }}"
                     >
-                        <td data-insight-key="pc_name" data-insight-value="{{ $pc['name'] }}">{{ $pc['name'] }}</td>
+                        {{-- Il simbolo "†" (richiesto esplicitamente, 16/09/2026: un
+                            segno per i PC il cui dato viene solo dal sistema di
+                            monitoraggio di rete, mai un riferimento a Zabbix) va
+                            SOLO nel testo mostrato, mai in data-insight-value/
+                            data-pc-name sopra: 'name' resta pulito perché
+                            DeviceUptimeAnalyzer::mergeIntoPcDetails() lo confronta
+                            con gli eventi avvio/spegnimento dello stesso PC. --}}
+                        <td data-insight-key="pc_name" data-insight-value="{{ $pc['name'] }}">{{ $pc['name'] }}{{ ($pc['monitoring_only_source'] ?? false) ? ' †' : '' }}</td>
                         <td data-insight-key="pc_ip" data-insight-value="{{ $pc['ip'] }}">{{ $pc['ip'] }}</td>
                         <td class="{{ $pc['score_tier'] }}" data-insight-key="status_pc" data-insight-value="{{ $pc['score'] }}" data-insight-severity="{{ $pc['score_tier'] }}">{{ $pc['score'] }}</td>
                         <td class="metric-{{ $pc['disk_tier'] }}" data-insight-key="disk_free" data-insight-value="{{ $pc['disk'] }}" data-insight-severity="{{ $pc['disk_tier'] }}">{{ $pc['disk'] }}@include('monitoring-reports.partials.v2.hardware-value', ['pc' => $pc, 'kind' => 'disk'])</td>
