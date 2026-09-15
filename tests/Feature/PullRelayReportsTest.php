@@ -5,12 +5,14 @@ namespace Tests\Feature;
 use App\Models\Customer;
 use App\Models\Machine;
 use App\Models\MachineReport;
+use App\Models\RelayImportFailure;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\Client\Request;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Facades\Storage;
 use Tests\TestCase;
 
 class PullRelayReportsTest extends TestCase
@@ -486,5 +488,101 @@ class PullRelayReportsTest extends TestCase
         $this->artisan('relay:pull-reports')->assertExitCode(0);
 
         $lock->release();
+    }
+
+    /**
+     * Debug mirato "Recupero dati arretrati" (15/09/2026, richiesto
+     * esplicitamente): un report che fallisce sempre (qui: hash non
+     * valido, un errore deterministico che nessun ritentativo può
+     * risolvere) non deve bloccare la coda del relay all'infinito -
+     * dopo una soglia va "messo in quarantena" (confermato al relay,
+     * archiviato su disco) invece di restare in testa alla coda per
+     * sempre bloccando tutto ciò che arriva dopo di lui.
+     */
+    private function fakeBrokenQueuedReport(Machine $machine, string $uuid): array
+    {
+        $report = $this->fakeQueuedReport($machine, $uuid);
+        // Hash volutamente sbagliato: hash_equals() fallirà sempre, allo
+        // stesso identico modo ad ogni tentativo - un guasto permanente,
+        // non un blip transitorio.
+        $report['content_sha256'] = str_repeat('0', 64);
+
+        return $report;
+    }
+
+    public function test_a_permanently_failing_report_is_retried_without_being_quarantined_before_the_threshold(): void
+    {
+        $customer = Customer::factory()->create();
+        $machine = Machine::factory()->for($customer)->create();
+
+        Http::fake([
+            'relay.test/api/relay/control/reports*' => Http::response([
+                'reports' => [$this->fakeBrokenQueuedReport($machine, 'uuid-broken')],
+            ], 200),
+            'relay.test/api/relay/control/reports/acknowledge' => Http::response(['acknowledged' => 1], 200),
+            'relay.test/api/relay/control/machines/sync' => Http::response(['status' => 'ok'], 200),
+        ]);
+
+        $this->artisan('relay:pull-reports')->assertExitCode(0);
+        $this->artisan('relay:pull-reports')->assertExitCode(0);
+
+        $failure = RelayImportFailure::query()->where('relay_uuid', 'uuid-broken')->sole();
+        $this->assertSame(2, $failure->attempts);
+        $this->assertNull($failure->quarantined_at);
+        Http::assertNotSent(fn (Request $request): bool => str_contains((string) $request->url(), 'acknowledge'));
+    }
+
+    public function test_a_permanently_failing_report_is_quarantined_after_the_failure_threshold(): void
+    {
+        Storage::fake('local');
+        $customer = Customer::factory()->create();
+        $machine = Machine::factory()->for($customer)->create();
+
+        Http::fake([
+            'relay.test/api/relay/control/reports*' => Http::response([
+                'reports' => [$this->fakeBrokenQueuedReport($machine, 'uuid-poison-pill')],
+            ], 200),
+            'relay.test/api/relay/control/reports/acknowledge' => Http::response(['acknowledged' => 1], 200),
+            'relay.test/api/relay/control/machines/sync' => Http::response(['status' => 'ok'], 200),
+        ]);
+
+        for ($i = 0; $i < 5; $i++) {
+            $this->artisan('relay:pull-reports')->assertExitCode(0);
+        }
+
+        $failure = RelayImportFailure::query()->where('relay_uuid', 'uuid-poison-pill')->sole();
+        $this->assertSame(5, $failure->attempts);
+        $this->assertNotNull($failure->quarantined_at);
+        Storage::disk('local')->assertExists($failure->quarantined_payload_path);
+        // Confermato al relay per liberare la coda, così i report più
+        // recenti dietro di lui (es. quelli del mese in corso) possono
+        // finalmente arrivare.
+        Http::assertSent(fn (Request $request): bool => str_contains((string) $request->url(), 'acknowledge'));
+    }
+
+    public function test_the_failure_record_is_cleared_once_the_report_is_finally_imported(): void
+    {
+        $customer = Customer::factory()->create();
+        $machine = Machine::factory()->for($customer)->create();
+
+        RelayImportFailure::query()->create([
+            'relay_uuid' => 'uuid-recovers',
+            'machine_id' => $machine->machine_id,
+            'attempts' => 3,
+            'last_error' => 'Errore transitorio precedente.',
+        ]);
+
+        Http::fake([
+            'relay.test/api/relay/control/reports*' => Http::response([
+                'reports' => [$this->fakeQueuedReport($machine, 'uuid-recovers')],
+            ], 200),
+            'relay.test/api/relay/control/reports/acknowledge' => Http::response(['acknowledged' => 1], 200),
+            'relay.test/api/relay/control/machines/sync' => Http::response(['status' => 'ok'], 200),
+        ]);
+
+        $this->artisan('relay:pull-reports')->assertExitCode(0);
+
+        $this->assertDatabaseHas('machine_reports', ['relay_uuid' => 'uuid-recovers']);
+        $this->assertDatabaseMissing('relay_import_failures', ['relay_uuid' => 'uuid-recovers']);
     }
 }

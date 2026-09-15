@@ -4,6 +4,7 @@ namespace App\Console\Commands;
 
 use App\Models\Machine;
 use App\Models\MachineReport;
+use App\Models\RelayImportFailure;
 use App\Support\RelayEnvelopeCryptor;
 use App\Support\RelayHttpClient;
 use Carbon\Carbon;
@@ -40,6 +41,25 @@ class PullRelayReports extends Command
      * per sempre ogni altro comando schedulato dopo di lui.
      */
     private const IDLE_SLEEP_SECONDS = 2;
+
+    /**
+     * Debug mirato "Recupero dati arretrati" (15/09/2026, richiesto
+     * esplicitamente): il relay serve i report NON confermati in ordine
+     * di arrivo (`ORDER BY created_at ASC`, vedi relay_proxy.py) - un
+     * report che fallisce SEMPRE (macchina cancellata, payload corrotto,
+     * cliente non corrispondente) restava per sempre in testa alla coda,
+     * ritentato ad ogni giro senza mai essere confermato: con più
+     * fallimenti permanenti del valore di `--limit`, questo può bloccare
+     * l'arrivo di TUTTI i report più recenti dietro di loro (mese
+     * corrente compreso). Dopo questa soglia di tentativi falliti
+     * CONSECUTIVI, il report viene "messo in quarantena" (l'inviluppo
+     * grezzo viene salvato su disco, mai perso, poi il report viene
+     * confermato al relay per liberare la coda) invece di bloccarla per
+     * sempre. Valore prudente: abbastanza alto da non quarantinare un
+     * report per un blip temporaneo (rete, lock MySQL), abbastanza basso
+     * da non lasciare il backlog bloccato per giorni.
+     */
+    private const MAX_IMPORT_ATTEMPTS_BEFORE_QUARANTINE = 5;
 
     /** Quanti report c'erano in coda nell'ultimo giro di pull() - letto da handleLoop() per decidere se aspettare prima del prossimo giro. */
     private int $lastQueuedCount = 0;
@@ -260,9 +280,15 @@ class PullRelayReports extends Command
                 $this->storeReport($queuedReport, $decoded);
                 $acknowledged[] = $queuedReport['uuid'];
                 $this->acknowledgeOne($queuedReport['uuid'], $relayUrl, $controlToken);
+                // Un report che aveva già fallito in un giro precedente e
+                // ora è passato (es. la macchina era in ritardo di sync,
+                // o era un lock MySQL transitorio): la cronologia di
+                // errore non serve più.
+                RelayImportFailure::query()->where('relay_uuid', $queuedReport['uuid'])->delete();
             } catch (Throwable $exception) {
                 report($exception);
                 $this->warn('Report relay non importato: '.($queuedReport['uuid'] ?? 'senza UUID'));
+                $this->handleImportFailure($queuedReport, $exception, $relayUrl, $controlToken);
             }
         }
 
@@ -350,6 +376,59 @@ class PullRelayReports extends Command
             report($exception);
             $this->warn('Conferma al relay fallita per '.$uuid.', verrà ritentata al prossimo giro: '.$exception->getMessage());
         }
+    }
+
+    /**
+     * Conta i tentativi falliti CONSECUTIVI per questo uuid (azzerati al
+     * primo import riuscito, vedi sopra) e, superata la soglia, mette il
+     * report in quarantena invece di lasciarlo bloccare per sempre la
+     * coda del relay - vedi MAX_IMPORT_ATTEMPTS_BEFORE_QUARANTINE.
+     *
+     * @param  array<string, mixed>  $queuedReport
+     */
+    private function handleImportFailure(array $queuedReport, Throwable $exception, string $relayUrl, string $controlToken): void
+    {
+        $uuid = $queuedReport['uuid'] ?? null;
+        if ($uuid === null) {
+            // Senza UUID non possiamo nemmeno tracciare i tentativi - resta
+            // solo il log già scritto dal chiamante, stesso comportamento
+            // di prima.
+            return;
+        }
+
+        $failure = RelayImportFailure::query()->firstOrNew(['relay_uuid' => $uuid]);
+        $failure->machine_id = $queuedReport['machine_id'] ?? $failure->machine_id;
+        $failure->attempts = ($failure->attempts ?? 0) + 1;
+        $failure->last_error = $exception->getMessage();
+
+        if ($failure->attempts < self::MAX_IMPORT_ATTEMPTS_BEFORE_QUARANTINE) {
+            $failure->save();
+
+            return;
+        }
+
+        // Soglia raggiunta: il dato grezzo NON deve andare perso (richiesto
+        // esplicitamente) - l'inviluppo così com'è arrivato dal relay
+        // (cifrato, non decifrabile in chiaro qui se il problema è proprio
+        // nella decifratura) viene salvato su disco per un recupero
+        // manuale futuro, poi il report viene confermato al relay per
+        // liberare la coda.
+        $quarantinePath = 'relay-quarantine/'.$uuid.'.json';
+        Storage::disk('local')->put($quarantinePath, json_encode($queuedReport, JSON_PRETTY_PRINT));
+        $failure->quarantined_payload_path = $quarantinePath;
+        $failure->quarantined_at = now();
+        $failure->save();
+
+        Log::error('[RelayPull] report messo in quarantena dopo tentativi falliti ripetuti', [
+            'uuid' => $uuid,
+            'machine_id' => $queuedReport['machine_id'] ?? null,
+            'attempts' => $failure->attempts,
+            'last_error' => $exception->getMessage(),
+            'quarantine_path' => $quarantinePath,
+        ]);
+        $this->error("Report {$uuid} messo in quarantena dopo {$failure->attempts} tentativi falliti - vedi storage/app/{$quarantinePath}");
+
+        $this->acknowledgeOne($uuid, $relayUrl, $controlToken);
     }
 
     /**

@@ -476,6 +476,125 @@ indagine.
 - Test che riproduce lo scenario con un'eccezione vera durante l'update.
 - Commit: `b2333e2`.
 
+### Causa #15 (15/09/2026) — possibile "poison pill" nella coda del relay: un report permanentemente non importabile può bloccare tutto quello che arriva dopo di lui ✅ MITIGATO (nessun bug confermato dal vivo - accesso al relay/DB di produzione non disponibile da questa sessione, vedi sotto)
+
+Debug mirato richiesto esplicitamente: "oggi non arriva nulla nel
+gestionale/report" (15/09/2026), da capire se il problema è nel
+recupero dal relay, nel cursore, nel salvataggio Laravel, nel filtro
+periodo, nella queue o nel job Business Insight.
+
+**Limite di questa indagine**: dichiarato subito, non nascosto - questa
+sessione non ha accesso di rete al relay/proxy di produzione (Tailscale,
+raggiungibile solo dalla VM) né alle credenziali del database MySQL di
+produzione. L'analisi sotto è basata SOLO sulla lettura del codice
+(`PullRelayReports.php` e, dato che questo stesso repository contiene
+anche il sorgente del relay, `wifire-relay-proxy/relay_proxy.py`) - non
+su dati/log reali osservati in produzione. Non è quindi una diagnosi
+confermata, ma l'ipotesi più concreta e verificabile che il codice
+supporta.
+
+**Come funziona oggi il recupero (risposta punto per punto)**:
+1. `relay:pull-reports` chiama `GET /api/relay/control/reports?limit=N`
+   (nessun parametro `since`/`from`/`cursor`/`last_id`) - il relay
+   decide da solo cosa restituire.
+2. Il relay (`handle_control_list_reports` in relay_proxy.py) risponde
+   con `SELECT ... WHERE delivered_at IS NULL ORDER BY created_at ASC
+   LIMIT ?` - i report NON ancora confermati, dal più vecchio (per data
+   di ricezione sul relay, non di generazione sul PC) al più nuovo, fino
+   a `limit` (default 25, max 100 sia lato Laravel che lato relay).
+3. **Non esiste nessun cursore/data lato Laravel** - non serve, perché
+   il relay stesso non cancella MAI un report non confermato (nessuna
+   riga `DELETE`/purge nel codice del relay, verificato). Un report
+   resta in coda finché non viene confermato (`acknowledge`), non scade
+   da solo.
+4. **Un report può essere recuperato anche se molto vecchio** (agosto
+   compreso) - finché è ancora `delivered_at IS NULL` sul relay, prima
+   o poi viene restituito, semplicemente in ordine di arrivo.
+5. **L'ingest (salvataggio `MachineReport`) è già separato dalla
+   generazione del Business Insight**, esattamente come richiesto nella
+   sezione 9 della richiesta: `PullRelayReports::storeReport()` salva
+   il `MachineReport` e conferma il report al relay SUBITO - la
+   generazione del `MonitoringReport` avviene in un secondo momento, in
+   coda, tramite `UpdateMonthlyMonitoringReportJob` (dispatchato da
+   `MachineReportObserver::created()` DOPO il commit della transazione
+   di salvataggio). Un fallimento di quel job (memoria, timeout - vedi
+   Causa #12 e il commit `0580922` già loggato nella roadmap Business
+   Insight) **non impedisce né cancella** il `MachineReport` già salvato
+   - lo scenario temuto nella richiesta ("relay scarica dati → Laravel
+   crasha durante il job → il dato è perso") **non può succedere con
+   questo codice**: l'acknowledge al relay dipende SOLO dal salvataggio
+   riuscito di `storeReport()`, mai dal job Business Insight.
+6. **Il periodo del report non dipende da "oggi"**: `UpdateMonthlyMonitoringReport::execute()`
+   calcola `period_start`/`period_end` dal campo `generated_at` DEL
+   REPORT stesso (`($source->generated_at ?? ...)->copy()->startOfMonth()`),
+   mai da `now()`. Un `MachineReport` con `generated_at` di agosto crea/
+   aggiorna correttamente il `MonitoringReport` di agosto, anche se
+   importato oggi (15 settembre). Nessun bug trovato su questo punto.
+
+**Ipotesi più concreta per "non arriva nulla" (non confermata)**: prima
+di questa correzione, `pull()` catturava QUALUNQUE eccezione per singolo
+report (payload corrotto, macchina cancellata da Laravel ma ancora in
+coda sul relay, hash non valido, cliente non corrispondente) allo stesso
+modo - loggava un warning e passava oltre **senza mai confermare quel
+report al relay**. Poiché il relay serve sempre i più vecchi per primi
+(`ORDER BY created_at ASC`) e non li elimina mai da solo, un report che
+fallisce SEMPRE (non un blip di rete, un errore strutturale e
+permanente) restava per sempre in testa alla coda: ad ogni giro veniva
+richiesto di nuovo, falliva di nuovo, e - se il numero di report
+permanentemente rotti davanti alla coda arriva o supera `--limit` - può
+impedire ai report più recenti (settembre, ma anche agosto se arrivato
+dopo il report rotto) di essere anche solo VISTI da Laravel in quel
+giro, perché la risposta del relay è sempre "i primi N non confermati",
+sempre gli stessi finché quelli davanti non si sbloccano.
+
+- **Fix applicato** (mitigazione, non conferma del bug dal vivo): nuova
+  tabella `relay_import_failures` (migrazione
+  `2026_09_15_080220_...`) + modello `RelayImportFailure` - traccia i
+  tentativi falliti CONSECUTIVI per ogni `uuid` di report relay.
+  `PullRelayReports::handleImportFailure()` incrementa il contatore ad
+  ogni fallimento; dopo `MAX_IMPORT_ATTEMPTS_BEFORE_QUARANTINE` (5)
+  tentativi, il report viene "messo in quarantena": l'inviluppo grezzo
+  così come arrivato dal relay viene salvato su `storage/app/relay-
+  quarantine/{uuid}.json` (il dato NON va mai perso, richiesto
+  esplicitamente), poi il report viene confermato al relay per liberare
+  la coda. Un report che alla fine viene importato con successo (es.
+  era un blip transitorio, o la macchina nel frattempo è stata
+  sincronizzata) cancella il proprio contatore - non viene mai
+  quarantinato per un problema che si è già risolto da solo.
+- Nuovo comando di visibilità: `php artisan relay:import-failures`
+  (elenca uuid/machine_id/tentativi/ultimo errore/stato quarantena -
+  risponde direttamente alla richiesta "verificare se ci sono record
+  scartati").
+- Test: `tests/Feature/PullRelayReportsTest.php` (+3) - un report
+  permanentemente rotto viene ritentato senza quarantena prima della
+  soglia, messo in quarantena (file su disco + confermato al relay)
+  dopo la soglia, e il contatore si azzera se alla fine viene importato.
+- **Non toccato**: `relay_proxy.py` (il servizio relay live, separato,
+  raggiungibile solo dalla VM di produzione) - nessuna modifica al
+  formato della coda o al suo endpoint, la mitigazione è interamente
+  lato Laravel.
+
+**Comando per recuperare esplicitamente agosto**: **non esiste e non è
+stato aggiunto** un `--from`/`--to` su `relay:pull-reports`, perché
+l'endpoint del relay non supporta filtri per data (vedi punto 2 sopra) -
+aggiungere l'opzione lato Laravel non cambierebbe cosa il relay
+restituisce. Se dopo aver applicato questo fix (che sblocca eventuali
+"poison pill" davanti alla coda) i dati di agosto risultano ancora
+assenti, il prossimo passo concreto è controllare DIRETTAMENTE sul
+relay di produzione (`sqlite3` sul suo database, o un endpoint di
+ispezione se esiste) quanti `relay_reports` con `delivered_at IS NULL`
+esistono e da quale `generated_at` - dato che richiede accesso alla VM,
+non disponibile da questa sessione.
+
+**Verifica agosto**: non eseguibile da questa sessione (nessun accesso
+al DB di produzione) - la logica di calcolo (disco = ultima rilevazione
+entro fine mese, RAM/CPU/ore accensione = media del periodo, spegnimenti
+anomali/eventi Windows solo nel periodo) è comunque già verificata
+correttamente filtrata per periodo nei test automatici di
+`UpdateMonthlyMonitoringReport`/`DeviceUptimeAnalyzer` (non specifici ad
+agosto, ma alla logica di filtro periodo in generale, che è la stessa
+per qualunque mese).
+
 ### 🔲 Da fare / aperto
 - [ ] Monitorare per qualche giorno se il tentativo HTTP/1.1 (ora
       davvero attivo dal commit `a965159`, dopo la correzione della
