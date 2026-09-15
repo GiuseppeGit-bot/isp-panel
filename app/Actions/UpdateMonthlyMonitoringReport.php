@@ -10,6 +10,7 @@ use App\Services\ZabbixApiService;
 use App\Support\Analytics\AnalyticsSnapshotRecorder;
 use App\Support\BusinessInsightArchiver;
 use App\Support\BusinessInsightDocumentRenderer;
+use App\Support\DeviceUptimeAnalyzer;
 use App\Support\SecurityScanDailySummaryBuilder;
 use App\Support\WindowsHostReportRenderer;
 use Illuminate\Database\Eloquent\Model;
@@ -68,6 +69,7 @@ class UpdateMonthlyMonitoringReport
                 'activity_summary' => $this->activitySummaryFor($source, $periodStart, $periodEnd),
                 'presence_summary' => $this->presenceSummaryFor($source, $periodStart, $periodEnd),
                 'security_scan_summary' => $this->securityScanSummaryFor($customer, $periodStart, $periodEnd),
+                'device_uptime_summary' => $this->deviceUptimeSummaryFor($source, $periodStart, $periodEnd),
             ]);
         }
 
@@ -114,6 +116,10 @@ class UpdateMonthlyMonitoringReport
             $presence = $this->presenceSummaryFor($source, $periodStart, $periodEnd);
             if ($presence !== null) {
                 $changes['presence_summary'] = $presence;
+            }
+            $deviceUptime = $this->deviceUptimeSummaryFor($source, $periodStart, $periodEnd);
+            if ($deviceUptime !== null) {
+                $changes['device_uptime_summary'] = $deviceUptime;
             }
             // A differenza degli altri riepiloghi (calcolati da UNA sorgente
             // alla volta), questo si ricalcola sempre sull'INTERO cliente:
@@ -167,6 +173,7 @@ class UpdateMonthlyMonitoringReport
         $securitySummary = null;
         $activitySummary = null;
         $presenceSummary = null;
+        $deviceUptimeSummary = null;
 
         if ($latestAudit) {
             $html .= $this->sourceHtml($latestAudit, $report->period_start, $report->period_end);
@@ -198,6 +205,10 @@ class UpdateMonthlyMonitoringReport
             if ($presence !== null) {
                 $presenceSummary = $presence;
             }
+            $deviceUptime = $this->deviceUptimeSummaryFor($machineReport, $report->period_start, $report->period_end);
+            if ($deviceUptime !== null) {
+                $deviceUptimeSummary = $deviceUptime;
+            }
         }
 
         $report->update([
@@ -206,6 +217,7 @@ class UpdateMonthlyMonitoringReport
             'security_summary' => $securitySummary,
             'activity_summary' => $activitySummary,
             'presence_summary' => $presenceSummary,
+            'device_uptime_summary' => $deviceUptimeSummary,
             'security_scan_summary' => $this->securityScanSummaryFor($customer, $report->period_start, $report->period_end),
             'source_data' => ['sources' => $sources],
             'status' => 'draft',
@@ -553,6 +565,77 @@ class UpdateMonthlyMonitoringReport
         }
 
         return $this->hostReportRenderer->presenceByUser($payload);
+    }
+
+    /**
+     * Fase 3 "Nuovi controlli PC" (15/09/2026): ore medie di accensione +
+     * spegnimenti anomali per PC - dato orientato al DISPOSITIVO, quindi
+     * MAI dietro `presence_tracking_enabled` (quello è "controllo ore"
+     * delle PERSONE, un concetto diverso: un cliente può voler sapere se
+     * i suoi PC si spengono in modo anomalo anche senza voler tracciare
+     * chi li usa). Nessuna chiamata Zabbix qui: gli Event ID 6005/6006/
+     * 6008 arrivano dal registro Security locale letto da
+     * windows_activity.ps1, già dentro ogni MachineReport - vedi
+     * DeviceUptimeAnalyzer.
+     *
+     * @return array{details: list<array<string, mixed>>}|null
+     */
+    private function deviceUptimeSummaryFor(Model $source, Carbon $periodStart, Carbon $periodEnd): ?array
+    {
+        if (! $source instanceof MachineReport) {
+            return null;
+        }
+
+        $events = $this->mergedDeviceEventsPayload($source->customer_id, $periodStart, $periodEnd);
+        if ($events === []) {
+            return null;
+        }
+
+        $details = app(DeviceUptimeAnalyzer::class)->summarize($events, $periodStart, $periodEnd);
+
+        return $details === [] ? null : ['details' => $details];
+    }
+
+    /**
+     * Unisce gli eventi avvio/spegnimento (Type boot/shutdown/
+     * unexpected_shutdown - Event ID 6005/6006/6008) di TUTTE le macchine
+     * del cliente nel periodo, stesso identico principio già usato da
+     * mergedUserActivityPayload() per le sessioni utente (un report
+     * arriva da UN SOLO PC, va unito con gli altri per avere il quadro
+     * del cliente): dedup per (PC, tipo, orario), tenendo la versione più
+     * recente in caso di conflitto. Stessa ottimizzazione query
+     * (JSON_EXTRACT + cursor() invece di caricare l'intero payload) già
+     * applicata a mergedUserActivityPayload() dopo il problema di memoria
+     * risolto sulla stessa colonna.
+     *
+     * @return list<array<string, mixed>>
+     */
+    private function mergedDeviceEventsPayload(int $customerId, Carbon $periodStart, Carbon $periodEnd): array
+    {
+        $reports = MachineReport::query()
+            ->where('customer_id', $customerId)
+            ->whereBetween('generated_at', [$periodStart, $periodEnd])
+            ->orderBy('generated_at')
+            ->selectRaw("JSON_EXTRACT(payload, '$.data.user_activity.events') as user_activity_events_json")
+            ->cursor();
+
+        $wantedTypes = ['boot', 'shutdown', 'unexpected_shutdown'];
+        $eventsByKey = [];
+        foreach ($reports as $report) {
+            $events = json_decode((string) $report->user_activity_events_json, true) ?? [];
+            if (! is_array($events)) {
+                continue;
+            }
+            foreach ($events as $event) {
+                if (! is_array($event) || ! in_array($event['Type'] ?? null, $wantedTypes, true)) {
+                    continue;
+                }
+                $key = ($event['Computer'] ?? '').'|'.$event['Type'].'|'.($event['Time'] ?? '');
+                $eventsByKey[$key] = $event;
+            }
+        }
+
+        return array_values($eventsByKey);
     }
 
     /**

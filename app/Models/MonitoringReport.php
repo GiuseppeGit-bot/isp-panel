@@ -28,7 +28,7 @@ class MonitoringReport extends Model
         // silenzio, non salvato affatto (bug reale trovato testando
         // davvero).
         'pc_status_summary', 'security_summary', 'activity_summary', 'presence_summary', 'network_devices_summary',
-        'security_scan_summary',
+        'security_scan_summary', 'device_uptime_summary',
         'raw_data_archive_path', 'raw_data_archived_at',
     ];
 
@@ -44,6 +44,7 @@ class MonitoringReport extends Model
             'presence_summary' => 'array',
             'network_devices_summary' => 'array',
             'security_scan_summary' => 'array',
+            'device_uptime_summary' => 'array',
             'raw_data_archived_at' => 'datetime',
         ];
     }

@@ -179,7 +179,7 @@ Il commit `0580922` interviene su:
 `[x]` **Già completata** — vedi Fase 5 sopra (commit `5c2fe34`). Non è più una fase futura: se serve altro lavoro su questo toggle (es. UI di configurazione più ricca, toggle anche per `presence` separatamente da `digital_activity`), va aperta come una nuova voce, non riaprendo questa.
 
 ### Prossima Fase C — Nuovi controlli PC
-`[ ]` Da fare — **analisi già completata in questa sessione (nessun codice toccato)**, risultato completo nella chat di questa sessione; riassunto qui per chi non ce l'ha:
+`[!]` **In corso** — sotto-fase 1 (aggregazione Laravel di uptime/spegnimenti anomali, nessuna modifica al bot) completata; sotto-fasi 2-3 (velocità rete, bot) non ancora iniziate. Riassunto dell'analisi originale per chi non ce l'ha:
 
 | Controllo | Stato dati | Nota |
 |---|---|---|
@@ -187,11 +187,17 @@ Il commit `0580922` interviene su:
 | Spegnimenti anomali | `[!]` eventi grezzi già presenti (`EventId 6008`, `Type: 'unexpected_shutdown'`) dentro `data.user_activity.events[]`, ma **nessun codice Laravel li legge/aggrega** | serve solo aggregazione lato Laravel, **nessuna modifica al bot** |
 | Velocità scheda di rete | `[!]` disponibile parzialmente via Zabbix (`net.if.speed[...]`) ma **oggi scartata** prima di arrivare alla vista (`WindowsHostReportRenderer::healthRow()` non la include); **assente del tutto** nella pipeline nuova | serve modifica **sia** al bot (`monitor-local.ps1` → aggiungere lettura `Win32_NetworkAdapter`/`Get-NetAdapter`) **sia** a Laravel (includere il campo, correggere la formattazione forzata in Gbps per distinguere 1 Gbps/100 Mbps) |
 
-Prossimi passi quando autorizzato ad implementare:
-1. aggregazione eventi 6005/6006/6008 lato Laravel (uptime + spegnimenti anomali) — nessuna modifica al bot;
-2. smettere di scartare `network_speed` già calcolato per i clienti Zabbix + correggere la formattazione;
-3. aggiungere lettura velocità/nome scheda di rete a `monitor-local.ps1` per la pipeline nuova;
-4. disegnare il layout nella preview locale (Fase D) prima di toccare il report reale.
+Stato dei passi:
+1. `[x]` **Fatto** (15/09/2026) — aggregazione eventi 6005/6006/6008 lato Laravel, nessuna modifica al bot:
+   - nuova classe `App\Support\DeviceUptimeAnalyzer` (accoppia avvio→spegnimento per PC, stesso principio di `Add-WifireClosedSession` in `windows_activity.ps1` ma applicato al dispositivo invece che alla sessione utente; conta gli spegnimenti anomali anche senza un avvio noto nella finestra osservata);
+   - nuova colonna `monitoring_reports.device_uptime_summary` (json, migrazione `2026_09_15_070513_...`), stesso pattern fisso di `pc_status_summary`/`presence_summary` (mai dentro l'HTML modificabile);
+   - `UpdateMonthlyMonitoringReport::deviceUptimeSummaryFor()` + `mergedDeviceEventsPayload()` (merge degli eventi di TUTTE le macchine del cliente nel periodo, stesso principio già usato per le sessioni utente - `JSON_EXTRACT`+`cursor()`, stessa ottimizzazione già applicata dopo il fix memoria);
+   - **deliberatamente NON dietro `presence_tracking_enabled`**: è un dato di dispositivo, non di persona - un cliente può volerlo anche con "controllo ore" disattivato;
+   - **nessuna vista aggiornata** (Blade non toccato, per scelta esplicita - il dato è calcolato e salvato ma non ancora mostrato da nessuna parte, né nel report reale né nella preview);
+   - test: `tests/Unit/DeviceUptimeAnalyzerTest.php` (10, algoritmo puro) + `tests/Feature/DeviceUptimeSummaryTest.php` (4, wiring end-to-end via `MachineReport`).
+2. `[ ]` smettere di scartare `network_speed` già calcolato per i clienti Zabbix + correggere la formattazione;
+3. `[ ]` aggiungere lettura velocità/nome scheda di rete a `monitor-local.ps1` per la pipeline nuova;
+4. `[ ]` disegnare il layout nella preview locale (Fase D) prima di toccare il report reale — **per tutti e 3 i controlli**, incluso quello già calcolato al punto 1 (i dati esistono ma non sono ancora visibili da nessuna parte).
 
 ### Prossima Fase D — Layout definitivo tramite preview locale
 `[ ]` Processo da seguire per ogni nuova sezione grafica (non una singola attività da chiudere una volta sola):
