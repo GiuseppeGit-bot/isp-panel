@@ -31,6 +31,7 @@ import socket
 import subprocess
 import sys
 import tempfile
+import time
 import tkinter as tk
 import urllib.error
 import urllib.request
@@ -47,6 +48,7 @@ TASK_NAME = "Wifire ADMonitor Agent"
 INSTALL_DIR = Path(os.environ.get("ProgramFiles", r"C:\Program Files")) / "WifireAgent"
 STATE_DIR = Path(os.environ.get("ProgramData", r"C:\ProgramData")) / "WifireAgent"
 CREATE_NO_WINDOW = getattr(subprocess, "CREATE_NO_WINDOW", 0)
+UPDATE_COPY_BACKOFF_SECONDS = [1, 2, 3, 5, 8]
 
 
 def is_admin() -> bool:
@@ -309,6 +311,42 @@ def _script_name_from_existing_task() -> str | None:
         return None
 
 
+def _end_existing_agent_processes() -> None:
+    """Ferma eventuali WifireAgent.exe rimasti attivi prima della copia.
+
+    Best-effort: un update non deve fallire solo perché il task non esiste
+    o perché taskkill non trova processi, ma deve comunque provare a
+    liberare il file installato prima di sovrascriverlo.
+    """
+    subprocess.run(
+        ["schtasks.exe", "/End", "/TN", TASK_NAME],
+        check=False, capture_output=True, creationflags=CREATE_NO_WINDOW,
+    )
+    subprocess.run(
+        ["taskkill.exe", "/IM", "WifireAgent.exe", "/F"],
+        check=False, capture_output=True, creationflags=CREATE_NO_WINDOW,
+    )
+
+
+def _copy_agent_with_retry(agent_source: Path, installed_exe: Path) -> tuple[bool, str]:
+    last_error = ""
+
+    for attempt, delay in enumerate(UPDATE_COPY_BACKOFF_SECONDS, start=1):
+        try:
+            shutil.copyfile(agent_source, installed_exe)
+            return True, f"Copia agente completata al tentativo {attempt}."
+        except OSError as exc:
+            last_error = str(exc)
+            print(
+                f"Tentativo copia agente {attempt}/{len(UPDATE_COPY_BACKOFF_SECONDS)} fallito: {last_error}",
+                file=sys.stderr,
+            )
+            if attempt < len(UPDATE_COPY_BACKOFF_SECONDS):
+                time.sleep(delay)
+
+    return False, f"Copia WifireAgent.exe fallita dopo {len(UPDATE_COPY_BACKOFF_SECONDS)} tentativi: {last_error}"
+
+
 def perform_update() -> tuple[bool, str]:
     """Modalità --update-only (16/09/2026, richiesto esplicitamente dopo
     aver scoperto che wifire-agent-install.ps1 non aggiorna mai i client
@@ -339,8 +377,9 @@ def perform_update() -> tuple[bool, str]:
         return False, f"Errore interno: agente non trovato nel pacchetto ({agent_source})."
 
     installed_exe = INSTALL_DIR / "WifireAgent.exe"
+    bundled_hash = _sha256(agent_source)
 
-    if installed_exe.exists() and _sha256(installed_exe) == _sha256(agent_source):
+    if installed_exe.exists() and _sha256(installed_exe) == bundled_hash:
         return True, "Agente già aggiornato: nessuna modifica necessaria."
 
     try:
@@ -350,21 +389,27 @@ def perform_update() -> tuple[bool, str]:
         # l'istanza eventualmente in corso prima di sovrascrivere l'exe
         # (best-effort: se non sta girando, /End fallisce silenziosamente,
         # non è un errore da bloccare l'aggiornamento per questo).
-        subprocess.run(
-            ["schtasks.exe", "/End", "/TN", TASK_NAME],
-            check=False, capture_output=True, creationflags=CREATE_NO_WINDOW,
-        )
+        _end_existing_agent_processes()
 
-        shutil.copyfile(agent_source, installed_exe)
+        copied, copy_message = _copy_agent_with_retry(agent_source, installed_exe)
+        if not copied:
+            return False, copy_message
+
+        installed_hash = _sha256(installed_exe)
+        if installed_hash != bundled_hash:
+            return False, (
+                "Aggiornamento fallito: SHA256 post-copia non coincide "
+                f"(installato={installed_hash}, bundled={bundled_hash})."
+            )
 
         # register_scheduled_task() è già idempotente (schtasks /Create /F,
         # vedi commento sopra) - richiamarla qui aggiorna anche il
         # percorso/gli argomenti dell'attività se fossero mai cambiati,
         # senza bisogno di un ramo di codice separato "solo aggiorna task".
-        script_name = _script_name_from_existing_task() or "monitor.ps1"
+        script_name = _script_name_from_existing_task() or "monitor-local.ps1"
         register_scheduled_task(installed_exe, script_name)
 
-        return True, "Agente aggiornato: nuova versione di WifireAgent.exe installata."
+        return True, f"Agente aggiornato: nuova versione di WifireAgent.exe installata. {copy_message} Task ricreato con {script_name}."
     except subprocess.CalledProcessError as exc:
         detail = exc.stderr.decode("utf-8", errors="replace") if exc.stderr else str(exc)
         return False, f"Errore durante l'aggiornamento dell'attività pianificata: {detail}"

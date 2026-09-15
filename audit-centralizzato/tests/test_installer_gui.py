@@ -223,20 +223,27 @@ class InstallerGuiTest(unittest.TestCase):
                  patch("src.installer_gui.write_secure_config") as write_config, \
                  patch("src.installer_gui.register_scheduled_task") as register_task, \
                  patch("src.installer_gui._script_name_from_existing_task", return_value="monitor-local.ps1"), \
-                 patch("src.installer_gui.subprocess.run", return_value=Mock(returncode=0)) as run:
+                 patch("src.installer_gui.subprocess.run", return_value=Mock(returncode=0)) as run, \
+                 patch("src.installer_gui.time.sleep") as sleep:
                 success, message = perform_update()
 
             self.assertTrue(success)
             self.assertIn("aggiornato", message)
+            self.assertIn("Task ricreato con monitor-local.ps1", message)
             self.assertEqual(installed_exe.read_bytes(), b"new-agent-bytes-with-linkspeed-fix")
             # config.json non toccato - stesso identico contenuto di prima.
             self.assertEqual(config_path.read_text(encoding="utf-8"), '{"api_token_protected": "unchanged"}')
             enroll.assert_not_called()
             write_config.assert_not_called()
             register_task.assert_called_once_with(installed_exe, "monitor-local.ps1")
+            sleep.assert_not_called()
             # L'attività viene fermata (best-effort) prima di sovrascrivere l'exe.
             run.assert_any_call(
                 ["schtasks.exe", "/End", "/TN", TASK_NAME],
+                check=False, capture_output=True, creationflags=run.call_args_list[0].kwargs["creationflags"],
+            )
+            run.assert_any_call(
+                ["taskkill.exe", "/IM", "WifireAgent.exe", "/F"],
                 check=False, capture_output=True, creationflags=run.call_args_list[0].kwargs["creationflags"],
             )
 
@@ -289,8 +296,163 @@ class InstallerGuiTest(unittest.TestCase):
             self.assertEqual(config_path.read_text(encoding="utf-8"), '{"api_token_protected": "unchanged"}')
             enroll.assert_not_called()
             write_config.assert_not_called()
-            # Nessuna attività esistente da cui rileggere lo script - fallback al default.
-            register_task.assert_called_once_with(install_dir / "WifireAgent.exe", "monitor.ps1")
+            # Nessuna attività esistente da cui rileggere lo script - fallback moderno per PC normali.
+            register_task.assert_called_once_with(install_dir / "WifireAgent.exe", "monitor-local.ps1")
+
+    def test_update_only_falls_back_to_monitor_local_when_existing_task_is_unreadable(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            state_dir = Path(tmp) / "state"
+            state_dir.mkdir()
+            (state_dir / "config.json").write_text('{"api_token_protected": "unchanged"}', encoding="utf-8")
+
+            install_dir = Path(tmp) / "install"
+            install_dir.mkdir()
+            (install_dir / "WifireAgent.exe").write_bytes(b"old-agent")
+            bundled_exe = Path(tmp) / "bundled" / "WifireAgent.exe"
+            bundled_exe.parent.mkdir()
+            bundled_exe.write_bytes(b"new-agent")
+
+            with patch("src.installer_gui.STATE_DIR", state_dir), \
+                 patch("src.installer_gui.INSTALL_DIR", install_dir), \
+                 patch("src.installer_gui.bundled_agent_path", return_value=bundled_exe), \
+                 patch("src.installer_gui._script_name_from_existing_task", return_value=None), \
+                 patch("src.installer_gui.register_scheduled_task") as register_task, \
+                 patch("src.installer_gui.subprocess.run", return_value=Mock(returncode=0)):
+                success, message = perform_update()
+
+            self.assertTrue(success)
+            self.assertIn("monitor-local.ps1", message)
+            register_task.assert_called_once_with(install_dir / "WifireAgent.exe", "monitor-local.ps1")
+
+    def test_update_only_never_uses_monitor_ps1_as_fallback_when_task_is_unreadable(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            state_dir = Path(tmp) / "state"
+            state_dir.mkdir()
+            (state_dir / "config.json").write_text('{"api_token_protected": "unchanged"}', encoding="utf-8")
+
+            install_dir = Path(tmp) / "install"
+            install_dir.mkdir()
+            (install_dir / "WifireAgent.exe").write_bytes(b"old-agent")
+            bundled_exe = Path(tmp) / "bundled" / "WifireAgent.exe"
+            bundled_exe.parent.mkdir()
+            bundled_exe.write_bytes(b"new-agent")
+
+            with patch("src.installer_gui.STATE_DIR", state_dir), \
+                 patch("src.installer_gui.INSTALL_DIR", install_dir), \
+                 patch("src.installer_gui.bundled_agent_path", return_value=bundled_exe), \
+                 patch("src.installer_gui._script_name_from_existing_task", return_value=None), \
+                 patch("src.installer_gui.register_scheduled_task") as register_task, \
+                 patch("src.installer_gui.subprocess.run", return_value=Mock(returncode=0)):
+                success, _ = perform_update()
+
+            self.assertTrue(success)
+            self.assertNotEqual(register_task.call_args.args[1], "monitor.ps1")
+
+    def test_update_only_retries_copy_when_the_file_is_temporarily_locked(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            state_dir = Path(tmp) / "state"
+            state_dir.mkdir()
+            config_path = state_dir / "config.json"
+            config_path.write_text('{"api_token_protected": "unchanged"}', encoding="utf-8")
+
+            install_dir = Path(tmp) / "install"
+            install_dir.mkdir()
+            installed_exe = install_dir / "WifireAgent.exe"
+            installed_exe.write_bytes(b"old-agent")
+            bundled_exe = Path(tmp) / "bundled" / "WifireAgent.exe"
+            bundled_exe.parent.mkdir()
+            bundled_exe.write_bytes(b"new-agent")
+
+            attempts = {"count": 0}
+
+            def flaky_copyfile(source: Path, destination: Path) -> Path:
+                attempts["count"] += 1
+                if attempts["count"] < 3:
+                    raise PermissionError("file in uso")
+                destination.write_bytes(source.read_bytes())
+                return destination
+
+            with patch("src.installer_gui.STATE_DIR", state_dir), \
+                 patch("src.installer_gui.INSTALL_DIR", install_dir), \
+                 patch("src.installer_gui.bundled_agent_path", return_value=bundled_exe), \
+                 patch("src.installer_gui.shutil.copyfile", side_effect=flaky_copyfile), \
+                 patch("src.installer_gui.time.sleep") as sleep, \
+                 patch("src.installer_gui.register_scheduled_task") as register_task, \
+                 patch("src.installer_gui._script_name_from_existing_task", return_value="monitor-local.ps1"), \
+                 patch("src.installer_gui.subprocess.run", return_value=Mock(returncode=0)):
+                success, message = perform_update()
+
+            self.assertTrue(success)
+            self.assertIn("tentativo 3", message)
+            self.assertEqual(installed_exe.read_bytes(), b"new-agent")
+            self.assertEqual(config_path.read_text(encoding="utf-8"), '{"api_token_protected": "unchanged"}')
+            self.assertEqual(sleep.call_count, 2)
+            sleep.assert_any_call(1)
+            sleep.assert_any_call(2)
+            register_task.assert_called_once_with(installed_exe, "monitor-local.ps1")
+
+    def test_update_only_returns_an_error_when_copy_never_succeeds(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            state_dir = Path(tmp) / "state"
+            state_dir.mkdir()
+            config_path = state_dir / "config.json"
+            config_path.write_text('{"api_token_protected": "unchanged"}', encoding="utf-8")
+
+            install_dir = Path(tmp) / "install"
+            install_dir.mkdir()
+            installed_exe = install_dir / "WifireAgent.exe"
+            installed_exe.write_bytes(b"old-agent")
+            bundled_exe = Path(tmp) / "bundled" / "WifireAgent.exe"
+            bundled_exe.parent.mkdir()
+            bundled_exe.write_bytes(b"new-agent")
+
+            with patch("src.installer_gui.STATE_DIR", state_dir), \
+                 patch("src.installer_gui.INSTALL_DIR", install_dir), \
+                 patch("src.installer_gui.bundled_agent_path", return_value=bundled_exe), \
+                 patch("src.installer_gui.shutil.copyfile", side_effect=PermissionError("file in uso")), \
+                 patch("src.installer_gui.time.sleep") as sleep, \
+                 patch("src.installer_gui.register_scheduled_task") as register_task, \
+                 patch("src.installer_gui.subprocess.run", return_value=Mock(returncode=0)):
+                success, message = perform_update()
+
+            self.assertFalse(success)
+            self.assertIn("fallita dopo 5 tentativi", message)
+            self.assertEqual(installed_exe.read_bytes(), b"old-agent")
+            self.assertEqual(config_path.read_text(encoding="utf-8"), '{"api_token_protected": "unchanged"}')
+            self.assertEqual(sleep.call_count, 4)
+            register_task.assert_not_called()
+
+    def test_update_only_returns_an_error_when_the_post_copy_hash_does_not_match(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            state_dir = Path(tmp) / "state"
+            state_dir.mkdir()
+            config_path = state_dir / "config.json"
+            config_path.write_text('{"api_token_protected": "unchanged"}', encoding="utf-8")
+
+            install_dir = Path(tmp) / "install"
+            install_dir.mkdir()
+            installed_exe = install_dir / "WifireAgent.exe"
+            installed_exe.write_bytes(b"old-agent")
+            bundled_exe = Path(tmp) / "bundled" / "WifireAgent.exe"
+            bundled_exe.parent.mkdir()
+            bundled_exe.write_bytes(b"new-agent")
+
+            def corrupting_copyfile(source: Path, destination: Path) -> Path:
+                destination.write_bytes(b"corrupted-agent")
+                return destination
+
+            with patch("src.installer_gui.STATE_DIR", state_dir), \
+                 patch("src.installer_gui.INSTALL_DIR", install_dir), \
+                 patch("src.installer_gui.bundled_agent_path", return_value=bundled_exe), \
+                 patch("src.installer_gui.shutil.copyfile", side_effect=corrupting_copyfile), \
+                 patch("src.installer_gui.register_scheduled_task") as register_task, \
+                 patch("src.installer_gui.subprocess.run", return_value=Mock(returncode=0)):
+                success, message = perform_update()
+
+            self.assertFalse(success)
+            self.assertIn("SHA256 post-copia non coincide", message)
+            self.assertEqual(config_path.read_text(encoding="utf-8"), '{"api_token_protected": "unchanged"}')
+            register_task.assert_not_called()
 
     @patch("src.installer_gui.perform_update")
     @patch("src.installer_gui.is_admin", return_value=True)
