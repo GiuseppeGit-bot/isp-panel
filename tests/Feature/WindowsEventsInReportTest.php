@@ -11,15 +11,17 @@ use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
 
 /**
- * Fase 3 "Nuovi controlli PC" (15/09/2026, aggiunta): "Eventi Windows da
- * verificare" deve comparire dentro "Dettagli tecnici" (PC-oriented, MAI
- * nella sezione attività utenti), con terminologia prudente.
+ * Fase 3 "Nuovi controlli PC" (15/09/2026, correzione): "Eventi Windows da
+ * verificare"/"Spegnimenti anomali"/"Ore accensione"/"Velocità rete" sono
+ * ora colonne della tabella "Salute PC" dentro "Dettagli tecnici"
+ * (PC-oriented, MAI nella sezione attività utenti) - non più una sezione
+ * separata. Ogni cella importante è cliccabile (popup Assistente Wi-Fire).
  */
 class WindowsEventsInReportTest extends TestCase
 {
     use RefreshDatabase;
 
-    public function test_windows_events_table_appears_in_the_print_view_when_anomalies_are_present(): void
+    private function reportHtmlFor(array $events): string
     {
         $customer = Customer::factory()->create();
         $machine = Machine::query()->create([
@@ -33,10 +35,7 @@ class WindowsEventsInReportTest extends TestCase
                 'hostname' => 'WIN-CRASH',
                 'data' => [
                     'zabbix_hosts' => [], 'zabbix_problems' => [],
-                    'user_activity' => ['status' => 'available', 'sessions' => [], 'events' => [
-                        ['Computer' => 'WIN-CRASH', 'Type' => 'boot', 'Time' => now()->startOfMonth()->addHours(8)->toIso8601String()],
-                        ['Computer' => 'WIN-CRASH', 'Type' => 'unexpected_shutdown', 'Time' => now()->startOfMonth()->addHours(9)->toIso8601String()],
-                    ]],
+                    'user_activity' => ['status' => 'available', 'sessions' => [], 'events' => $events],
                 ],
             ],
             'generated_at' => now(),
@@ -44,17 +43,26 @@ class WindowsEventsInReportTest extends TestCase
 
         $report = MonitoringReport::query()->where('customer_id', $customer->id)->sole();
         $data = app(BusinessInsightDocumentRenderer::class)->compose($report);
-        $html = view('monitoring-reports.print', array_merge(['report' => $report], $data))->render();
 
-        $this->assertStringContainsString('Eventi Windows da verificare', $html);
-        $this->assertStringContainsString('WIN-CRASH', $html);
-        $this->assertStringContainsString('Spegnimento anomalo', $html);
-        // Terminologia prudente: mai un giudizio assoluto.
-        $this->assertStringNotContainsString('PC guasto', $html);
-        $this->assertStringNotContainsString('errore certo', $html);
+        return view('monitoring-reports.print', array_merge(['report' => $report], $data))->render();
     }
 
-    public function test_windows_events_table_is_absent_when_there_are_no_boot_shutdown_events(): void
+    public function test_the_health_table_shows_the_new_columns_and_the_pc_name(): void
+    {
+        $html = $this->reportHtmlFor([
+            ['Computer' => 'WIN-CRASH', 'Type' => 'boot', 'Time' => now()->startOfMonth()->addHours(8)->toIso8601String()],
+            ['Computer' => 'WIN-CRASH', 'Type' => 'unexpected_shutdown', 'Time' => now()->startOfMonth()->addHours(9)->toIso8601String()],
+        ]);
+
+        $this->assertStringContainsString('id="pc-health-table"', $html);
+        $this->assertStringContainsString('>Ore accensione<', $html);
+        $this->assertStringContainsString('>Spegnimenti anomali<', $html);
+        $this->assertStringContainsString('>Eventi Windows<', $html);
+        $this->assertStringContainsString('>Velocità rete<', $html);
+        $this->assertStringContainsString('WIN-CRASH', $html);
+    }
+
+    public function test_a_pc_without_boot_shutdown_events_shows_data_not_available_on_the_new_columns(): void
     {
         $customer = Customer::factory()->create();
         $machine = Machine::query()->create([
@@ -64,7 +72,9 @@ class WindowsEventsInReportTest extends TestCase
         MachineReport::query()->create([
             'customer_id' => $customer->id,
             'machine_id' => $machine->id,
-            'payload' => ['hostname' => 'WIN-PLAIN', 'data' => ['zabbix_hosts' => [], 'zabbix_problems' => []]],
+            'payload' => ['hostname' => 'WIN-PLAIN', 'data' => ['zabbix_hosts' => [
+                ['hostid' => '1', 'host' => 'WIN-PLAIN', 'interfaces' => [['ip' => '10.0.0.5', 'type' => '1']], 'metrics' => ['disk_free_percent' => 50.0, 'ram_used_percent' => 30.0, 'cpu_used_percent' => 10.0]],
+            ], 'zabbix_problems' => []]],
             'generated_at' => now(),
         ]);
 
@@ -72,82 +82,81 @@ class WindowsEventsInReportTest extends TestCase
         $data = app(BusinessInsightDocumentRenderer::class)->compose($report);
         $html = view('monitoring-reports.print', array_merge(['report' => $report], $data))->render();
 
-        // Non il testo "Eventi Windows da verificare" in generale (compare
-        // comunque come etichetta nella regola JS del Tutorial, sempre
-        // presente nel markup) - la TABELLA vera e propria non deve
-        // esistere quando non c'è nulla da mostrare.
-        $this->assertStringNotContainsString('id="windows-events-table"', $html);
+        $pc = collect($report->pc_status_summary['details'])->firstOrFail();
+        $this->assertSame('nd', $pc['uptime_tier']);
+        $this->assertNull($pc['abnormal_shutdowns']);
+        $this->assertNull($pc['windows_events']);
+        $this->assertStringContainsString('Dato non disponibile', $html);
     }
 
     /**
-     * Il dato è di DISPOSITIVO: deve comparire dentro "Dettagli tecnici",
-     * non dentro la tabella/modal "Attività PC" (attività utenti).
+     * Terminologia prudente (richiesta esplicitamente): mai un giudizio
+     * assoluto, anche con più spegnimenti anomali nel periodo.
      */
-    public function test_windows_events_appear_in_technical_details_not_in_the_user_activity_section(): void
+    public function test_wording_stays_prudent_even_with_repeated_anomalies(): void
     {
-        $customer = Customer::factory()->create();
-        $machine = Machine::query()->create([
-            'customer_id' => $customer->id, 'machine_id' => 'win-crash', 'hostname' => 'WIN-CRASH', 'platform' => 'windows',
+        $html = $this->reportHtmlFor([
+            ['Computer' => 'WIN-CRASH', 'Type' => 'boot', 'Time' => now()->startOfMonth()->addDays(1)->addHours(8)->toIso8601String()],
+            ['Computer' => 'WIN-CRASH', 'Type' => 'unexpected_shutdown', 'Time' => now()->startOfMonth()->addDays(1)->addHours(9)->toIso8601String()],
+            ['Computer' => 'WIN-CRASH', 'Type' => 'boot', 'Time' => now()->startOfMonth()->addDays(2)->addHours(8)->toIso8601String()],
+            ['Computer' => 'WIN-CRASH', 'Type' => 'unexpected_shutdown', 'Time' => now()->startOfMonth()->addDays(2)->addHours(9)->toIso8601String()],
+            ['Computer' => 'WIN-CRASH', 'Type' => 'boot', 'Time' => now()->startOfMonth()->addDays(3)->addHours(8)->toIso8601String()],
+            ['Computer' => 'WIN-CRASH', 'Type' => 'unexpected_shutdown', 'Time' => now()->startOfMonth()->addDays(3)->addHours(9)->toIso8601String()],
         ]);
 
-        MachineReport::query()->create([
-            'customer_id' => $customer->id,
-            'machine_id' => $machine->id,
-            'payload' => [
-                'hostname' => 'WIN-CRASH',
-                'data' => [
-                    'zabbix_hosts' => [], 'zabbix_problems' => [],
-                    'user_activity' => ['status' => 'available', 'sessions' => [], 'events' => [
-                        ['Computer' => 'WIN-CRASH', 'Type' => 'boot', 'Time' => now()->startOfMonth()->addHours(8)->toIso8601String()],
-                        ['Computer' => 'WIN-CRASH', 'Type' => 'unexpected_shutdown', 'Time' => now()->startOfMonth()->addHours(9)->toIso8601String()],
-                    ]],
-                ],
-            ],
-            'generated_at' => now(),
-        ]);
+        $this->assertStringNotContainsString('PC guasto', $html);
+        $this->assertStringNotContainsString('Windows rotto', $html);
+        $this->assertStringNotContainsString('errore certo', $html);
+    }
 
-        $report = MonitoringReport::query()->where('customer_id', $customer->id)->sole();
-        $data = app(BusinessInsightDocumentRenderer::class)->compose($report);
-        $html = view('monitoring-reports.print', array_merge(['report' => $report], $data))->render();
+    /**
+     * Il dato è di DISPOSITIVO: le nuove colonne stanno dentro "Dettagli
+     * tecnici", mai dentro la modal "Attività PC" (attività utenti).
+     */
+    public function test_the_health_table_is_inside_technical_details_not_in_the_user_activity_section(): void
+    {
+        $html = $this->reportHtmlFor([
+            ['Computer' => 'WIN-CRASH', 'Type' => 'boot', 'Time' => now()->startOfMonth()->addHours(8)->toIso8601String()],
+            ['Computer' => 'WIN-CRASH', 'Type' => 'unexpected_shutdown', 'Time' => now()->startOfMonth()->addHours(9)->toIso8601String()],
+        ]);
 
         $detailsPos = strpos($html, 'id="modal-details"');
         $activityPos = strpos($html, 'id="modal-activity"');
-        $windowsEventsPos = strpos($html, 'id="windows-events-table"');
+        $healthTablePos = strpos($html, 'id="pc-health-table"');
 
         $this->assertNotFalse($detailsPos);
-        $this->assertNotFalse($windowsEventsPos);
-        $this->assertGreaterThan($detailsPos, $windowsEventsPos);
-        // Se la modal Attività PC esiste, la tabella eventi Windows non
-        // deve trovarsi al suo interno (deve stare prima, dentro Dettagli
-        // tecnici, che nel markup precede la modal Attività PC).
+        $this->assertNotFalse($healthTablePos);
+        $this->assertGreaterThan($detailsPos, $healthTablePos);
         if ($activityPos !== false) {
-            $this->assertLessThan($activityPos, $windowsEventsPos);
+            $this->assertLessThan($activityPos, $healthTablePos);
         }
     }
 
-    public function test_the_local_preview_shows_windows_events_for_the_critical_scenario(): void
+    public function test_the_local_preview_critical_scenario_shows_server_file_with_anomalies(): void
     {
         $this->app->detectEnvironment(fn () => 'local');
 
         $this->get('/dev/business-insight-preview?scenario=critical')
             ->assertOk()
-            ->assertSee('Eventi Windows da verificare', false)
-            ->assertSee('SERVER-FILE', false);
+            ->assertSee('SERVER-FILE', false)
+            ->assertSee('>Eventi Windows<', false);
     }
 
-    /**
-     * Lo scenario "regular" ha comunque un avvio/spegnimento pulito per
-     * RECEPTION-PC (nessuna modifica al bot: anche "zero anomalie" è un
-     * dato interessante da confermare) - la tabella compare, ma con stato
-     * "Regolare", MAI un'assenza silenziosa di dati.
-     */
-    public function test_the_local_preview_regular_scenario_shows_a_regular_status_with_no_anomalies(): void
+    public function test_the_local_preview_warning_scenario_shows_a_100_mbps_network_speed_example(): void
+    {
+        $this->app->detectEnvironment(fn () => 'local');
+
+        $this->get('/dev/business-insight-preview?scenario=warning')
+            ->assertOk()
+            ->assertSee('100 Mbps', false);
+    }
+
+    public function test_the_local_preview_regular_scenario_shows_a_regular_status(): void
     {
         $this->app->detectEnvironment(fn () => 'local');
 
         $this->get('/dev/business-insight-preview?scenario=regular')
             ->assertOk()
-            ->assertSee('id="windows-events-table"', false)
-            ->assertSee('Regolare', false);
+            ->assertSee('Stato regolare', false);
     }
 }

@@ -932,7 +932,11 @@ class WindowsHostReportRendererTest extends TestCase
 
         $this->assertCount(1, $unavailable);
         $this->assertSame('PC-ND', $unavailable[0]['name']);
-        $this->assertSame('Il PC non è raggiungibile: non arrivano dati da questa macchina.', $unavailable[0]['description']);
+        // Testo unificato "dati mancanti" (15/09/2026, richiesto
+        // esplicitamente) - parla solo di dati insufficienti, mai di
+        // "raggiungibilità" tecnica (linguaggio più semplice per un
+        // lettore non tecnico).
+        $this->assertSame('I dati della postazione non sono sufficienti per una valutazione completa nel periodo.', $unavailable[0]['description']);
     }
 
     public function test_activity_histogram_buckets_pcs_by_daily_average_hours(): void

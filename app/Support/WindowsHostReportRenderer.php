@@ -101,17 +101,26 @@ class WindowsHostReportRenderer
     {
         [$rated, $domainOnly] = $this->computeRated($payload);
 
+        // Testo unificato (15/09/2026, richiesto esplicitamente): "I dati
+        // della postazione non sono sufficienti per una valutazione
+        // completa nel periodo." - stesso concetto di "dati mancanti"
+        // della tabella Salute PC, sia per un PC irraggiungibile ORA sia
+        // per uno mai raggiunto (la differenza resta comunque leggibile
+        // in "Ultimo accesso": N/D per il primo caso, una data per il
+        // secondo).
+        $missingDataDescription = 'I dati della postazione non sono sufficienti per una valutazione completa nel periodo.';
+
         $unavailable = collect($rated)
             ->filter(fn (array $item): bool => $item[2] === null)
             ->map(fn (array $item): array => [
                 'name' => (string) (data_get($item[0], 'name') ?: data_get($item[0], 'host') ?: 'PC'),
-                'description' => 'Il PC non è raggiungibile: non arrivano dati da questa macchina.',
+                'description' => $missingDataDescription,
                 'last_access' => 'N/D',
             ]);
 
         return $unavailable->concat(collect($domainOnly)->map(fn (array $pc): array => [
             'name' => (string) (data_get($pc, 'Name') ?: data_get($pc, 'Host') ?: 'PC'),
-            'description' => 'Il PC non è mai stato raggiunto.',
+            'description' => $missingDataDescription,
             'last_access' => $this->formatDotNetDate(data_get($pc, 'LastLogonDate')),
         ]))->values()->all();
     }
@@ -1226,7 +1235,7 @@ class WindowsHostReportRenderer
     {
         $metrics = data_get($host, 'metrics', []);
         $interface = data_get($host, 'interfaces.0', []);
-        $description = "{$label} (rating {$score}/5). ".$this->evaluation($host, $problems);
+        $networkSpeed = data_get($metrics, 'network_speed');
 
         return [
             'name' => (string) (data_get($host, 'name') ?: data_get($host, 'host') ?: 'PC'),
@@ -1243,10 +1252,25 @@ class WindowsHostReportRenderer
             'ram_tier' => $this->ramUsedTier($this->monthlyOrInstant($metrics, 'ram_used_percent')),
             'cpu' => $this->percentOrNd($this->monthlyOrInstant($metrics, 'cpu_used_percent')),
             'cpu_tier' => $this->cpuUsedTier($this->monthlyOrInstant($metrics, 'cpu_used_percent')),
+            // Fase 3 "Nuovi controlli PC" (15/09/2026): oggi disponibile
+            // solo per i clienti con Zabbix configurato E col item
+            // net.if.speed[...] nel template (ZabbixApiService::
+            // findMetricsForHostId()) - per la pipeline nuova
+            // (monitor-local.ps1) resta "Dato non disponibile" finché il
+            // bot non viene esteso (vedi roadmap, Fase C punto 3).
+            'network_speed' => $networkSpeed ?? 'Dato non disponibile',
+            'network_speed_tier' => $this->networkSpeedTier($networkSpeed),
             'problems' => $problems === [] ? 'Non rilevati' : (string) count($problems),
             'problems_detail' => $this->problemsDetail($problems),
             'problems_tier' => $this->problemsTier($problems),
-            'description' => $description,
+            // Testo riscritto (15/09/2026, richiesto esplicitamente): SOLO
+            // condizione tecnica della postazione (disco/RAM/CPU/dati
+            // mancanti) - MAI sospensioni/inattività/presenza, quei
+            // concetti restano nella sezione "Attività PC" separata.
+            // Ore accensione/spegnimenti anomali/eventi Windows/velocità
+            // rete hanno le proprie colonne e i propri popup dedicati,
+            // non ripetuti qui per non appesantire la descrizione.
+            'description' => $this->statusDescription($score),
             'hardware' => array_filter(
                 array_intersect_key($metrics, array_flip([
                     'disk_free_gb', 'disk_total_gb', 'disk_type',
@@ -1465,6 +1489,38 @@ class WindowsHostReportRenderer
         }
 
         return (float) $percent >= 80 ? 'critical' : 'ok';
+    }
+
+    /**
+     * "Regolare" solo per una scheda gigabit (1 Gbps) - qualunque valore
+     * sotto (100 Mbps, 10 Mbps...) è "Da verificare": quasi sempre cavo/
+     * presa/porta switch non idonei, mai un guasto certo (vedi il testo
+     * del popup Assistente Wi-Fire).
+     */
+    private function networkSpeedTier(?string $formatted): string
+    {
+        if ($formatted === null) {
+            return 'nd';
+        }
+
+        return str_contains($formatted, 'Gbps') ? 'ok' : 'medium';
+    }
+
+    /**
+     * Testo esatto richiesto (Fase 3, correzione tabella Salute PC,
+     * 15/09/2026): parla SOLO della condizione tecnica della postazione
+     * (disco/RAM/CPU/dati incompleti) - MAI di sospensioni, inattività,
+     * presenza o attività della persona che la usa (quei concetti restano
+     * nella sezione "Attività PC", separata e disattivabile - vedi
+     * Customer::presence_tracking_enabled).
+     */
+    private function statusDescription(int $score): string
+    {
+        return match (true) {
+            $score === 5 => 'Le principali risorse della postazione non mostrano anomalie significative nei dati disponibili.',
+            $score === 4 => 'La postazione è operativa, ma uno o più indicatori tecnici meritano monitoraggio.',
+            default => 'La postazione presenta segnali tecnici da verificare, come risorse sotto soglia, eventi Windows o dati incompleti.',
+        };
     }
 
     // inactivityTier()/dailyAverageTier() rimossi: le colonne "Inattività"/

@@ -76,6 +76,62 @@ class DeviceUptimeAnalyzer
      *     },
      * }>
      */
+    /**
+     * Correzione Fase 3 (15/09/2026, richiesto esplicitamente): "non
+     * voglio mille sezioni nuove separate" - questi dati devono finire
+     * DENTRO la riga della tabella "Salute PC" di ciascun PC, non in una
+     * tabella a sé stante. Abbina ogni riga di $pcDetails (da
+     * WindowsHostReportRenderer::healthDetails(), chiave 'name') alla
+     * riga corrispondente di $deviceDetails (da summarize(), chiave
+     * 'computer' - lo stesso $env:COMPUTERNAME) per nome, senza
+     * distinguere maiuscole/minuscole (stessa hostname, fonti diverse:
+     * Zabbix per pc_status_summary, registro Security locale per questo).
+     * Un PC senza corrispondenza (nessun evento avvio/spegnimento
+     * raccolto per lui in questo periodo) riceve "Dato non disponibile"
+     * su ogni nuovo campo - mai un valore inventato.
+     *
+     * @param  list<array<string, mixed>>  $pcDetails  da WindowsHostReportRenderer::healthDetails()
+     * @param  list<array<string, mixed>>  $deviceDetails  da summarize()
+     * @return list<array<string, mixed>>
+     */
+    public function mergeIntoPcDetails(array $pcDetails, array $deviceDetails): array
+    {
+        $byComputer = collect($deviceDetails)->keyBy(fn (array $device): string => strtolower($device['computer']));
+
+        return collect($pcDetails)->map(function (array $pc) use ($byComputer): array {
+            $device = $byComputer->get(strtolower($pc['name'] ?? ''));
+
+            if ($device === null) {
+                return $pc + [
+                    'uptime_daily_average_hours' => null,
+                    'uptime_days_with_data' => 0,
+                    'uptime_still_on' => false,
+                    'uptime_tier' => 'nd',
+                    'abnormal_shutdowns' => null,
+                    'abnormal_shutdowns_tier' => 'nd',
+                    'windows_events' => null,
+                ];
+            }
+
+            $abnormalShutdowns = $device['abnormal_shutdowns'];
+
+            return $pc + [
+                'uptime_daily_average_hours' => $device['daily_average_hours'],
+                'uptime_days_with_data' => $device['days_with_data'],
+                'uptime_still_on' => $device['still_on'],
+                'uptime_tier' => $device['daily_average_hours'] === null ? 'nd' : 'ok',
+                'abnormal_shutdowns' => $abnormalShutdowns,
+                'abnormal_shutdowns_tier' => match (true) {
+                    $abnormalShutdowns >= self::SEVERITY_CRITICAL_FROM => 'critical',
+                    $abnormalShutdowns >= self::SEVERITY_MEDIUM_FROM => 'medium',
+                    default => 'ok',
+                },
+                'abnormal_shutdown_events' => $device['abnormal_shutdown_events'],
+                'windows_events' => $device['windows_events'],
+            ];
+        })->values()->all();
+    }
+
     public function summarize(array $events, Carbon $periodStart, Carbon $periodEnd): array
     {
         $byComputer = collect($events)

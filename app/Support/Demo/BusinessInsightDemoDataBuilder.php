@@ -136,12 +136,24 @@ class BusinessInsightDemoDataBuilder
             Carbon::parse($currentPeriodStart->endOfMonth()),
         );
 
+        // Correzione Fase 3 (15/09/2026, richiesto esplicitamente, "non
+        // voglio mille sezioni nuove separate"): stesso merge di
+        // UpdateMonthlyMonitoringReport - ore accensione/spegnimenti
+        // anomali/eventi Windows finiscono DENTRO ogni riga di
+        // pc_status_summary['details'], non in una sezione a sé, anche
+        // nella preview.
+        $pcStatusSummary = $data['pc_status_summary'];
+        $pcStatusSummary['details'] = app(DeviceUptimeAnalyzer::class)->mergeIntoPcDetails(
+            $pcStatusSummary['details'] ?? [],
+            $deviceUptimeDetails,
+        );
+
         $report = MonitoringReport::query()->create([
             'customer_id' => $customer->id,
             'period_start' => $currentPeriodStart->toDateString(),
             'period_end' => $currentPeriodStart->endOfMonth()->toDateString(),
             'status' => 'draft',
-            'pc_status_summary' => $data['pc_status_summary'],
+            'pc_status_summary' => $pcStatusSummary,
             'activity_summary' => $data['activity_summary'],
             'presence_summary' => $data['presence_summary'],
             'security_scan_summary' => $data['security_scan_summary'],

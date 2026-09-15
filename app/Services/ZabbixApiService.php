@@ -790,7 +790,11 @@ class ZabbixApiService
             'computer_name' => $hostname,
             'cpu_cores' => $number($findExact('system.cpu.num')) ?? $number($find('numberoflogicalprocessors')),
             'process_count' => $number($find('proc.num[')),
-            'network_speed' => $networkSpeed ? number_format($networkSpeed / 1_000_000_000, 1).' Gbps' : null,
+            // Fase 3 "Nuovi controlli PC" (15/09/2026, richiesto
+            // esplicitamente): prima veniva sempre forzato in Gbps (un
+            // 100 Mbps sarebbe apparso come "0.1 Gbps", illeggibile) - ora
+            // distingue davvero 1 Gbps da 100 Mbps, come richiesto.
+            'network_speed' => $this->formatNetworkSpeed($networkSpeed),
             'network_errors' => 0,
             'disk_free_gb' => $diskFree !== null ? $diskFree / 1073741824 : null,
             'disk_total_gb' => $diskTotal !== null ? $diskTotal / 1073741824 : null,
@@ -804,6 +808,25 @@ class ZabbixApiService
             'firmware_latest' => $firmwareLatest,
             'firmware_update_status' => $firmwareUpdateStatus,
         ];
+    }
+
+    /**
+     * "1,0 Gbps" per una scheda gigabit, "100 Mbps" per una più lenta -
+     * mai "0,1 Gbps" (illeggibile, richiesto esplicitamente il 15/09/2026
+     * di distinguere davvero 1 Gbps da 100 Mbps). $bitsPerSecond arriva
+     * già in bit/secondo dall'item Zabbix net.if.speed[...].
+     */
+    private function formatNetworkSpeed(?float $bitsPerSecond): ?string
+    {
+        if ($bitsPerSecond === null || $bitsPerSecond <= 0) {
+            return null;
+        }
+
+        $mbps = $bitsPerSecond / 1_000_000;
+
+        return $mbps >= 1000
+            ? number_format($mbps / 1000, 1, ',', '').' Gbps'
+            : number_format($mbps, 0, ',', '').' Mbps';
     }
 
     /** @param list<array<string, mixed>> $items */

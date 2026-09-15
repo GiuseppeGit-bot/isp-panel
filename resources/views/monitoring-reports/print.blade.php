@@ -205,19 +205,17 @@
            (vedi @media print sotto): al passaggio del mouse non serve a
            niente su carta, e non deve sparire nulla di scritto. */
         table.health-table { table-layout: auto; }
-        td.status-description {
-            font-size: 7.6pt; line-height: 1.5;
-            max-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
-        }
-        td.status-description:hover {
-            position: absolute; z-index: 5; max-width: 420px;
-            overflow: visible; text-overflow: clip; white-space: normal;
-            background: #ffffff; box-shadow: 0 2px 10px rgba(23, 26, 43, 0.18);
-        }
+        /* Correzione Fase 3 (15/09/2026, richiesto esplicitamente): niente
+           più tooltip in hover ("niente title nativo browser, niente
+           testo enorme nella cella") - la cella mostra solo un'etichetta
+           breve + un pulsante "Dettaglio" che apre il popup Assistente
+           Wi-Fire con la descrizione completa (stessa logica di ogni
+           altro campo cliccabile della tabella). */
+        td.status-description { font-size: 8pt; white-space: nowrap; }
+        .v2-print-only { display: none; }
         @media print {
-            td.status-description {
-                max-width: none; overflow: visible; text-overflow: clip; white-space: normal;
-            }
+            .v2-print-only { display: inline; }
+            td.status-description { white-space: normal; font-size: 7.6pt; line-height: 1.4; }
         }
         tbody tr:nth-child(even) td.password-expiry-critical, td.password-expiry-critical { background: #b42318; color: #ffffff; font-weight: 700; }
         tbody tr:nth-child(even) td.password-expiry-warning, td.password-expiry-warning { background: #e07b0e; color: #ffffff; font-weight: 700; }
@@ -247,6 +245,15 @@
         .v2-detail-trigger:hover { border-color: var(--brand-primary); background: #eaf2ff; transform: translateY(-1px); }
         .v2-detail-trigger span { display: inline-block; font-size: 12pt; line-height: .8; transition: transform .16s ease; }
         details[open] > .v2-detail-trigger span { transform: rotate(180deg); }
+
+        /* Pulsante compatto "· Dettaglio" per le celle della tabella
+           Salute PC che aprono il popup Assistente Wi-Fire invece di
+           mostrare tutto il testo in cella (Fase 3, correzione tabella
+           Salute PC, 15/09/2026, richiesto esplicitamente) - stesso
+           principio di .v2-detail-trigger ma più piccolo, pensato per
+           stare dentro una cella di tabella stretta. */
+        .v2-cell-detail-btn { border: 0; background: transparent; color: var(--brand-primary); font: inherit; font-size: 8pt; font-weight: 700; cursor: pointer; padding: 0; text-decoration: underline dotted; text-underline-offset: 2px; }
+        .v2-cell-detail-btn:hover { text-decoration-style: solid; }
         .pc-print-button {
             background: #ffffff; border: 1px solid #aab2c5; border-radius: 0; color: var(--brand-primary);
             cursor: pointer; font: inherit; font-size: 8pt; font-weight: 700; margin: 8px 0 0; padding: 5px 10px;
@@ -367,6 +374,11 @@
         .v2-insight-popover.v2-insight-guide { position: fixed; left: 50%; top: 50%; transform: translate(-50%, -50%); width: min(360px, calc(100vw - 32px)); }
         .v2-insight-popover h3 { margin: 0 24px 6px 0; color: #171a2b; font-size: 11pt; }
         .v2-insight-popover p { margin: 5px 0; font-size: 8.8pt; line-height: 1.4; }
+        /* Correzione Fase 3 (15/09/2026): il messaggio ora può includere un
+           dettaglio specifico per riga/PC separato da una riga vuota
+           (vedi showInsight() in v2-tutorial.blade.php) - senza
+           pre-line il browser ignorerebbe gli "a capo". */
+        .v2-insight-popover [data-insight-message] { white-space: pre-line; }
         .v2-insight-status { display: inline-block; margin: 2px 0 8px; padding: 2px 9px; border-radius: 100px; font-size: 7.5pt; font-weight: 700; letter-spacing: .02em; text-transform: uppercase; }
         .v2-insight-status-ok { background: #e3f5ea; color: #1b7a43; }
         .v2-insight-status-warning { background: #fdf1d8; color: #92620a; }
@@ -513,7 +525,7 @@
         @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation-duration: .01ms !important; animation-iteration-count: 1 !important; scroll-behavior: auto !important; transition-duration: .01ms !important; } }
         @media print {
             .v2-splash, .v2-nav, .v2-tutorial-root, .print-actions, .v2-detail-trigger,
-            .pc-print-button, .v2-insight-popover, .no-print { display: none !important; }
+            .pc-print-button, .v2-insight-popover, .no-print, .v2-cell-detail-btn { display: none !important; }
             .v2-app-shell, .document-content { max-width: none; padding: 0; }
             .v2-hero, .v2-executive, .v2-chart-card, .v2-pc-summary, .v2-technical-section { box-shadow: none; break-inside: avoid; }
             .v2-reveal { opacity: 1; transform: none; }

@@ -71,7 +71,14 @@
         // stesso vocabolario di disk_tier/ram_tier/cpu_tier) mappato su
         // 'warning' qui solo per riusare le stesse etichette/testi della
         // Tutorial (statusLabels non ha una voce "medium" a sé).
-        windows_events: { label: 'Eventi Windows da verificare', thresholds: function (v, severity) { return severity === 'critical' ? 'critical' : (severity === 'medium' ? 'warning' : 'ok'); }, messages: { ok: 'Questa voce riepiloga eventi tecnici Windows rilevati dalla postazione (spegnimenti anomali, riavvii inattesi). Nel periodo non ne risultano.', warning: 'Questa voce riepiloga eventi tecnici Windows rilevati dalla postazione. La presenza di eventi non indica necessariamente un guasto, ma può evidenziare spegnimenti non corretti o riavvii inattesi da verificare.', critical: 'Questa voce riepiloga eventi tecnici Windows rilevati dalla postazione. Il numero di eventi nel periodo richiede una verifica prioritaria.' }, actions: { ok: 'Nessuna azione necessaria.', warning: 'Controllare alimentazione, aggiornamenti, driver, stabilità del sistema e log Windows locali.', critical: 'Controllare alimentazione, UPS, driver, aggiornamenti e log Windows locali.' } },
+        windows_events: { label: 'Eventi Windows da verificare', thresholds: function (v, severity) { return severity === 'critical' ? 'critical' : (severity === 'medium' ? 'warning' : (severity === 'nd' ? 'info' : 'ok')); }, messages: { ok: 'Questa voce riepiloga eventi tecnici Windows rilevati dalla postazione (spegnimenti anomali, riavvii inattesi). Nel periodo non ne risultano.', warning: 'Questa voce riepiloga eventi tecnici Windows rilevati dalla postazione. La presenza di eventi non indica necessariamente un guasto, ma può evidenziare spegnimenti non corretti o riavvii inattesi da verificare.', critical: 'Questa voce riepiloga eventi tecnici Windows rilevati dalla postazione. Il numero di eventi nel periodo richiede una verifica prioritaria.', info: 'Il dato sugli eventi Windows non è disponibile per questa postazione nel periodo.' }, actions: { ok: 'Nessuna azione necessaria.', warning: 'Controllare alimentazione, aggiornamenti, driver, stabilità del sistema e log Windows locali.', critical: 'Controllare alimentazione, UPS, driver, aggiornamenti e log Windows locali.', info: '' } },
+        // Fase 3, correzione tabella Salute PC (15/09/2026, richiesto
+        // esplicitamente): ore accensione, spegnimenti anomali e velocità
+        // rete diventano colonne proprie della tabella - stesso
+        // meccanismo generico/specifico di active_problems e windows_events.
+        uptime_hours: { label: 'Ore accensione', thresholds: function (v, severity) { return severity === 'nd' ? 'info' : 'ok'; }, messages: { ok: 'Indica per quanto tempo la postazione risulta accesa nel periodo analizzato. È un dato tecnico sul dispositivo e non misura produttività, presenza o prestazione lavorativa.', info: 'Il dato sulle ore di accensione non è disponibile per questa postazione nel periodo.' }, actions: { ok: 'Un valore molto alto (vicino alle 24h) o molto basso rispetto all\'atteso può meritare una verifica.', info: '' } },
+        abnormal_shutdowns: { label: 'Spegnimenti anomali', thresholds: function (v, severity) { return severity === 'critical' ? 'critical' : (severity === 'medium' ? 'warning' : (severity === 'nd' ? 'info' : 'ok')); }, messages: { ok: 'Indica quante volte la postazione risulta spenta o riavviata senza una chiusura regolare di Windows nel periodo.', warning: 'Indica quante volte la postazione risulta spenta o riavviata senza una chiusura regolare di Windows nel periodo - il numero rilevato merita attenzione.', critical: 'Indica quante volte la postazione risulta spenta o riavviata senza una chiusura regolare di Windows nel periodo - il numero rilevato richiede una verifica.', info: 'Il dato sugli spegnimenti anomali non è disponibile per questa postazione nel periodo.' }, actions: { ok: 'Nessuna azione necessaria.', warning: 'Verificare alimentazione, UPS e stabilità del sistema.', critical: 'Verificare alimentazione, UPS, stabilità Windows e log locali.', info: '' } },
+        network_speed: { label: 'Velocità rete', thresholds: function (v, severity) { return severity === 'medium' ? 'warning' : (severity === 'nd' ? 'info' : 'ok'); }, messages: { ok: 'Indica la velocità di rete negoziata dalla scheda della postazione.', warning: 'Indica la velocità di rete negoziata dalla scheda della postazione - il valore rilevato è inferiore a 1 Gbps.', info: 'Il dato sulla velocità di rete non è disponibile per questa postazione nel periodo.' }, actions: { ok: 'Nessuna azione necessaria.', warning: 'Controllare cablaggio e porta switch.', info: '' } },
         status_description: { label: 'Descrizione stato', thresholds: function () { return 'info'; }, messages: { info: 'Sintesi della condizione tecnica rilevata dal monitoraggio.' }, actions: { info: 'Usarla per decidere il prossimo controllo.' } },
         recommended_action: { label: 'Prossimo controllo', thresholds: function () { return 'warning'; }, messages: { warning: 'Indicazione operativa per approfondire il dato.' }, actions: { warning: 'Verificare rete e alimentazione.' } },
         last_access: { label: 'Ultimo accesso', thresholds: function () { return 'info'; }, messages: { info: 'Ultimo momento in cui la postazione ha comunicato dati.' }, actions: { info: 'Se è vecchio, controllare alimentazione e rete.' } },
@@ -153,8 +160,16 @@
         popover.querySelector('[data-insight-status]').textContent = statusLabels[severity] || 'Informativo';
         popover.querySelector('[data-insight-status]').className = 'v2-insight-status v2-insight-status-' + severity;
         var message = rule.messages[severity] || '';
-        if (target.dataset.insightKey === 'active_problems' && target.dataset.insightDetail) {
-            message += '\n\nRilevazioni: ' + target.dataset.insightDetail;
+        // Correzione Fase 3 (15/09/2026, richiesto esplicitamente, "il
+        // popup non deve ripetere solo il testo della cella"): prima
+        // funzionava solo per "active_problems" - generalizzato a
+        // qualunque cella porti un data-insight-detail (ore accensione,
+        // spegnimenti anomali, eventi Windows, velocità rete, descrizione
+        // stato...), col testo SPECIFICO di quella riga/PC già calcolato
+        // lato Laravel (numeri, date, possibile causa, azione).
+        if (target.dataset.insightDetail) {
+            var detailPrefix = target.dataset.insightKey === 'active_problems' ? 'Rilevazioni: ' : '';
+            message += '\n\n' + detailPrefix + target.dataset.insightDetail;
         }
         popover.querySelector('[data-insight-message]').textContent = message;
         var actionText = rule.actions[severity];

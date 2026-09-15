@@ -98,10 +98,22 @@ class UpdateMonthlyMonitoringReport
             // Aggiornati SEMPRE: i grafici fissi devono restare la
             // fotografia più recente indipendentemente da cosa succede al
             // contenuto tecnico sopra.
+            // Calcolato PRIMA di pc_status_summary: correzione Fase 3
+            // (15/09/2026, richiesto esplicitamente, "non voglio mille
+            // sezioni nuove separate") - ore accensione/spegnimenti
+            // anomali/eventi Windows finiscono DENTRO ogni riga della
+            // tabella Salute PC (vedi DeviceUptimeAnalyzer::mergeIntoPcDetails()),
+            // non in una sezione a sé. device_uptime_summary resta comunque
+            // salvato per conto suo (usato anche da mergeIntoPcDetails).
+            $deviceUptime = $this->deviceUptimeSummaryFor($source, $periodStart, $periodEnd);
+            if ($deviceUptime !== null) {
+                $changes['device_uptime_summary'] = $deviceUptime;
+            }
             $summary = $this->pcStatusSummaryFor($source, $periodStart, $periodEnd);
             if ($summary !== null) {
                 $payload = $this->enrichedPayloadFor($source, $periodStart, $periodEnd);
-                $summary['details'] = $payload === null ? [] : $this->hostReportRenderer->healthDetails($payload);
+                $details = $payload === null ? [] : $this->hostReportRenderer->healthDetails($payload);
+                $summary['details'] = app(DeviceUptimeAnalyzer::class)->mergeIntoPcDetails($details, $deviceUptime['details'] ?? []);
                 $summary['unavailable'] = $payload === null ? [] : $this->hostReportRenderer->unavailableDetails($payload);
                 $changes['pc_status_summary'] = $summary;
             }
@@ -116,10 +128,6 @@ class UpdateMonthlyMonitoringReport
             $presence = $this->presenceSummaryFor($source, $periodStart, $periodEnd);
             if ($presence !== null) {
                 $changes['presence_summary'] = $presence;
-            }
-            $deviceUptime = $this->deviceUptimeSummaryFor($source, $periodStart, $periodEnd);
-            if ($deviceUptime !== null) {
-                $changes['device_uptime_summary'] = $deviceUptime;
             }
             // A differenza degli altri riepiloghi (calcolati da UNA sorgente
             // alla volta), questo si ricalcola sempre sull'INTERO cliente:
@@ -190,10 +198,19 @@ class UpdateMonthlyMonitoringReport
             }
 
             $html .= $this->sourceHtml($machineReport, $report->period_start, $report->period_end);
+            // Calcolato PRIMA di pc_status_summary, stesso motivo di execute():
+            // ore accensione/spegnimenti anomali/eventi Windows finiscono
+            // dentro ogni riga della tabella Salute PC, non in una sezione
+            // a sé (DeviceUptimeAnalyzer::mergeIntoPcDetails()).
+            $deviceUptime = $this->deviceUptimeSummaryFor($machineReport, $report->period_start, $report->period_end);
+            if ($deviceUptime !== null) {
+                $deviceUptimeSummary = $deviceUptime;
+            }
             $summary = $this->pcStatusSummaryFor($machineReport, $report->period_start, $report->period_end);
             if ($summary !== null) {
                 $payload = $this->enrichedPayloadFor($machineReport, $report->period_start, $report->period_end);
-                $summary['details'] = $payload === null ? [] : $this->hostReportRenderer->healthDetails($payload);
+                $details = $payload === null ? [] : $this->hostReportRenderer->healthDetails($payload);
+                $summary['details'] = app(DeviceUptimeAnalyzer::class)->mergeIntoPcDetails($details, $deviceUptime['details'] ?? []);
                 $summary['unavailable'] = $payload === null ? [] : $this->hostReportRenderer->unavailableDetails($payload);
                 $pcStatusSummary = $summary;
             }
@@ -204,10 +221,6 @@ class UpdateMonthlyMonitoringReport
             $presence = $this->presenceSummaryFor($machineReport, $report->period_start, $report->period_end);
             if ($presence !== null) {
                 $presenceSummary = $presence;
-            }
-            $deviceUptime = $this->deviceUptimeSummaryFor($machineReport, $report->period_start, $report->period_end);
-            if ($deviceUptime !== null) {
-                $deviceUptimeSummary = $deviceUptime;
             }
         }
 

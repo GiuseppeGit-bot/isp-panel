@@ -68,7 +68,7 @@ class BusinessInsightDemoScenarios
         $details = [
             $this->pc('RECEPTION-PC', '192.168.1.10', 5, ['60.0%', 'ok'], ['40.0%', 'ok'], ['10.0%', 'ok'], 0, 'REGOLARE (rating 5/5). Nessuna criticità rilevata.'),
             $this->pc('UFFICIO-01', '192.168.1.11', 4, ['18.0%', 'medium'], ['55.0%', 'ok'], ['20.0%', 'ok'], 0, 'MEDIO (rating 4/5). Spazio su disco da monitorare (sotto il 20%).'),
-            $this->pc('UFFICIO-02', '192.168.1.12', 4, ['65.0%', 'ok'], ['84.0%', 'medium'], ['22.0%', 'ok'], 0, 'MEDIO (rating 4/5). Utilizzo RAM da monitorare.'),
+            $this->pc('UFFICIO-02', '192.168.1.12', 4, ['65.0%', 'ok'], ['84.0%', 'medium'], ['22.0%', 'ok'], 0, 'MEDIO (rating 4/5). Utilizzo RAM da monitorare.', ['100 Mbps', 'medium']),
             $this->pc('MAGAZZINO-01', '192.168.1.13', 3, ['15.0%', 'medium'], ['82.0%', 'medium'], ['65.0%', 'ok'], 0, 'MEDIO (rating 3/5). Spazio su disco e RAM da monitorare.'),
             $this->pc('AMMINISTRAZIONE', '192.168.1.14', 5, ['70.0%', 'ok'], ['35.0%', 'ok'], ['8.0%', 'ok'], 0, 'REGOLARE (rating 5/5). Nessuna criticità rilevata.'),
         ];
@@ -138,7 +138,7 @@ class BusinessInsightDemoScenarios
         $details = [
             $this->pc('RECEPTION-PC', '192.168.1.10', 5, ['62.0%', 'ok'], ['41.0%', 'ok'], ['9.0%', 'ok'], 0, 'REGOLARE (rating 5/5). Nessuna criticità rilevata.'),
             $this->pc('UFFICIO-01', '192.168.1.11', 5, ['58.0%', 'ok'], ['38.5%', 'ok'], ['12.0%', 'ok'], 0, 'REGOLARE (rating 5/5). Nessuna criticità rilevata.'),
-            $this->pc('UFFICIO-02', '192.168.1.12', 4, ['17.0%', 'medium'], ['70.0%', 'ok'], ['15.0%', 'ok'], 0, 'MEDIO (rating 4/5). Spazio su disco da monitorare (sotto il 20%).'),
+            $this->pc('UFFICIO-02', '192.168.1.12', 4, ['17.0%', 'medium'], ['70.0%', 'ok'], ['15.0%', 'ok'], 0, 'MEDIO (rating 4/5). Spazio su disco da monitorare (sotto il 20%).', ['100 Mbps', 'medium']),
             $this->pc('UFFICIO-03', '192.168.1.15', 4, ['60.0%', 'ok'], ['81.0%', 'medium'], ['20.0%', 'ok'], 0, 'MEDIO (rating 4/5). Utilizzo RAM da monitorare.'),
             $this->pc('MAGAZZINO-01', '192.168.1.13', 3, ['12.0%', 'medium'], ['85.0%', 'medium'], ['70.0%', 'ok'], 0, 'MEDIO (rating 3/5). Spazio su disco e RAM da monitorare.'),
             $this->pc('SERVER-FILE', '192.168.1.20', 1, ['4.0%', 'critical'], ['95.0%', 'critical'], ['91.0%', 'critical'], 2, 'CRITICO (rating 1/5). Spazio su disco quasi esaurito, RAM e CPU sature, 2 problemi attivi.'),
@@ -183,6 +183,9 @@ class BusinessInsightDemoScenarios
      * @param  array{0: string, 1: string}  $cpu
      * @return array<string, mixed>
      */
+    /**
+     * @param  array{0: string, 1: string}  $networkSpeed  [valore, tier] - Fase 3 "Nuovi controlli PC" (15/09/2026): di serie 1 Gbps/regolare, esplicitato solo dove serve dimostrare un caso "Da verificare".
+     */
     private function pc(
         string $name,
         string $ip,
@@ -192,6 +195,7 @@ class BusinessInsightDemoScenarios
         array $cpu,
         int $problemsCount,
         string $description,
+        array $networkSpeed = ['1,0 Gbps', 'ok'],
     ): array {
         return [
             'name' => $name,
@@ -201,10 +205,20 @@ class BusinessInsightDemoScenarios
             'disk' => $disk[0], 'disk_tier' => $disk[1],
             'ram' => $ram[0], 'ram_tier' => $ram[1],
             'cpu' => $cpu[0], 'cpu_tier' => $cpu[1],
+            'network_speed' => $networkSpeed[0], 'network_speed_tier' => $networkSpeed[1],
             'problems' => $problemsCount === 0 ? 'Non rilevati' : (string) $problemsCount,
             'problems_detail' => $problemsCount === 0 ? 'Non rilevati' : "{$problemsCount} problemi attivi rilevati (dati di esempio).",
             'problems_tier' => $problemsCount === 0 ? 'ok' : ($problemsCount === 1 ? 'medium' : 'critical'),
-            'description' => $description,
+            // Testo allineato a WindowsHostReportRenderer::statusDescription()
+            // (stessa regola esatta, richiesta esplicitamente 15/09/2026) -
+            // $description resta come parametro per leggibilità delle
+            // chiamate sopra, ma il testo mostrato è sempre quello
+            // "ufficiale" per punteggio, mai uno personalizzato qui.
+            'description' => match (true) {
+                $score === 5 => 'Le principali risorse della postazione non mostrano anomalie significative nei dati disponibili.',
+                $score === 4 => 'La postazione è operativa, ma uno o più indicatori tecnici meritano monitoraggio.',
+                default => 'La postazione presenta segnali tecnici da verificare, come risorse sotto soglia, eventi Windows o dati incompleti.',
+            },
             'hardware' => [
                 'disk_free_gb' => 120.0,
                 'disk_total_gb' => 500.0,
