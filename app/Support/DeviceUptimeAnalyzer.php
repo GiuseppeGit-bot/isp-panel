@@ -262,9 +262,17 @@ class DeviceUptimeAnalyzer
                 continue;
             }
 
+            // Correzione (16/09/2026, richiesto esplicitamente, MAIUSCOLO
+            // nella richiesta - va rispettato alla lettera): "Eventi
+            // Windows" NON deve mai includere/etichettare uno spegnimento
+            // anomalo (6008) - quella colonna esiste SOLO per lui, un vero
+            // crash del sistema, mai altro. Prima un 6008 finiva anche
+            // dentro $anomalyEvents (quindi dentro "Eventi Windows",
+            // mischiato con i riavvii inattesi) - ora resta SOLO in
+            // $abnormalEvents ("Spegnimenti anomali"), le due colonne non
+            // condividono più nessun evento.
             if ($type === self::UNEXPECTED_SHUTDOWN && ! in_array($event['Time'], $hibernateCorrelatedShutdowns, true)) {
                 $abnormalEvents[] = ['occurred_at' => $time->toIso8601String()];
-                $anomalyEvents[] = ['type' => self::UNEXPECTED_SHUTDOWN, 'occurred_at' => $time->toIso8601String()];
             }
 
             if ($type === self::BOOT) {
@@ -310,12 +318,13 @@ class DeviceUptimeAnalyzer
         // risparmio energetico) non deve più comparire nel conteggio
         // spegnimenti anomali - stesso trattamento già riservato ai cicli
         // di ibernazione GPO sopra, non solo una severità più bassa.
+        // $anomalyEvents (riavvii inattesi, "Eventi Windows") non è
+        // toccato qui: la regolarità del pattern di SPEGNIMENTO non ha
+        // niente a che vedere con i riavvii, sono due segnali indipendenti
+        // da quando "Eventi Windows" non contiene più spegnimenti (vedi
+        // sopra).
         if ($isRegularCycle) {
             $abnormalEvents = [];
-            $anomalyEvents = collect($anomalyEvents)
-                ->reject(fn (array $event): bool => $event['type'] === self::UNEXPECTED_SHUTDOWN)
-                ->values()
-                ->all();
         }
 
         return $this->buildComputerSummary($computer, $dailyAverageHours, $daysWithData, $abnormalEvents, $anomalyEvents, $stillOn, $isRegularCycle);
@@ -463,23 +472,25 @@ class DeviceUptimeAnalyzer
             // "critical" - quasi certamente un timer/presa di risparmio
             // energetico, non un guasto che peggiora nel tempo.
             'shutdown_pattern' => $isRegularCycle ? 'regular_cycle' : 'irregular',
-            'windows_events' => $this->windowsEventsSummary($anomalyEvents, $isRegularCycle),
+            'windows_events' => $this->windowsEventsSummary($anomalyEvents),
         ];
     }
 
     /**
-     * "Eventi Windows da verificare" (richiesto esplicitamente, 15/09/2026)
-     * - terminologia prudente, MAI "PC guasto"/"errore certo": unisce
-     * spegnimenti anomali (Event ID 6008) e riavvii inattesi (inferiti,
-     * vedi UNEXPECTED_REBOOT) in un solo riepilogo per PC. Solo questi due
-     * segnali oggi: il payload dell'agente non porta ancora altri Event ID
-     * utili (BugCheck, WHEA, Service Control Manager, Ntfs, Disk...) - vedi
-     * la nota "Bot V2" nella roadmap invece di inventare dati qui.
+     * "Eventi Windows da verificare" (richiesto esplicitamente, 15/09/2026,
+     * ristretto poi il 16/09/2026 - MAIUSCOLO nella richiesta originale, va
+     * rispettato alla lettera): SOLO riavvii inattesi (inferiti, vedi
+     * UNEXPECTED_REBOOT) - MAI spegnimenti anomali (Event ID 6008), che
+     * hanno una colonna propria ("Spegnimenti anomali") e un significato
+     * preciso (un vero crash del sistema). Le due colonne non condividono
+     * più nessun evento: un riavvio inatteso non è "quasi uno spegnimento
+     * anomalo", è un segnale diverso e non va mai descritto con lo stesso
+     * linguaggio.
      *
      * @param  list<array{type: string, occurred_at: string}>  $anomalyEvents
      * @return array{count: int, severity: string, last_event: array{type: string, label: string, occurred_at: string}|null, description: string, recommended_action: string, events: list<array{type: string, label: string, occurred_at: string}>}
      */
-    private function windowsEventsSummary(array $anomalyEvents, bool $isRegularCycle): array
+    private function windowsEventsSummary(array $anomalyEvents): array
     {
         $sorted = collect($anomalyEvents)
             ->sortByDesc('occurred_at')
@@ -493,24 +504,18 @@ class DeviceUptimeAnalyzer
             ->all();
 
         $count = count($anomalyEvents);
-        $rawSeverity = match (true) {
+        $severity = match (true) {
             $count >= self::SEVERITY_CRITICAL_FROM => 'critical',
             $count >= self::SEVERITY_MEDIUM_FROM => 'medium',
             default => 'ok',
         };
-        $severity = $this->cappedSeverityTier($rawSeverity, $isRegularCycle);
-        // Testo dedicato (non il generico "medium"/"critical") quando il
-        // ciclo regolare abbassa la severità - il cliente deve capire
-        // PERCHÉ un numero alto non è segnalato come critico, non solo
-        // vedere una gravità più bassa senza spiegazione.
-        $textCategory = ($isRegularCycle && $rawSeverity !== 'ok') ? 'regular_cycle' : $severity;
 
         return [
             'count' => $count,
             'severity' => $severity,
             'last_event' => $sorted[0] ?? null,
-            'description' => $this->text->resolve("windows_events.{$textCategory}.description", ['count' => $count]),
-            'recommended_action' => $this->text->resolve("windows_events.{$textCategory}.action"),
+            'description' => $this->text->resolve("windows_events.{$severity}.description", ['count' => $count]),
+            'recommended_action' => $this->text->resolve("windows_events.{$severity}.action"),
             'events' => $sorted,
         ];
     }

@@ -111,7 +111,14 @@ class DeviceUptimeAnalyzerTest extends TestCase
         $this->assertSame('medium', $result[0]['windows_events']['severity']);
     }
 
-    public function test_windows_events_combine_unexpected_shutdowns_and_unexpected_reboots(): void
+    /**
+     * Corretto il 16/09/2026 (richiesto esplicitamente, MAIUSCOLO
+     * nell'originale: "lo spegnimento anomalo deve essere SOLO un crash
+     * del sistema, no altro") - "Eventi Windows" non include più gli
+     * spegnimenti anomali, che restano SOLO in "Spegnimenti anomali". Le
+     * due colonne non condividono più nessun evento.
+     */
+    public function test_windows_events_contains_only_unexpected_reboots_never_shutdowns(): void
     {
         $events = [
             ['Computer' => 'PC-MARIO', 'Type' => 'boot', 'Time' => '2026-09-01T08:00:00+00:00'],
@@ -123,10 +130,11 @@ class DeviceUptimeAnalyzerTest extends TestCase
 
         $result = $this->analyzer()->summarize($events, Carbon::parse('2026-09-01'), Carbon::parse('2026-09-30 23:59:59'));
 
-        // 2 spegnimenti anomali + 1 riavvio inatteso = 3 -> soglia "critical".
-        $this->assertSame(3, $result[0]['windows_events']['count']);
-        $this->assertSame('critical', $result[0]['windows_events']['severity']);
-        $this->assertCount(3, $result[0]['windows_events']['events']);
+        // I 2 spegnimenti anomali contano SOLO qui...
+        $this->assertSame(2, $result[0]['abnormal_shutdowns']);
+        // ...mai dentro "Eventi Windows", che vede solo il riavvio inatteso.
+        $this->assertSame(1, $result[0]['windows_events']['count']);
+        $this->assertSame('unexpected_reboot', $result[0]['windows_events']['events'][0]['type']);
     }
 
     public function test_no_windows_events_means_ok_severity_and_no_last_event(): void
@@ -382,7 +390,10 @@ class DeviceUptimeAnalyzerTest extends TestCase
 
         $this->assertSame(4, $result[0]['abnormal_shutdowns']);
         $this->assertSame('irregular', $result[0]['shutdown_pattern']);
-        $this->assertSame('critical', $result[0]['windows_events']['severity']);
+        // La severità di un guasto reale resta sulla propria colonna
+        // ("Spegnimenti anomali") - "Eventi Windows" non contiene più
+        // spegnimenti (vedi test_windows_events_contains_only_unexpected_reboots_never_shutdowns).
+        $this->assertSame(0, $result[0]['windows_events']['count']);
     }
 
     /**

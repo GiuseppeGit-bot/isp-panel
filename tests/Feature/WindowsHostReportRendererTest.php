@@ -457,8 +457,9 @@ class WindowsHostReportRendererTest extends TestCase
         // il Business Insight è mensile, RAM/CPU vanno mostrate come media
         // del periodo, non come singola lettura) - "Disco libero" resta
         // invariato, è sempre l'ultima rilevazione, mai una media.
+        // "Note attive" tolta dalla tabella (richiesta esplicitamente, 16/09/2026).
         $this->assertStringContainsString(
-            '<th>Nome</th><th>IP/DNS</th><th>Stato</th><th>Disco libero</th><th>RAM media</th><th>CPU media</th><th>Note attive</th><th>Descrizione stato</th>',
+            '<th>Nome</th><th>IP/DNS</th><th>Stato</th><th>Disco libero</th><th>RAM media</th><th>CPU media</th><th>Descrizione stato</th>',
             $html
         );
         // Dato solo da Zabbix in questo payload (nessun remote_metrics) -
@@ -478,7 +479,6 @@ class WindowsHostReportRendererTest extends TestCase
         // danno 5/5 anche con un problema Zabbix elencato.
         $this->assertStringContainsString('class="status-square-5">5</td>', $html);
         $this->assertStringContainsString('REGOLARE (rating 5/5)', $html);
-        $this->assertStringContainsString('Un servizio del PC non è in esecuzione', $html);
         $this->assertStringNotContainsString('—', $html);
         // Solo tag/classi ammessi da ReportHtmlSanitizer: sopravvive a un
         // salvataggio manuale.
@@ -704,7 +704,6 @@ class WindowsHostReportRendererTest extends TestCase
         $this->assertStringNotContainsString('<details>', $html);
         $this->assertStringNotContainsString('Leggi di più', $html);
         $this->assertStringContainsString('CRITICO (rating 1/5)', $html);
-        $this->assertStringContainsString('segnalazioni da verificare', $html);
     }
 
     public function test_lists_every_expiring_password_individually_not_as_a_count(): void
@@ -1121,9 +1120,13 @@ class WindowsHostReportRendererTest extends TestCase
             ],
         ];
 
-        $html = $this->renderer()->render($payload);
+        // "Note attive" non è più una colonna della tabella narrativa
+        // (richiesto esplicitamente, 16/09/2026) - il dato resta comunque
+        // in healthDetails() (usato dalla tabella strutturata/popup).
+        $pc = $this->renderer()->healthDetails($payload)[0];
+        $this->assertSame('Non rilevati', $pc['problems']);
 
-        $this->assertStringContainsString('<td class="metric-ok">Non rilevati</td>', $html);
+        $html = $this->renderer()->render($payload);
         $this->assertStringContainsString('class="status-square-5">5</td>', $html);
         $this->assertStringContainsString('REGOLARE (rating 5/5)', $html);
     }

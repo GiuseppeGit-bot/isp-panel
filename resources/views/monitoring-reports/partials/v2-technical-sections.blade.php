@@ -82,7 +82,7 @@
                     <th data-insight-key="abnormal_shutdowns" data-insight-value="Spegnimenti anomali"><button type="button" class="v2-pc-sort-btn no-print" data-pc-sort="shutdowns">Spegnimenti anomali <span data-pc-sort-arrow></span></button><span class="v2-print-only">Spegnimenti anomali</span></th>
                     <th data-insight-key="windows_events" data-insight-value="Eventi Windows"><button type="button" class="v2-pc-sort-btn no-print" data-pc-sort="windows">Eventi Windows <span data-pc-sort-arrow></span></button><span class="v2-print-only">Eventi Windows</span></th>
                     <th data-insight-key="network_speed" data-insight-value="Velocità rete"><button type="button" class="v2-pc-sort-btn no-print" data-pc-sort="network">Velocità rete <span data-pc-sort-arrow></span></button><span class="v2-print-only">Velocità rete</span></th>
-                    <th data-insight-key="active_problems" data-insight-value="Note attive"><button type="button" class="v2-pc-sort-btn no-print" data-pc-sort="notes">Note attive <span data-pc-sort-arrow></span></button><span class="v2-print-only">Note attive</span></th>
+                    {{-- "Note attive" tolta dalla tabella (richiesta esplicitamente, 16/09/2026). --}}
                     <th data-insight-key="status_description" data-insight-value="Descrizione stato">Descrizione stato</th>
                 </tr>
             </thead>
@@ -110,13 +110,19 @@
                                 .' Dato tecnico sul dispositivo: non misura produttività, presenza o prestazione lavorativa.'
                             : 'Non sono disponibili sessioni utente sufficienti per stimare le ore di utilizzo in questo periodo.';
 
+                        // "Non rilevato al momento della scansione" al posto
+                        // sia di "Dato non disponibile" sia di uno "0" nudo
+                        // (richiesto esplicitamente, 16/09/2026: "non diamo
+                        // certezze assolute") - un conteggio a zero non è la
+                        // certezza che non sia MAI successo nulla, solo che
+                        // non è stato rilevato nelle scansioni ricevute.
                         // --- Spegnimenti anomali ---
                         $abnormalCount = $pc['abnormal_shutdowns'] ?? null;
-                        $abnormalValue = $abnormalCount === null ? 'Dato non disponibile' : (string) $abnormalCount;
+                        $abnormalValue = ($abnormalCount === null || $abnormalCount === 0) ? 'Non rilevato al momento della scansione' : (string) $abnormalCount;
                         $abnormalEvents = $pc['abnormal_shutdown_events'] ?? [];
                         $abnormalDetail = match (true) {
                             $abnormalCount === null => 'Non sono disponibili dati sufficienti per rilevare spegnimenti anomali su questa postazione nel periodo.',
-                            $abnormalCount === 0 => 'Nessuno spegnimento anomalo rilevato nel periodo.',
+                            $abnormalCount === 0 => 'Nessuno spegnimento anomalo rilevato nelle scansioni ricevute nel periodo.',
                             default => $abnormalCount.' '.($abnormalCount === 1 ? 'spegnimento anomalo rilevato' : 'spegnimenti anomali rilevati').' nel periodo'
                                 .($abnormalEvents !== [] ? ', ultimo il '.\Illuminate\Support\Carbon::parse($abnormalEvents[0]['occurred_at'])->format('d/m/Y \a\l\l\e H:i') : '')
                                 .'. Possibili cause: perdita di alimentazione, spegnimento forzato, blocco di sistema, UPS assente o instabile. Azione consigliata: verificare alimentazione, UPS, stabilità Windows e log locali.',
@@ -125,7 +131,7 @@
 
                         // --- Eventi Windows da verificare ---
                         $windowsEvents = $pc['windows_events'] ?? null;
-                        $windowsValue = $windowsEvents === null ? 'Dato non disponibile' : (string) $windowsEvents['count'];
+                        $windowsValue = ($windowsEvents === null || $windowsEvents['count'] === 0) ? 'Non rilevato al momento della scansione' : (string) $windowsEvents['count'];
                         $windowsTier = $windowsEvents['severity'] ?? 'nd';
                         $windowsDetail = $windowsEvents === null
                             ? 'Non sono disponibili dati sufficienti per rilevare eventi Windows su questa postazione nel periodo.'
@@ -139,7 +145,7 @@
                         $networkDetail = match ($networkTier) {
                             'ok' => "Velocità rilevata: {$networkSpeed}. Stato: regolare per una connessione via cavo moderna.",
                             'medium' => "Velocità rilevata: {$networkSpeed} invece di 1 Gbps. Il PC funziona comunque, ma la velocità può essere inferiore al previsto. Possibili cause: cavo di rete non idoneo, presa LAN, porta dello switch o negoziazione della scheda di rete. Azione: controllare cablaggio e porta switch.",
-                            default => 'La velocità della scheda di rete non è disponibile per questa postazione nel periodo (dato oggi fornito solo quando è configurata la diagnostica di rete Zabbix).',
+                            default => 'La velocità della scheda di rete non è disponibile per questa postazione nel periodo (dato fornito solo quando è configurata la diagnostica di rete avanzata).',
                         };
 
                         // --- Descrizione stato (compatta) ---
@@ -197,7 +203,6 @@
                         <td class="metric-{{ $abnormalTier }}" data-insight-key="abnormal_shutdowns" data-insight-value="{{ $abnormalValue }}" data-insight-severity="{{ $abnormalTier }}" data-insight-detail="{{ $abnormalDetail }}">{{ $abnormalValue }}</td>
                         <td class="metric-{{ $windowsTier }}" data-insight-key="windows_events" data-insight-value="{{ $windowsValue }}" data-insight-severity="{{ $windowsTier }}" data-insight-detail="{{ $windowsDetail }}">{{ $windowsValue }}</td>
                         <td class="metric-{{ $networkTier }}" data-insight-key="network_speed" data-insight-value="{{ $networkSpeed }}" data-insight-severity="{{ $networkTier }}" data-insight-detail="{{ $networkDetail }}">{{ $networkSpeed }}</td>
-                        <td class="metric-{{ $pc['problems_tier'] }}" data-insight-key="active_problems" data-insight-value="{{ $pc['problems'] }}" data-insight-detail="{{ $pc['problems_detail'] ?? $pc['problems'] }}" data-insight-severity="{{ $pc['problems_tier'] }}">{{ $pc['problems'] }}</td>
                         {{-- Descrizione compatta (richiesto esplicitamente,
                              15/09/2026): niente più testo lungo/hover in
                              cella - solo un'etichetta breve + pulsante che

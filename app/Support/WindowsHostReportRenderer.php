@@ -1158,10 +1158,6 @@ class WindowsHostReportRenderer
             $messages[] = 'Il carico del processore richiede attenzione.';
         }
 
-        if ($problems !== []) {
-            $messages[] = 'Sono presenti segnalazioni da verificare, riportate nelle note attive.';
-        }
-
         return implode(' ', $messages);
     }
 
@@ -1396,8 +1392,11 @@ class WindowsHostReportRenderer
         // mensile del periodo - etichette distinte richieste esplicitamente
         // (11/09/2026), il cliente deve capire che sono due tipi di dato
         // diversi.
+        // "Note attive" tolta (richiesta esplicitamente, 16/09/2026) - resta
+        // solo nella descrizione narrativa quando rilevante (vedi
+        // evaluation()), non più come colonna a sé nella tabella.
         $head = '<thead><tr><th>Nome</th><th>IP/DNS</th><th>Stato</th>'
-            .'<th>Disco libero</th><th>RAM media</th><th>CPU media</th><th>Note attive</th><th>Descrizione stato</th></tr></thead>';
+            .'<th>Disco libero</th><th>RAM media</th><th>CPU media</th><th>Descrizione stato</th></tr></thead>';
 
         $rows = collect($withData)->map(
             fn (array $item) => $this->renderHostRow($item[0], $item[1], $item[2], $item[3])
@@ -1470,7 +1469,6 @@ class WindowsHostReportRenderer
             .$this->metricCell($disk, $this->diskFreeTier($diskFreePercent))
             .$this->metricCell($ram, $this->ramUsedTier($ramUsedPercent))
             .$this->metricCell($cpu, $this->cpuUsedTier($cpuUsedPercent))
-            .$this->metricCell($this->problemsCell($problems), $this->problemsTier($problems))
             .$this->descriptionCell($description)
             .'</tr>';
     }

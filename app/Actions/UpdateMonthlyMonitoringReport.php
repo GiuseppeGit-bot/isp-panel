@@ -570,6 +570,18 @@ class UpdateMonthlyMonitoringReport
             return $payload;
         }
 
+        // Sessioni sbloccate per PC (richiesto esplicitamente, 16/09/2026:
+        // "la CPU media deve riflettere solo le ore di uso reale") - un PC
+        // acceso 24/7 ma usato solo 8 ore al giorno mostrava una media CPU
+        // bassa perché includeva anche notti/weekend a riposo, non solo le
+        // ore effettive di lavoro. Stessa fonte/stesso concetto già usato
+        // per "Ore accensione" (DeviceUptimeAnalyzer::summarizeUsage()),
+        // qui usato per FILTRARE quali campioni CPU contano nella media,
+        // non per calcolare ore. Un campione CPU raccolto quando NESSUNA
+        // sessione risulta sbloccata su quel PC in quel momento viene
+        // escluso dalla media.
+        $sessionsByHost = $this->unlockedSessionsByHost($source->customer_id, $periodStart, $periodEnd);
+
         // Se il report viene generato prima della fine del mese, la media
         // arriva fino ad ADESSO, non fino alla fine del mese (che non è
         // ancora successa) - richiesto esplicitamente, 11/09/2026: "se il
@@ -597,18 +609,27 @@ class UpdateMonthlyMonitoringReport
                 ->where('customer_id', $source->customer_id)
                 ->where('machine_id', $source->machine_id)
                 ->whereBetween('generated_at', [$periodStart, $periodEndClamped])
-                ->selectRaw("JSON_EXTRACT(payload, '$.data.zabbix_hosts') as zabbix_hosts_json")
+                ->selectRaw("JSON_EXTRACT(payload, '$.data.zabbix_hosts') as zabbix_hosts_json, generated_at")
                 ->cursor()
-                ->flatMap(fn (MachineReport $row): array => json_decode((string) $row->zabbix_hosts_json, true) ?? []);
+                ->flatMap(function (MachineReport $row): array {
+                    $hosts = json_decode((string) $row->zabbix_hosts_json, true) ?? [];
+
+                    return collect($hosts)->map(function (array $host) use ($row): array {
+                        $host['_generated_at'] = $row->generated_at;
+
+                        return $host;
+                    })->all();
+                });
 
             foreach ($zabbixHosts as $index => $host) {
                 $hostName = (string) (data_get($host, 'name') ?: data_get($host, 'host'));
                 $sameHost = $historyHosts->filter(
                     fn (array $historyHost): bool => (string) (data_get($historyHost, 'name') ?: data_get($historyHost, 'host')) === $hostName
                 );
+                $cpuSamples = $this->filterToUnlockedSessions($sameHost, $hostName, $sessionsByHost);
 
                 $payload['data']['zabbix_hosts'][$index]['metrics']['ram_used_percent_avg'] = $this->averageMetric($sameHost, fn (array $h) => data_get($h, 'metrics.ram_used_percent'));
-                $payload['data']['zabbix_hosts'][$index]['metrics']['cpu_used_percent_avg'] = $this->averageMetric($sameHost, fn (array $h) => data_get($h, 'metrics.cpu_used_percent'));
+                $payload['data']['zabbix_hosts'][$index]['metrics']['cpu_used_percent_avg'] = $this->averageMetric($cpuSamples, fn (array $h) => data_get($h, 'metrics.cpu_used_percent'));
             }
         }
 
@@ -631,12 +652,17 @@ class UpdateMonthlyMonitoringReport
                 ->where('customer_id', $source->customer_id)
                 ->where('machine_id', $source->machine_id)
                 ->whereBetween('generated_at', [$periodStart, $periodEndClamped])
-                ->selectRaw("JSON_EXTRACT(payload, '$.data.remote_metrics') as remote_metrics_json")
+                ->selectRaw("JSON_EXTRACT(payload, '$.data.remote_metrics') as remote_metrics_json, generated_at")
                 ->cursor()
                 ->flatMap(function (MachineReport $row): array {
                     $pages = json_decode((string) $row->remote_metrics_json, true) ?? [];
+                    $hosts = collect($pages)->flatMap(fn (array $page): array => $page['value'] ?? []);
 
-                    return collect($pages)->flatMap(fn (array $page): array => $page['value'] ?? [])->all();
+                    return $hosts->map(function (array $host) use ($row): array {
+                        $host['_generated_at'] = $row->generated_at;
+
+                        return $host;
+                    })->all();
                 });
 
             foreach ($remoteHosts as $index => $host) {
@@ -644,13 +670,85 @@ class UpdateMonthlyMonitoringReport
                 $sameHost = $historyRemoteHosts->filter(
                     fn (array $historyHost): bool => (string) (data_get($historyHost, 'Name') ?: data_get($historyHost, 'Host')) === $hostName
                 );
+                $cpuSamples = $this->filterToUnlockedSessions($sameHost, $hostName, $sessionsByHost);
 
                 $payload['data']['remote_metrics'][0]['value'][$index]['RamUsedPercentAvg'] = $this->averageMetric($sameHost, fn (array $h) => data_get($h, 'RamUsedPercent'));
-                $payload['data']['remote_metrics'][0]['value'][$index]['CpuUsedPercentAvg'] = $this->averageMetric($sameHost, fn (array $h) => data_get($h, 'CpuUsedPercent'));
+                $payload['data']['remote_metrics'][0]['value'][$index]['CpuUsedPercentAvg'] = $this->averageMetric($cpuSamples, fn (array $h) => data_get($h, 'CpuUsedPercent'));
             }
         }
 
         return $payload;
+    }
+
+    /**
+     * Sessioni Windows sbloccate di TUTTE le macchine del cliente nel
+     * periodo, raggruppate per PC (nome minuscolo) - usate SOLO per capire
+     * "in quale finestra di tempo il PC era davvero in uso", non per
+     * calcolare ore (quello resta DeviceUptimeAnalyzer::summarizeUsage()).
+     * Nessuna deduplicazione: qui serve solo sapere SE un istante ricade
+     * dentro una sessione, una sessione ripetuta identica in più report non
+     * cambia la risposta.
+     *
+     * @return array<string, list<array{start: Carbon, end: Carbon}>>
+     */
+    private function unlockedSessionsByHost(int $customerId, Carbon $periodStart, Carbon $periodEnd): array
+    {
+        $reports = MachineReport::query()
+            ->where('customer_id', $customerId)
+            ->whereBetween('generated_at', [$periodStart, $periodEnd])
+            ->selectRaw("JSON_EXTRACT(payload, '$.data.user_activity.sessions') as user_activity_sessions_json")
+            ->cursor();
+
+        $byHost = [];
+        foreach ($reports as $report) {
+            $sessions = json_decode((string) $report->user_activity_sessions_json, true) ?? [];
+            if (! is_array($sessions)) {
+                continue;
+            }
+            foreach ($sessions as $session) {
+                if (! is_array($session) || blank($session['Computer'] ?? null) || blank($session['Start'] ?? null) || blank($session['End'] ?? null)) {
+                    continue;
+                }
+                $key = strtolower((string) $session['Computer']);
+                $byHost[$key][] = ['start' => Carbon::parse($session['Start']), 'end' => Carbon::parse($session['End'])];
+            }
+        }
+
+        return $byHost;
+    }
+
+    /**
+     * Filtra i campioni storici (CPU) a quelli raccolti mentre il PC aveva
+     * DAVVERO una sessione sbloccata in corso - vedi unlockedSessionsByHost()
+     * e il commento in withMonthlyHardwareAverages(). Se il filtro non
+     * lascia NESSUN campione (es. nessun dato di sessione disponibile per
+     * questo PC, o i pochi campioni raccolti non cadono mai dentro una
+     * sessione nota), si ripiega sull'intero storico invece di mostrare
+     * "Dato non disponibile" - un dato meno preciso resta sempre meglio di
+     * nessun dato (stesso principio già seguito ovunque in questo file).
+     *
+     * @param  Enumerable<int, array<string, mixed>>  $samples  con '_generated_at' impostato da chi chiama - Collection o LazyCollection a seconda di chi chiama (::cursor() produce LazyCollection)
+     * @param  array<string, list<array{start: Carbon, end: Carbon}>>  $sessionsByHost
+     * @return Enumerable<int, array<string, mixed>>
+     */
+    private function filterToUnlockedSessions(Enumerable $samples, string $hostName, array $sessionsByHost): Enumerable
+    {
+        $sessions = $sessionsByHost[strtolower($hostName)] ?? [];
+        if ($sessions === []) {
+            return $samples;
+        }
+
+        $filtered = $samples->filter(function (array $sample) use ($sessions): bool {
+            $generatedAt = $sample['_generated_at'] ?? null;
+            if (blank($generatedAt)) {
+                return false;
+            }
+            $time = Carbon::parse($generatedAt);
+
+            return collect($sessions)->contains(fn (array $s): bool => $s['start']->lte($time) && $s['end']->gte($time));
+        });
+
+        return $filtered->isEmpty() ? $samples : $filtered;
     }
 
     /**
