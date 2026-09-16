@@ -628,6 +628,13 @@
            dedicato più sotto, stesso principio già usato sopra per
            #single-pc-print-area/details.v2-user-modal). */
         .v2-tile-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 14px; margin: 4px 0 26px; }
+        /* 3 riquadri o meno visibili (richiesto esplicitamente, 16/09/2026):
+           centrati come gruppo alla loro larghezza naturale, non allungati
+           su tutta la riga con spazio vuoto a destra - auto-fill in griglia
+           forzerebbe comunque ogni colonna a riempire lo spazio disponibile
+           anche con pochi elementi, quindi qui si passa a flex. */
+        .v2-tile-grid-centered { display: flex; flex-wrap: wrap; justify-content: center; }
+        .v2-tile-grid-centered .v2-tile { flex: 0 1 220px; }
         .v2-tile {
             display: flex; flex-direction: column; gap: 8px; text-align: left;
             border: 1px solid var(--v2-line); border-radius: 14px; background: var(--v2-surface);
@@ -692,8 +699,25 @@
         </div>
     </div>
     <div class="v2-app-shell">
+        @php
+            // Visibilità dei riquadri (richiesto esplicitamente, 16/09/2026)
+            // - calcolata QUI, prima della barra di navigazione .v2-nav che
+            // ne usa un sottoinsieme (Confronto/Trend/Dettagli), non più
+            // giù insieme alla griglia dei tile: la stessa variabile serve
+            // a entrambi i punti, non va duplicata né disallineata.
+            $detailsEnabled = $sectionsConfig['details'] ?? true;
+            $safetyEnabled = $sectionsConfig['security'] ?? true;
+            $monthlyComparisonData = $analyticsSections['monthly_comparison'] ?? null;
+            $comparisonEnabled = ($sectionsConfig['monthly_comparison'] ?? true) && is_array($monthlyComparisonData) && $monthlyComparisonData !== [];
+            $historicalTrendData = $analyticsSections['historical_trend'] ?? null;
+            $trendEnabled = ($sectionsConfig['historical_trend'] ?? true) && is_array($historicalTrendData) && $historicalTrendData !== [];
+            $notesEnabled = $sectionsConfig['notes'] ?? true;
+        @endphp
         <nav class="v2-nav no-print" aria-label="Navigazione Business Insight">
-            <a href="#overview">Panoramica</a><a href="#modal-comparison" data-v2-modal-open="modal-comparison">Confronto</a><a href="#modal-trend" data-v2-modal-open="modal-trend">Trend</a><a href="#modal-details" data-v2-modal-open="modal-details">Dettagli</a>
+            <a href="#overview">Panoramica</a>
+            @if ($comparisonEnabled)<a href="#modal-comparison" data-v2-modal-open="modal-comparison">Confronto</a>@endif
+            @if ($trendEnabled)<a href="#modal-trend" data-v2-modal-open="modal-trend">Trend</a>@endif
+            @if ($detailsEnabled)<a href="#modal-details" data-v2-modal-open="modal-details">Dettagli</a>@endif
             <button type="button" class="v2-tutorial-nav-button" data-tutorial-open>Tutorial</button>
         </nav>
     <main class="document-content">
@@ -743,13 +767,23 @@
             Health Score, KPI, scorecard) resta invariata, solo più in
             basso nella pagina.
         --}}
-        <section class="v2-tile-grid no-print" aria-label="Sezioni del report">
-            <button type="button" class="v2-tile" data-v2-modal-open="modal-details">
-                <span class="v2-tile-icon">🧾</span>
-                <span class="v2-tile-title">{{ ($text ?? null)?->resolve('tiles.details.title') ?? 'Dettagli tecnici' }}</span>
-                <span class="v2-tile-caption">{{ ($text ?? null)?->resolve('tiles.details.caption') ?? 'Salute infrastruttura, tabella PC ed eventi Windows' }}</span>
-                <span class="v2-tile-status v2-tile-status-{{ ($glance['critical'] ?? 0) > 0 ? 'critical' : ((($glance['medium'] ?? 0) > 0 || ($glance['nd'] ?? 0) > 0) ? 'warning' : 'ok') }}">{{ $glance['total'] ?? 0 }} PC monitorati</span>
-            </button>
+        @php
+            // Le variabili di visibilità sono già calcolate più sopra,
+            // prima della barra .v2-nav (che ne usa un sottoinsieme) - qui
+            // resta solo il conteggio per la griglia centrata. Se sono 3 o
+            // meno visibili, centrati invece che allineati a sinistra con
+            // spazio vuoto a destra (richiesto esplicitamente).
+            $visibleTileCount = collect([$detailsEnabled, $digitalActivityEnabled, $safetyEnabled, $comparisonEnabled, $trendEnabled, $notesEnabled])->filter()->count();
+        @endphp
+        <section class="v2-tile-grid no-print{{ $visibleTileCount <= 3 ? ' v2-tile-grid-centered' : '' }}" aria-label="Sezioni del report">
+            @if ($detailsEnabled)
+                <button type="button" class="v2-tile" data-v2-modal-open="modal-details">
+                    <span class="v2-tile-icon">🧾</span>
+                    <span class="v2-tile-title">{{ ($text ?? null)?->resolve('tiles.details.title') ?? 'Dettagli tecnici' }}</span>
+                    <span class="v2-tile-caption">{{ ($text ?? null)?->resolve('tiles.details.caption') ?? 'Salute infrastruttura, tabella PC ed eventi Windows' }}</span>
+                    <span class="v2-tile-status v2-tile-status-{{ ($glance['critical'] ?? 0) > 0 ? 'critical' : ((($glance['medium'] ?? 0) > 0 || ($glance['nd'] ?? 0) > 0) ? 'warning' : 'ok') }}">{{ $glance['total'] ?? 0 }} PC monitorati</span>
+                </button>
+            @endif
             @if ($digitalActivityEnabled)
                 <button type="button" class="v2-tile" data-v2-modal-open="modal-activity">
                     <span class="v2-tile-icon">📊</span>
@@ -758,30 +792,38 @@
                     <span class="v2-tile-status v2-tile-status-info">Andamento periodo</span>
                 </button>
             @endif
-            <button type="button" class="v2-tile" data-v2-modal-open="modal-safety">
-                <span class="v2-tile-icon">🛡️</span>
-                <span class="v2-tile-title">{{ ($text ?? null)?->resolve('tiles.safety.title') ?? 'Safety Scanner' }}</span>
-                <span class="v2-tile-caption">{{ ($text ?? null)?->resolve('tiles.safety.caption') ?? 'Controlli di sicurezza periodici sulle postazioni' }}</span>
-                <span class="v2-tile-status v2-tile-status-{{ collect($report->security_scan_summary ?? [])->contains(fn ($day) => ! ($day['all_clean'] ?? true)) ? 'critical' : 'ok' }}">Sicurezza</span>
-            </button>
-            <button type="button" class="v2-tile" data-v2-modal-open="modal-comparison">
-                <span class="v2-tile-icon">🔁</span>
-                <span class="v2-tile-title">{{ ($text ?? null)?->resolve('tiles.comparison.title') ?? 'Confronto mensile' }}</span>
-                <span class="v2-tile-caption">{{ ($text ?? null)?->resolve('tiles.comparison.caption') ?? 'Cosa è cambiato rispetto al mese precedente' }}</span>
-                <span class="v2-tile-status v2-tile-status-info">Confronto</span>
-            </button>
-            <button type="button" class="v2-tile" data-v2-modal-open="modal-trend">
-                <span class="v2-tile-icon">📈</span>
-                <span class="v2-tile-title">{{ ($text ?? null)?->resolve('tiles.trend.title') ?? 'Trend storico' }}</span>
-                <span class="v2-tile-caption">{{ ($text ?? null)?->resolve('tiles.trend.caption') ?? 'Andamento nel tempo degli indicatori' }}</span>
-                <span class="v2-tile-status v2-tile-status-info">Storico</span>
-            </button>
-            <button type="button" class="v2-tile" data-v2-modal-open="modal-notes">
-                <span class="v2-tile-icon">📄</span>
-                <span class="v2-tile-title">{{ ($text ?? null)?->resolve('tiles.notes.title') ?? 'Note e disclaimer' }}</span>
-                <span class="v2-tile-caption">{{ ($text ?? null)?->resolve('tiles.notes.caption') ?? 'Come interpretare i dati di questo report' }}</span>
-                <span class="v2-tile-status v2-tile-status-info">Informativo</span>
-            </button>
+            @if ($safetyEnabled)
+                <button type="button" class="v2-tile" data-v2-modal-open="modal-safety">
+                    <span class="v2-tile-icon">🛡️</span>
+                    <span class="v2-tile-title">{{ ($text ?? null)?->resolve('tiles.safety.title') ?? 'Safety Scanner' }}</span>
+                    <span class="v2-tile-caption">{{ ($text ?? null)?->resolve('tiles.safety.caption') ?? 'Controlli di sicurezza periodici sulle postazioni' }}</span>
+                    <span class="v2-tile-status v2-tile-status-{{ collect($report->security_scan_summary ?? [])->contains(fn ($day) => ! ($day['all_clean'] ?? true)) ? 'critical' : 'ok' }}">Sicurezza</span>
+                </button>
+            @endif
+            @if ($comparisonEnabled)
+                <button type="button" class="v2-tile" data-v2-modal-open="modal-comparison">
+                    <span class="v2-tile-icon">🔁</span>
+                    <span class="v2-tile-title">{{ ($text ?? null)?->resolve('tiles.comparison.title') ?? 'Confronto mensile' }}</span>
+                    <span class="v2-tile-caption">{{ ($text ?? null)?->resolve('tiles.comparison.caption') ?? 'Cosa è cambiato rispetto al mese precedente' }}</span>
+                    <span class="v2-tile-status v2-tile-status-info">Confronto</span>
+                </button>
+            @endif
+            @if ($trendEnabled)
+                <button type="button" class="v2-tile" data-v2-modal-open="modal-trend">
+                    <span class="v2-tile-icon">📈</span>
+                    <span class="v2-tile-title">{{ ($text ?? null)?->resolve('tiles.trend.title') ?? 'Trend storico' }}</span>
+                    <span class="v2-tile-caption">{{ ($text ?? null)?->resolve('tiles.trend.caption') ?? 'Andamento nel tempo degli indicatori' }}</span>
+                    <span class="v2-tile-status v2-tile-status-info">Storico</span>
+                </button>
+            @endif
+            @if ($notesEnabled)
+                <button type="button" class="v2-tile" data-v2-modal-open="modal-notes">
+                    <span class="v2-tile-icon">📄</span>
+                    <span class="v2-tile-title">{{ ($text ?? null)?->resolve('tiles.notes.title') ?? 'Note e disclaimer' }}</span>
+                    <span class="v2-tile-caption">{{ ($text ?? null)?->resolve('tiles.notes.caption') ?? 'Come interpretare i dati di questo report' }}</span>
+                    <span class="v2-tile-status v2-tile-status-info">Informativo</span>
+                </button>
+            @endif
         </section>
         <div class="v2-modal-backdrop no-print" data-v2-modal-backdrop></div>
 
@@ -794,6 +836,7 @@
             "quadrato dentro il quadrato"): il contenitore visivo è già la
             modale stessa, non serve un secondo riquadro annidato dentro.
         --}}
+        @if ($detailsEnabled)
         <div id="modal-details" class="v2-modal-section v2-section" data-v2-modal>
             <div class="v2-modal-close-bar no-print"><button type="button" data-v2-modal-close aria-label="Chiudi">×</button></div>
             @if (($glance['total'] ?? 0) > 0)
@@ -819,16 +862,19 @@
             </div>
             @include('monitoring-reports.partials.v2.technical-tables', ['report' => $report])
         </div>
+        @endif
 
         {{--
             Correzione Business Insight V2 (Step 5, 15/09/2026, richiesto
             esplicitamente): Safety Scanner ora ha una modale/riquadro
             autonomi, non più incluso dentro v2-technical-sections.
         --}}
+        @if ($safetyEnabled)
         <div id="modal-safety" class="v2-modal-section v2-section" data-v2-modal>
             <div class="v2-modal-close-bar no-print"><button type="button" data-v2-modal-close aria-label="Chiudi">×</button></div>
             @include('monitoring-reports.partials.security-scan-summary', ['days' => $report->security_scan_summary ?? []])
         </div>
+        @endif
 
         @if ($digitalActivityEnabled)
             <div id="modal-activity" class="v2-modal-section v2-section" data-v2-modal>
@@ -844,20 +890,26 @@
             </div>
         @endif
 
+        @if ($comparisonEnabled)
         <div id="modal-comparison" class="v2-modal-section v2-section" data-v2-modal>
             <div class="v2-modal-close-bar no-print"><button type="button" data-v2-modal-close aria-label="Chiudi">×</button></div>
-            @include('monitoring-reports.partials.monthly-comparison', ['comparison' => $analyticsSections['monthly_comparison'] ?? null])
+            @include('monitoring-reports.partials.monthly-comparison', ['comparison' => $monthlyComparisonData])
         </div>
+        @endif
 
+        @if ($trendEnabled)
         <div id="modal-trend" class="v2-modal-section v2-section" data-v2-modal>
             <div class="v2-modal-close-bar no-print"><button type="button" data-v2-modal-close aria-label="Chiudi">×</button></div>
-            @include('monitoring-reports.partials.historical-trend', ['trend' => $analyticsSections['historical_trend'] ?? null])
+            @include('monitoring-reports.partials.historical-trend', ['trend' => $historicalTrendData])
         </div>
+        @endif
 
+        @if ($notesEnabled)
         <div id="modal-notes" class="v2-modal-section v2-section" data-v2-modal>
             <div class="v2-modal-close-bar no-print"><button type="button" data-v2-modal-close aria-label="Chiudi">×</button></div>
             @include('monitoring-reports.partials.v2-conclusion', ['dashboard' => $dashboard ?? [], 'executiveSummary' => $executiveSummary ?? [], 'text' => $text ?? null, 'branding' => $branding ?? []])
         </div>
+        @endif
 
         <footer>
             Wi-Fire Panel · Report di monitoraggio per {{ ($branding['display_name'] ?? null) ?: $report->customer->name }}

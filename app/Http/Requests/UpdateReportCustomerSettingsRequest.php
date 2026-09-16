@@ -17,7 +17,18 @@ class UpdateReportCustomerSettingsRequest extends UpdateCustomerRequest
         // passa da array_intersect_key(parent::rules(), ...) come le
         // altre due.
         if ($this->input('section') === 'sections') {
-            return ['section' => ['required', 'in:branding,recipients,sections'], 'digital_activity_enabled' => ['nullable', 'boolean']];
+            // Esteso il 16/09/2026: un interruttore per ciascun riquadro
+            // cliccabile del report, non solo "Attività digitale" - vedi
+            // MonitoringReportsController::updateCustomerSettings().
+            return [
+                'section' => ['required', 'in:branding,recipients,sections'],
+                'details_enabled' => ['nullable', 'boolean'],
+                'digital_activity_enabled' => ['nullable', 'boolean'],
+                'security_enabled' => ['nullable', 'boolean'],
+                'monthly_comparison_enabled' => ['nullable', 'boolean'],
+                'historical_trend_enabled' => ['nullable', 'boolean'],
+                'notes_enabled' => ['nullable', 'boolean'],
+            ];
         }
 
         $fields = $this->input('section') === 'branding'

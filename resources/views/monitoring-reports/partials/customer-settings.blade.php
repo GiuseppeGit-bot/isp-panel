@@ -70,13 +70,38 @@
             <form method="POST" action="{{ route('monitoring-reports.customer-settings', $report) }}" class="mt-4">
                 @csrf @method('PATCH')
                 <input type="hidden" name="section" value="sections">
-                <label class="flex items-start gap-3 text-sm text-ink-700">
-                    <input type="checkbox" name="digital_activity_enabled" value="1" class="mt-1" @checked(old('digital_activity_enabled', ($sectionsConfig ?? [])['digital_activity'] ?? true))>
-                    <span>
-                        <span class="block font-medium text-ink-900">Attività digitale rilevata</span>
-                        <span class="block text-ink-500">Riquadro "Attività PC", tabella per postazione e relativi indicatori nella sintesi. Terminologia prudente: nessun dato individuale viene presentato come controllo del personale.</span>
-                    </span>
-                </label>
+                @php
+                    // Un interruttore per OGNI riquadro cliccabile del
+                    // report (richiesto esplicitamente, 16/09/2026: "fai in
+                    // modo che questi blocchi possa modificarli a
+                    // piacimento... posso attivarli o disattivarli") - prima
+                    // solo "Attività digitale rilevata" ne aveva uno, gli
+                    // altri 5 riquadri (Dettagli tecnici, Safety Scanner,
+                    // Confronto mensile, Trend storico, Note e disclaimer)
+                    // erano sempre visibili senza possibilità di scelta.
+                    // Confronto mensile/Trend storico restano comunque
+                    // nascosti in automatico quando non c'è abbastanza dato
+                    // per mostrarli, indipendentemente da questo interruttore
+                    // (vedi print.blade.php) - qui si sceglie solo se
+                    // MOSTRARLI QUANDO il dato c'è.
+                    $sectionToggles = [
+                        'details_enabled' => ['details', 'Dettagli tecnici', 'Salute infrastruttura, tabella PC ed eventi Windows.'],
+                        'digital_activity_enabled' => ['digital_activity', 'Attività digitale rilevata', 'Riquadro "Attività PC", tabella per postazione e relativi indicatori nella sintesi. Terminologia prudente: nessun dato individuale viene presentato come controllo del personale.'],
+                        'security_enabled' => ['security', 'Safety Scanner', 'Controlli di sicurezza periodici sulle postazioni.'],
+                        'monthly_comparison_enabled' => ['monthly_comparison', 'Confronto mensile', 'Cosa è cambiato rispetto al mese precedente. Compare solo se c\'è un mese precedente da confrontare.'],
+                        'historical_trend_enabled' => ['historical_trend', 'Trend storico', 'Andamento nel tempo degli indicatori. Compare solo se c\'è abbastanza storico da mostrare.'],
+                        'notes_enabled' => ['notes', 'Note e disclaimer', 'Come interpretare i dati di questo report.'],
+                    ];
+                @endphp
+                @foreach ($sectionToggles as $field => [$key, $label, $caption])
+                    <label class="flex items-start gap-3 text-sm text-ink-700 {{ $loop->first ? '' : 'mt-3' }}">
+                        <input type="checkbox" name="{{ $field }}" value="1" class="mt-1" @checked(old($field, ($sectionsConfig ?? [])[$key] ?? true))>
+                        <span>
+                            <span class="block font-medium text-ink-900">{{ $label }}</span>
+                            <span class="block text-ink-500">{{ $caption }}</span>
+                        </span>
+                    </label>
+                @endforeach
                 <button class="mt-4 rounded-xl bg-brand-600 px-4 py-2 text-sm font-semibold text-white">Salva sezioni</button>
             </form>
         @endcan

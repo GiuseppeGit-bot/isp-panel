@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use App\Actions\UpdateMonthlyMonitoringReport;
+use App\Models\AnalyticsSectionConfiguration;
 use App\Models\AuditReport;
 use App\Models\Customer;
 use App\Models\CustomerSite;
@@ -1497,6 +1498,70 @@ class MonitoringReportWorkflowTest extends TestCase
         $response->assertOk();
         $response->assertSee('v2-app-shell', false);
         $response->assertSee('v2-technical-section', false);
+    }
+
+    /**
+     * Ogni riquadro cliccabile del report ha un interruttore proprio
+     * (richiesto esplicitamente, 16/09/2026: "fai in modo che questi
+     * blocchi possa modificarli a piacimento") - qui "Safety Scanner",
+     * ma il meccanismo è identico per gli altri 5.
+     */
+    public function test_a_disabled_section_tile_does_not_appear_in_the_report(): void
+    {
+        $user = User::factory()->create();
+        $user->givePermissionTo('monitoring_reports.view');
+        $customer = Customer::factory()->create();
+        $report = MonitoringReport::factory()->create([
+            'customer_id' => $customer->id,
+            'pc_status_summary' => ['total' => 1, 'ok' => 1, 'medium' => 0, 'critical' => 0, 'nd' => 0],
+        ]);
+
+        AnalyticsSectionConfiguration::query()->create([
+            'customer_id' => $customer->id,
+            'section_key' => 'security',
+            'enabled' => false,
+        ]);
+
+        $response = $this->actingAs($user)->get(route('monitoring-reports.print', $report));
+
+        $response->assertOk();
+        $response->assertDontSee('data-v2-modal-open="modal-safety"', false);
+        $response->assertDontSee('id="modal-safety"', false);
+    }
+
+    /**
+     * "Confronto mensile"/"Trend storico" devono sparire da soli quando
+     * non c'è abbastanza dato per mostrarli, indipendentemente
+     * dall'interruttore (richiesto esplicitamente, 16/09/2026) - un
+     * cliente nuovo, senza un mese precedente né storico, non ha niente
+     * da confrontare: nessuno dei due riquadri compare, e siccome restano
+     * solo 3 riquadri (Dettagli tecnici, Safety Scanner, Note e
+     * disclaimer) la griglia va centrata.
+     */
+    public function test_comparison_and_trend_tiles_hide_when_there_is_not_enough_data_yet(): void
+    {
+        $user = User::factory()->create();
+        $user->givePermissionTo('monitoring_reports.view');
+        $customer = Customer::factory()->create();
+        $report = MonitoringReport::factory()->create([
+            'customer_id' => $customer->id,
+            'pc_status_summary' => ['total' => 1, 'ok' => 1, 'medium' => 0, 'critical' => 0, 'nd' => 0],
+        ]);
+        // Senza "Attività digitale" restano solo 3 riquadri (Dettagli
+        // tecnici, Safety Scanner, Note e disclaimer) - il caso che deve
+        // far scattare la griglia centrata.
+        AnalyticsSectionConfiguration::query()->create([
+            'customer_id' => $customer->id,
+            'section_key' => 'digital_activity',
+            'enabled' => false,
+        ]);
+
+        $response = $this->actingAs($user)->get(route('monitoring-reports.print', $report));
+
+        $response->assertOk();
+        $response->assertDontSee('data-v2-modal-open="modal-comparison"', false);
+        $response->assertDontSee('data-v2-modal-open="modal-trend"', false);
+        $response->assertSee('v2-tile-grid-centered', false);
     }
 
     public function test_the_old_server_pdf_route_no_longer_exists(): void

@@ -79,11 +79,25 @@ class MonitoringReportsController extends Controller
         // solo la VISIBILITÀ nel prossimo report generato per questo
         // cliente. Riattivarla in futuro significa solo cambiare di nuovo
         // questo valore, nessun nuovo sviluppo.
+        //
+        // Esteso il 16/09/2026 (richiesto esplicitamente) da un solo
+        // interruttore ("Attività digitale") a uno per ciascun riquadro
+        // cliccabile del report - stesso meccanismo, solo più chiavi.
         if ($section === 'sections') {
-            AnalyticsSectionConfiguration::query()->updateOrCreate(
-                ['customer_id' => $customer->id, 'section_key' => 'digital_activity'],
-                ['enabled' => $request->boolean('digital_activity_enabled')],
-            );
+            $sectionFields = [
+                'details_enabled' => 'details',
+                'digital_activity_enabled' => 'digital_activity',
+                'security_enabled' => 'security',
+                'monthly_comparison_enabled' => 'monthly_comparison',
+                'historical_trend_enabled' => 'historical_trend',
+                'notes_enabled' => 'notes',
+            ];
+            foreach ($sectionFields as $field => $sectionKey) {
+                AnalyticsSectionConfiguration::query()->updateOrCreate(
+                    ['customer_id' => $customer->id, 'section_key' => $sectionKey],
+                    ['enabled' => $request->boolean($field)],
+                );
+            }
 
             return redirect()->route('monitoring-reports.show', $monitoringReport)
                 ->with('status', 'Sezioni del report aggiornate.');

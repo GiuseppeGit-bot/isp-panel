@@ -23,6 +23,15 @@ final class AnalyticsConfigurationResolver
             'executive_dashboard', 'executive_summary', 'health_score',
             'monthly_comparison', 'historical_trend', 'security',
             'digital_activity', 'presence',
+            // 'details'/'notes' (richiesto esplicitamente, 16/09/2026: "fai
+            // in modo che questi blocchi possa modificarli a piacimento...
+            // dettagli tecnici e safety scanner già dovrebbero esserci" -
+            // 'security' esisteva già in questa lista ma non era ancora
+            // letto da nessuna vista; 'details'/'notes' non esistevano
+            // affatto) - stessi due riquadri cliccabili del report
+            // ("Dettagli tecnici"/"Note e disclaimer") che mancavano un
+            // interruttore proprio, vedi print.blade.php.
+            'details', 'notes',
         ];
 
         $configuration = [];
