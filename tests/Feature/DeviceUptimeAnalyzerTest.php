@@ -95,7 +95,16 @@ class DeviceUptimeAnalyzerTest extends TestCase
         $this->assertSame(1, $result[0]['days_with_data']);
     }
 
-    public function test_a_second_boot_without_an_observed_shutdown_is_counted_as_an_unexpected_reboot(): void
+    /**
+     * Corretto il 16/09/2026 (richiesto esplicitamente: "riavvio inatteso
+     * levalo non ci interessa, devono essere solo gli errori di Windows
+     * che registra") - un secondo avvio senza uno spegnimento osservato in
+     * mezzo chiude comunque l'intervallo "acceso" (marcato incompleto, per
+     * il calcolo delle ore), ma NON produce più nessun evento in "Eventi
+     * Windows": era un'inferenza nostra su un buco nei dati, non un vero
+     * Event ID che Windows registra da solo.
+     */
+    public function test_a_second_boot_without_an_observed_shutdown_does_not_produce_a_windows_event(): void
     {
         $events = [
             ['Computer' => 'PC-MARIO', 'Type' => 'boot', 'Time' => '2026-09-01T08:00:00+00:00'],
@@ -105,10 +114,12 @@ class DeviceUptimeAnalyzerTest extends TestCase
 
         $result = $this->analyzer()->summarize($events, Carbon::parse('2026-09-01'), Carbon::parse('2026-09-30 23:59:59'));
 
-        $this->assertSame(1, $result[0]['windows_events']['count']);
-        $this->assertSame('unexpected_reboot', $result[0]['windows_events']['last_event']['type']);
-        $this->assertSame('2026-09-01T14:00:00+00:00', $result[0]['windows_events']['last_event']['occurred_at']);
-        $this->assertSame('medium', $result[0]['windows_events']['severity']);
+        $this->assertSame(0, $result[0]['windows_events']['count']);
+        $this->assertSame('ok', $result[0]['windows_events']['severity']);
+        // L'intervallo 08:00-14:00 resta comunque tracciato (incompleto),
+        // per il calcolo delle ore di accensione - solo il segnale "evento"
+        // è sparito, non il dato di uptime.
+        $this->assertSame(10.0, $result[0]['daily_average_hours']);
     }
 
     /**
@@ -116,9 +127,11 @@ class DeviceUptimeAnalyzerTest extends TestCase
      * nell'originale: "lo spegnimento anomalo deve essere SOLO un crash
      * del sistema, no altro") - "Eventi Windows" non include più gli
      * spegnimenti anomali, che restano SOLO in "Spegnimenti anomali". Le
-     * due colonne non condividono più nessun evento.
+     * due colonne non condividono più nessun evento. Corretto di nuovo lo
+     * stesso giorno: nemmeno i riavvii inattesi (inferiti) restano in
+     * "Eventi Windows" - solo i blocchi di sistema (BSOD) veri.
      */
-    public function test_windows_events_contains_only_unexpected_reboots_never_shutdowns(): void
+    public function test_windows_events_contains_only_real_windows_errors_never_shutdowns_or_inferred_reboots(): void
     {
         $events = [
             ['Computer' => 'PC-MARIO', 'Type' => 'boot', 'Time' => '2026-09-01T08:00:00+00:00'],
@@ -126,15 +139,17 @@ class DeviceUptimeAnalyzerTest extends TestCase
             ['Computer' => 'PC-MARIO', 'Type' => 'boot', 'Time' => '2026-09-02T08:00:00+00:00'],
             ['Computer' => 'PC-MARIO', 'Type' => 'boot', 'Time' => '2026-09-02T09:00:00+00:00'],
             ['Computer' => 'PC-MARIO', 'Type' => 'unexpected_shutdown', 'Time' => '2026-09-03T08:00:00+00:00'],
+            ['Computer' => 'PC-MARIO', 'Type' => 'bsod_crash', 'Time' => '2026-09-02T08:30:00+00:00'],
         ];
 
         $result = $this->analyzer()->summarize($events, Carbon::parse('2026-09-01'), Carbon::parse('2026-09-30 23:59:59'));
 
         // I 2 spegnimenti anomali contano SOLO qui...
         $this->assertSame(2, $result[0]['abnormal_shutdowns']);
-        // ...mai dentro "Eventi Windows", che vede solo il riavvio inatteso.
+        // ...mai dentro "Eventi Windows", che vede solo il BSOD - il
+        // secondo boot senza shutdown osservato non produce più niente.
         $this->assertSame(1, $result[0]['windows_events']['count']);
-        $this->assertSame('unexpected_reboot', $result[0]['windows_events']['events'][0]['type']);
+        $this->assertSame('bsod_crash', $result[0]['windows_events']['events'][0]['type']);
     }
 
     /**

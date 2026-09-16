@@ -35,24 +35,24 @@ class DeviceUptimeAnalyzer
     private const UNEXPECTED_SHUTDOWN = 'unexpected_shutdown';
 
     /**
-     * NON un Event ID diretto: è un segnale INFERITO da questa classe (un
-     * avvio senza uno spegnimento osservato in mezzo dal precedente),
-     * richiesto esplicitamente (15/09/2026, "Raccogliere anche anomalie
-     * Windows"): "riavvii inattesi" tra i segnali da aggregare, usando
-     * SOLO eventi già presenti nel payload (nessuna modifica al bot) -
-     * qui interpretiamo un dato già raccolto, non ne inventiamo uno nuovo.
+     * "Riavvio inatteso" (segnale INFERITO, non un Event ID reale) tolto
+     * da "Eventi Windows" il 16/09/2026 (richiesto esplicitamente: "devono
+     * essere solo gli errori di Windows che registra") - restava dal
+     * 15/09/2026, quando era stato aggiunto interpretando un buco nei dati
+     * (un avvio senza uno spegnimento osservato prima), non un dato che
+     * Windows scrive da solo. Nessuna costante qui: non esiste più come
+     * segnale, solo la chiusura dell'intervallo "acceso" quando capita
+     * (vedi summarizeComputer()) resta, per il calcolo delle ore.
      */
-    private const UNEXPECTED_REBOOT = 'unexpected_reboot';
 
     /**
      * Stesso Type che windows_activity.ps1 assegna all'Event ID 1001
      * (componente BugCheck) - richiesto esplicitamente, 16/09/2026:
-     * "Eventi Windows deve avere anche schermo blu crash". A differenza
-     * di UNEXPECTED_REBOOT (inferito), questo è un Event ID diretto con
-     * la CERTEZZA della causa - un vero crash del kernel, non
-     * un'inferenza. Resta comunque SOLO in "Eventi Windows", mai in
-     * "Spegnimenti anomali" (quella colonna è riservata al solo 6008,
-     * vedi il commento in summarizeComputer()).
+     * "Eventi Windows deve avere anche schermo blu crash". Un Event ID
+     * diretto con la CERTEZZA della causa - un vero crash del kernel,
+     * l'unico segnale che compone "Eventi Windows" oggi. Resta comunque
+     * SOLO lì, mai in "Spegnimenti anomali" (quella colonna è riservata al
+     * solo 6008, vedi il commento in summarizeComputer()).
      */
     private const BSOD_CRASH = 'bsod_crash';
 
@@ -290,11 +290,16 @@ class DeviceUptimeAnalyzer
                 // comunque l'intervallo aperto AL momento di questo
                 // nuovo avvio, marcato incompleto: stessa idea di
                 // "nuovo_evento_inizio" già usata per le sessioni utente.
-                // Lo stesso momento è anche il segnale "riavvio inatteso"
-                // richiesto esplicitamente (vedi UNEXPECTED_REBOOT sopra).
+                //
+                // NON più anche un "riavvio inatteso" in Eventi Windows
+                // (tolto il 16/09/2026, richiesto esplicitamente: "devono
+                // essere solo gli errori di Windows che registra" - questo
+                // era un'INFERENZA nostra su un buco nei dati (un evento
+                // perso, non necessariamente un problema vero del PC), non
+                // un Event ID reale come il BSOD sopra. "Eventi Windows"
+                // ora contiene solo segnali che Windows registra da solo.
                 if ($pendingBootAt !== null) {
                     $intervals[] = ['start' => $pendingBootAt, 'end' => $time, 'complete' => false];
-                    $anomalyEvents[] = ['type' => self::UNEXPECTED_REBOOT, 'occurred_at' => $time->toIso8601String()];
                 }
                 $pendingBootAt = $time;
 
@@ -507,14 +512,15 @@ class DeviceUptimeAnalyzer
 
     /**
      * "Eventi Windows da verificare" (richiesto esplicitamente, 15/09/2026,
-     * ristretto poi il 16/09/2026 - MAIUSCOLO nella richiesta originale, va
-     * rispettato alla lettera): SOLO riavvii inattesi (inferiti, vedi
-     * UNEXPECTED_REBOOT) - MAI spegnimenti anomali (Event ID 6008), che
+     * ristretto il 16/09/2026 due volte - MAIUSCOLO nella richiesta
+     * originale, va rispettato alla lettera): prima solo riavvii inattesi
+     * (inferiti), poi anche quelli tolti perché "devono essere solo gli
+     * errori di Windows che registra" - oggi contiene SOLO blocchi di
+     * sistema/schermo blu (Event ID 1001, BugCheck), l'unico segnale certo
+     * e diretto disponibile. MAI spegnimenti anomali (Event ID 6008), che
      * hanno una colonna propria ("Spegnimenti anomali") e un significato
-     * preciso (un vero crash del sistema). Le due colonne non condividono
-     * più nessun evento: un riavvio inatteso non è "quasi uno spegnimento
-     * anomalo", è un segnale diverso e non va mai descritto con lo stesso
-     * linguaggio.
+     * preciso (un vero crash del sistema causato da spegnimento). Le due
+     * colonne non condividono nessun evento.
      *
      * @param  list<array{type: string, occurred_at: string}>  $anomalyEvents
      * @return array{count: int, severity: string, last_event: array{type: string, label: string, occurred_at: string}|null, description: string, recommended_action: string, events: list<array{type: string, label: string, occurred_at: string}>}
