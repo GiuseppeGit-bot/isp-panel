@@ -755,6 +755,22 @@ class WindowsHostReportRenderer
     }
 
     /**
+     * Uppercase, senza separatori (":"/"-"/"."), sempre 12 caratteri
+     * esadecimali o null - stesso formato di ZabbixApiService::
+     * normalizedMacAddress(), così un PC raggiunto dall'agente WiFire e lo
+     * stesso PC visto da Zabbix si confrontano alla pari per identificativo
+     * invece che per nome (che può differire/essere rinominato tra le due
+     * fonti - richiesto esplicitamente, 16/09/2026). Pubblico: usato anche
+     * da script di verifica manuale (tinker) fuori da questa classe.
+     */
+    public static function normalizedMacAddress(string $value): ?string
+    {
+        $normalized = strtoupper(preg_replace('/[^0-9A-Fa-f]/', '', $value) ?? '');
+
+        return strlen($normalized) === 12 ? $normalized : null;
+    }
+
+    /**
      * PC che compaiono nell'inventario di dominio (Active Directory) ma non
      * hanno nessuna riga già coperta da $rated (né Zabbix né raccolta
      * diretta): niente dato di CPU/RAM/disco per loro, solo quello che
@@ -860,6 +876,15 @@ class WindowsHostReportRenderer
                 // due fonti mostrano la stessa identica etichetta.
                 'network_speed' => NetworkSpeedFormatter::format(data_get($metrics, 'NetworkSpeedBps')),
                 'network_adapter_name' => data_get($metrics, 'NetworkAdapterName'),
+                // MAC address (richiesto esplicitamente, 16/09/2026): il bot
+                // lo raccoglie già (NetworkAdapterMac, vedi monitor-local.ps1)
+                // ma non arrivava mai fin qui - serve a identificare lo
+                // stesso PC tra agente WiFire e Zabbix in modo più affidabile
+                // del nome (che può differire/essere rinominato tra le due
+                // fonti). Stesso formato normalizzato di ZabbixApiService::
+                // normalizedMacAddress(), così le due fonti si confrontano
+                // alla pari.
+                'mac_address' => self::normalizedMacAddress((string) data_get($metrics, 'NetworkAdapterMac', '')),
                 'cpu_model' => data_get($metrics, 'CpuModel'),
                 'cpu_threads' => data_get($metrics, 'CpuLogicalProcessors'),
                 'cpu_frequency_mhz' => data_get($metrics, 'CpuMaxClockMhz'),

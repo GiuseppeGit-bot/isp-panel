@@ -205,7 +205,14 @@ class ZabbixApiService
                 'groupids' => [$groupId],
                 'selectInterfaces' => ['ip', 'dns', 'type'],
                 'selectGroups' => ['name'],
-                'selectInventory' => ['software', 'software_app_a', 'software_app_b', 'software_app_c'],
+                // 'macaddress_a' (richiesto esplicitamente, 16/09/2026): serve
+                // per confrontare un PC visto dall'agente WiFire con lo stesso
+                // PC visto da Zabbix per un identificativo più affidabile del
+                // nome (che può differire/essere rinominato tra le due
+                // fonti) - vedi findMetricsForHostId(). Popolato SOLO se il
+                // template Zabbix del cliente lo raccoglie: nessuna garanzia
+                // che sia sempre presente, va trattato come opzionale.
+                'selectInventory' => ['software', 'software_app_a', 'software_app_b', 'software_app_c', 'macaddress_a'],
                 'selectMacros' => ['macro', 'value'],
             ]) ?? [];
 
@@ -781,9 +788,18 @@ class ZabbixApiService
                 'firmware_current' => null,
                 'firmware_latest' => null,
                 'firmware_update_status' => 'unknown',
+                'mac_address' => null,
                 'no_telemetry' => true,
             ];
         }
+
+        // MAC address (richiesto esplicitamente, 16/09/2026): serve a
+        // confrontare un PC dell'agente WiFire con lo stesso PC su Zabbix
+        // per identificativo, non per nome - normalizzato (maiuscolo,
+        // separatori tolti) per confrontarsi alla pari col MAC che il bot
+        // raccoglie (NetworkAdapterMac, vedi monitor-local.ps1), che usa un
+        // formato diverso a seconda del sistema operativo.
+        $macAddress = $this->normalizedMacAddress((string) ($inventory['macaddress_a'] ?? ''));
 
         return [
             'os' => $os,
@@ -808,7 +824,21 @@ class ZabbixApiService
             'firmware_current' => $firmwareCurrent,
             'firmware_latest' => $firmwareLatest,
             'firmware_update_status' => $firmwareUpdateStatus,
+            'mac_address' => $macAddress,
         ];
+    }
+
+    /**
+     * Uppercase, senza separatori (":"/"-"/"."), sempre 12 caratteri esadecimali
+     * o null - stesso formato usato per il MAC raccolto dal bot (vedi
+     * WindowsHostReportRenderer::normalizedMacAddress()), così i due lati si
+     * confrontano alla pari indipendentemente da come ciascuna fonte lo scrive.
+     */
+    private function normalizedMacAddress(string $value): ?string
+    {
+        $normalized = strtoupper(preg_replace('/[^0-9A-Fa-f]/', '', $value) ?? '');
+
+        return strlen($normalized) === 12 ? $normalized : null;
     }
 
     /**
