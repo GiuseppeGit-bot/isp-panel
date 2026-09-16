@@ -177,6 +177,14 @@ class ReportMessageDefaults
             'windows_events.medium.action' => 'Verificare alimentazione, stabilità del sistema e log Windows locali.',
             'windows_events.critical.description' => 'Rilevati {count} segnali tecnici nel periodo, un numero che richiede verifica prioritaria.',
             'windows_events.critical.action' => 'Verificare alimentazione, UPS, driver, aggiornamenti e log Windows locali.',
+            // Ciclo automatico regolare (correzione 16/09/2026, caso reale:
+            // 55 spegnimenti nel mese a intervalli quasi identici - un
+            // timer/presa di risparmio energetico, non un guasto) - il
+            // conteggio resta vero, ma la gravità non allarma per qualcosa
+            // di quasi certamente intenzionale (vedi DeviceUptimeAnalyzer::
+            // isRegularAutomatedCycle()).
+            'windows_events.regular_cycle.description' => 'Rilevati {count} spegnimenti/riavvii nel periodo, a intervalli molto regolari tra loro: pattern compatibile con uno spegnimento automatico programmato (es. timer di risparmio energetico), non con un guasto hardware.',
+            'windows_events.regular_cycle.action' => 'Verificare che lo spegnimento/riavvio periodico sia intenzionale; se lo è, nessuna azione necessaria.',
             // Assistente Wi-Fire (Tutorial contestuale) - stessa idea di
             // spiegazione neutra già usata per gli altri dati tecnici.
             'windows_events.tutorial.explanation' => 'Questa voce riepiloga eventi tecnici Windows rilevati dalla postazione. La presenza di eventi non indica necessariamente un guasto, ma può evidenziare spegnimenti non corretti, riavvii inattesi o segnali da verificare.',

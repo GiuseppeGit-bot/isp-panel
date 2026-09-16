@@ -49,19 +49,6 @@ class DeviceUptimeAnalyzer
 
     private const RESUME = 'resume';
 
-    /**
-     * Correzione (15/09/2026, richiesto esplicitamente, caso reale
-     * DESKTOP-3CO4HG5 con GPO che ibernava il PC ogni 30 minuti): un
-     * evento 6008 ("unexpected_shutdown") che il sistema operativo registra
-     * subito prima/dopo una vera ripresa da sospensione (Event ID 1,
-     * "resume") non è un guasto reale - è la conseguenza normale di un
-     * ciclo di sospensione/ibernazione pianificato, che Windows non sa
-     * distinguere da uno spegnimento anomalo genuino nel proprio log. La
-     * finestra di tolleranza (minuti) copre la differenza tipica tra il
-     * timestamp del 6008 e quello del resume/boot immediatamente successivo.
-     */
-    private const HIBERNATE_CORRELATION_WINDOW_MINUTES = 5;
-
     public function __construct(private readonly ReportTextResolver $text) {}
 
     /**
@@ -74,6 +61,19 @@ class DeviceUptimeAnalyzer
     private const SEVERITY_MEDIUM_FROM = 1;
 
     private const SEVERITY_CRITICAL_FROM = 3;
+
+    /**
+     * Soglie per riconoscere un ciclo di spegnimento AUTOMATICO regolare
+     * (timer/presa di risparmio energetico) invece di guasti hardware
+     * genuini e indipendenti tra loro - vedi isRegularAutomatedCycle().
+     */
+    private const REGULAR_CYCLE_MIN_EVENTS = 4;
+
+    /** Scarto massimo (in frazione) tra un intervallo e la media degli intervalli perché sia considerato "lo stesso ciclo". */
+    private const REGULAR_CYCLE_MAX_VARIATION = 0.15;
+
+    /** Oltre questa distanza media (minuti) tra un evento e l'altro non è più un "ciclo" da riconoscere, sono eventi rari. */
+    private const REGULAR_CYCLE_MAX_AVERAGE_MINUTES = 360;
 
     /**
      * @param  list<array<string, mixed>>  $events  Elementi Type/Time/Computer (vedi windows_activity.ps1::Get-WifireWindowsActivity())
@@ -151,15 +151,38 @@ class DeviceUptimeAnalyzer
                 'uptime_still_on' => $device['still_on'] ?? false,
                 'uptime_tier' => ($usage['daily_average_hours'] ?? null) === null ? 'nd' : 'ok',
                 'abnormal_shutdowns' => $abnormalShutdowns,
-                'abnormal_shutdowns_tier' => $device === null ? 'nd' : match (true) {
-                    $abnormalShutdowns >= self::SEVERITY_CRITICAL_FROM => 'critical',
-                    $abnormalShutdowns >= self::SEVERITY_MEDIUM_FROM => 'medium',
-                    default => 'ok',
-                },
+                // Correzione 16/09/2026 (caso reale segnalato dall'utente:
+                // 55 "spegnimenti anomali" nel mese, tutti a ~30 minuti di
+                // distanza l'uno dall'altro - un timer/presa smart di
+                // risparmio energetico, non un guasto): un ciclo
+                // riconosciuto come regolare (vedi isRegularAutomatedCycle())
+                // non risulta mai "critical", anche con un conteggio alto -
+                // il NUMERO resta vero e visibile, solo la gravità non
+                // allarma per quello che è quasi certamente intenzionale.
+                'abnormal_shutdowns_tier' => $device === null ? 'nd' : $this->cappedSeverityTier(
+                    match (true) {
+                        $abnormalShutdowns >= self::SEVERITY_CRITICAL_FROM => 'critical',
+                        $abnormalShutdowns >= self::SEVERITY_MEDIUM_FROM => 'medium',
+                        default => 'ok',
+                    },
+                    ($device['shutdown_pattern'] ?? 'irregular') === 'regular_cycle',
+                ),
                 'abnormal_shutdown_events' => $device['abnormal_shutdown_events'] ?? [],
+                'shutdown_pattern' => $device['shutdown_pattern'] ?? null,
                 'windows_events' => $device['windows_events'] ?? null,
             ];
         })->values()->all();
+    }
+
+    /**
+     * Un ciclo automatico regolare non deve mai risultare "critical" (vedi
+     * sopra) - resta comunque "medium" ("da monitorare", mai "ok"
+     * silenzioso: il dato va comunque verificato almeno una volta per
+     * confermare che sia davvero intenzionale).
+     */
+    private function cappedSeverityTier(string $tier, bool $isRegularCycle): string
+    {
+        return ($isRegularCycle && $tier === 'critical') ? 'medium' : $tier;
     }
 
     public function summarize(array $events, Carbon $periodStart, Carbon $periodEnd): array
@@ -189,16 +212,25 @@ class DeviceUptimeAnalyzer
      */
     private function summarizeComputer(string $computer, Collection $events, Carbon $periodEndClamped): array
     {
-        // Correzione (15/09/2026, caso reale DESKTOP-3CO4HG5): un 6008
-        // registrato entro pochi minuti da una vera ripresa da sospensione
-        // (Event ID 1) è il ciclo di sospensione/ibernazione pianificato via
-        // GPO, non un guasto - va escluso dal conteggio anomalie. Raccolti
-        // PRIMA del loop principale, perché un resume può comparire nel
-        // flusso eventi prima o dopo lo shutdown a cui è correlato.
-        $resumeTimestamps = $events
-            ->filter(fn (array $event): bool => $event['Type'] === self::RESUME)
-            ->map(fn (array $event): Carbon => Carbon::parse($event['Time']))
-            ->values();
+        // Correzione (15/09/2026, caso reale DESKTOP-3CO4HG5; corretta di
+        // nuovo il 16/09/2026 dopo un secondo caso reale): un 6008
+        // ("unexpected_shutdown") seguito, PRIMA del prossimo avvio pieno,
+        // da una vera ripresa da sospensione (Event ID 1) non può essere un
+        // guasto hardware/elettrico reale - dopo una perdita di corrente
+        // vera Windows fa sempre un avvio pieno (POST + boot OS), MAI un
+        // "resume da sospensione" (che richiede lo stato di RAM/disco
+        // salvato intatto, impossibile dopo un power-cycle). La sequenza
+        // (6008 -> ... -> resume, senza un avvio in mezzo) è quindi un
+        // segnale che NON dipende dal tempo trascorso tra i due eventi.
+        //
+        // Prima versione (finestra fissa di 5 minuti) coprivo solo cicli di
+        // ibernazione RAPIDI e ravvicinati (il caso originale, ogni 30
+        // minuti in continuazione) - caso reale segnalato dall'utente il
+        // 16/09/2026: una GPO che fa logout dopo 10 minuti di inattività e
+        // iberna dopo 30, con la ripresa che arriva molto più tardi (es. il
+        // giorno dopo, quando l'utente torna) - ben oltre 5 minuti dal
+        // 6008. La finestra fissa non lo copriva, la sequenza sì.
+        $hibernateCorrelatedShutdowns = $this->findHibernateCorrelatedShutdowns($events);
 
         $pendingBootAt = null;
         /** @var list<array{start: Carbon, end: Carbon, complete: bool}> $intervals */
@@ -219,7 +251,7 @@ class DeviceUptimeAnalyzer
                 continue;
             }
 
-            if ($type === self::UNEXPECTED_SHUTDOWN && ! $this->isHibernateCycle($time, $resumeTimestamps)) {
+            if ($type === self::UNEXPECTED_SHUTDOWN && ! in_array($event['Time'], $hibernateCorrelatedShutdowns, true)) {
                 $abnormalEvents[] = ['occurred_at' => $time->toIso8601String()];
                 $anomalyEvents[] = ['type' => self::UNEXPECTED_SHUTDOWN, 'occurred_at' => $time->toIso8601String()];
             }
@@ -260,26 +292,118 @@ class DeviceUptimeAnalyzer
         }
 
         [$dailyAverageHours, $daysWithData] = $this->averageHoursPerDay($intervals);
+        $isRegularCycle = $this->isRegularAutomatedCycle($abnormalEvents);
 
-        return $this->buildComputerSummary($computer, $dailyAverageHours, $daysWithData, $abnormalEvents, $anomalyEvents, $stillOn);
+        return $this->buildComputerSummary($computer, $dailyAverageHours, $daysWithData, $abnormalEvents, $anomalyEvents, $stillOn, $isRegularCycle);
+    }
+
+    /**
+     * Distingue un guasto hardware/elettrico VERO (eventi irregolari nel
+     * tempo) da un ciclo di spegnimento AUTOMATICO e regolare - es. una
+     * presa/timer di risparmio energetico che spegne il PC ogni 30 minuti
+     * (caso reale segnalato dall'utente il 16/09/2026: 55 "spegnimenti
+     * anomali" nel mese, tutti a intervalli quasi identici). Nessuna
+     * assunzione sulla CAUSA: la sola regolarità statistica degli
+     * intervalli (bassa variazione rispetto alla media) è il segnale -
+     * un guasto reale non produce eventi equidistanti nel tempo con questa
+     * precisione, mentre un timer sì.
+     *
+     * @param  list<array{occurred_at: string}>  $abnormalEvents
+     */
+    private function isRegularAutomatedCycle(array $abnormalEvents): bool
+    {
+        // Almeno 3 intervalli misurabili (4 eventi): con meno, 2-3 guasti
+        // vicini per puro caso produrrebbero un falso positivo.
+        if (count($abnormalEvents) < self::REGULAR_CYCLE_MIN_EVENTS) {
+            return false;
+        }
+
+        $timestamps = collect($abnormalEvents)
+            ->map(fn (array $event): Carbon => Carbon::parse($event['occurred_at']))
+            ->sort()
+            ->values();
+
+        $gapsInMinutes = [];
+        for ($i = 1; $i < $timestamps->count(); $i++) {
+            $gapsInMinutes[] = $timestamps[$i - 1]->diffInMinutes($timestamps[$i]);
+        }
+
+        $averageGapMinutes = array_sum($gapsInMinutes) / count($gapsInMinutes);
+        // Oltre alcune ore di distanza media, non è più un "ciclo" nel
+        // senso di un timer - sono eventi rari che vanno trattati come
+        // potenziali guasti singoli, non come pattern automatico.
+        if ($averageGapMinutes <= 0 || $averageGapMinutes > self::REGULAR_CYCLE_MAX_AVERAGE_MINUTES) {
+            return false;
+        }
+
+        $variance = array_sum(array_map(
+            fn (int $gap): float => ($gap - $averageGapMinutes) ** 2,
+            $gapsInMinutes
+        )) / count($gapsInMinutes);
+        $standardDeviation = sqrt($variance);
+
+        return ($standardDeviation / $averageGapMinutes) <= self::REGULAR_CYCLE_MAX_VARIATION;
     }
 
     /**
      * @param  Collection<int, Carbon>  $resumeTimestamps
      */
-    private function isHibernateCycle(Carbon $shutdownTime, Collection $resumeTimestamps): bool
+    /**
+     * Trova i 6008 ("unexpected_shutdown") seguiti, prima del prossimo
+     * avvio pieno, da una vera ripresa da sospensione - vedi il commento
+     * in summarizeComputer(). Un secondo 6008 prima che arrivi un
+     * resume/avvio resta "in sospeso" da solo (l'unico plausibile nella
+     * pratica: due ibernazioni di fila senza mai riprendere), i precedenti
+     * non vengono persi ma restano correttamente non correlati.
+     *
+     * @param  Collection<int, array<string, mixed>>  $events  già ordinati per questo PC
+     * @return list<string> valori grezzi di Time (stessa stringa dell'evento) dei 6008 correlati a un'ibernazione
+     */
+    private function findHibernateCorrelatedShutdowns(Collection $events): array
     {
-        return $resumeTimestamps->contains(
-            fn (Carbon $resumeTime): bool => abs($resumeTime->diffInSeconds($shutdownTime)) <= self::HIBERNATE_CORRELATION_WINDOW_MINUTES * 60
-        );
+        $correlated = [];
+        $pendingShutdownTime = null;
+
+        foreach ($events as $event) {
+            $type = $event['Type'];
+
+            if ($type === self::UNEXPECTED_SHUTDOWN) {
+                $pendingShutdownTime = $event['Time'];
+
+                continue;
+            }
+
+            if ($type === self::RESUME && $pendingShutdownTime !== null) {
+                $correlated[] = $pendingShutdownTime;
+                $pendingShutdownTime = null;
+
+                continue;
+            }
+
+            if ($type === self::SHUTDOWN) {
+                // Uno spegnimento REGOLARE (6006) dopo il 6008, senza mai
+                // un resume in mezzo: la postazione è stata usata e spenta
+                // normalmente in quella finestra, il 6008 precedente non
+                // era un'ibernazione mai ripresa - resta un'anomalia
+                // genuina. Un BOOT invece NON chiude la finestra apposta:
+                // il risveglio da un'ibernazione può registrare un avvio
+                // (6005) insieme al resume (Event ID 1), quasi nello stesso
+                // istante - trattarlo come "sessione nuova" romperebbe
+                // esattamente il caso che questa correlazione deve
+                // riconoscere.
+                $pendingShutdownTime = null;
+            }
+        }
+
+        return $correlated;
     }
 
     /**
      * @param  list<array{occurred_at: string}>  $abnormalEvents
      * @param  list<array{type: string, occurred_at: string}>  $anomalyEvents
-     * @return array{computer: string, daily_average_hours: float|null, days_with_data: int, abnormal_shutdowns: int, abnormal_shutdown_events: list<array{occurred_at: string}>, still_on: bool, windows_events: array{count: int, severity: string, last_event: array{type: string, label: string, occurred_at: string}|null, description: string, recommended_action: string, events: list<array{type: string, label: string, occurred_at: string}>}}
+     * @return array{computer: string, daily_average_hours: float|null, days_with_data: int, abnormal_shutdowns: int, abnormal_shutdown_events: list<array{occurred_at: string}>, still_on: bool, shutdown_pattern: string, windows_events: array{count: int, severity: string, last_event: array{type: string, label: string, occurred_at: string}|null, description: string, recommended_action: string, events: list<array{type: string, label: string, occurred_at: string}>}}
      */
-    private function buildComputerSummary(string $computer, ?float $dailyAverageHours, int $daysWithData, array $abnormalEvents, array $anomalyEvents, bool $stillOn): array
+    private function buildComputerSummary(string $computer, ?float $dailyAverageHours, int $daysWithData, array $abnormalEvents, array $anomalyEvents, bool $stillOn, bool $isRegularCycle): array
     {
         return [
             'computer' => $computer,
@@ -297,7 +421,12 @@ class DeviceUptimeAnalyzer
                 ->values()
                 ->all(),
             'still_on' => $stillOn,
-            'windows_events' => $this->windowsEventsSummary($anomalyEvents),
+            // 'regular_cycle' (correzione 16/09/2026, vedi isRegularAutomatedCycle()):
+            // il conteggio resta vero e visibile, ma non risulta mai
+            // "critical" - quasi certamente un timer/presa di risparmio
+            // energetico, non un guasto che peggiora nel tempo.
+            'shutdown_pattern' => $isRegularCycle ? 'regular_cycle' : 'irregular',
+            'windows_events' => $this->windowsEventsSummary($anomalyEvents, $isRegularCycle),
         ];
     }
 
@@ -313,7 +442,7 @@ class DeviceUptimeAnalyzer
      * @param  list<array{type: string, occurred_at: string}>  $anomalyEvents
      * @return array{count: int, severity: string, last_event: array{type: string, label: string, occurred_at: string}|null, description: string, recommended_action: string, events: list<array{type: string, label: string, occurred_at: string}>}
      */
-    private function windowsEventsSummary(array $anomalyEvents): array
+    private function windowsEventsSummary(array $anomalyEvents, bool $isRegularCycle): array
     {
         $sorted = collect($anomalyEvents)
             ->sortByDesc('occurred_at')
@@ -327,18 +456,24 @@ class DeviceUptimeAnalyzer
             ->all();
 
         $count = count($anomalyEvents);
-        $severity = match (true) {
+        $rawSeverity = match (true) {
             $count >= self::SEVERITY_CRITICAL_FROM => 'critical',
             $count >= self::SEVERITY_MEDIUM_FROM => 'medium',
             default => 'ok',
         };
+        $severity = $this->cappedSeverityTier($rawSeverity, $isRegularCycle);
+        // Testo dedicato (non il generico "medium"/"critical") quando il
+        // ciclo regolare abbassa la severità - il cliente deve capire
+        // PERCHÉ un numero alto non è segnalato come critico, non solo
+        // vedere una gravità più bassa senza spiegazione.
+        $textCategory = ($isRegularCycle && $rawSeverity !== 'ok') ? 'regular_cycle' : $severity;
 
         return [
             'count' => $count,
             'severity' => $severity,
             'last_event' => $sorted[0] ?? null,
-            'description' => $this->text->resolve("windows_events.{$severity}.description", ['count' => $count]),
-            'recommended_action' => $this->text->resolve("windows_events.{$severity}.action"),
+            'description' => $this->text->resolve("windows_events.{$textCategory}.description", ['count' => $count]),
+            'recommended_action' => $this->text->resolve("windows_events.{$textCategory}.action"),
             'events' => $sorted,
         ];
     }

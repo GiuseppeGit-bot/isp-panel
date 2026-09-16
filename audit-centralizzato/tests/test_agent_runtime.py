@@ -9,7 +9,7 @@ from unittest.mock import Mock, patch
 AUDIT_ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(AUDIT_ROOT))
 
-from src.agent_runtime import AgentConfig, activity_alerts, check_license, ensure_msert_extracted, load_embedded_ps1, main, post_relay_report, run_cycle
+from src.agent_runtime import AgentConfig, activity_alerts, check_license, ensure_msert_extracted, load_embedded_ps1, main, post_relay_report, run_cycle, run_light_cycle
 
 
 class AgentRuntimeTest(unittest.TestCase):
@@ -312,6 +312,56 @@ class AgentRuntimeTest(unittest.TestCase):
 
         self.assertEqual(exit_code, 0)
         run_cycle_mock.assert_called_once()
+
+    def test_license_inactive_logs_only_once_per_transition(self) -> None:
+        # Bug reale segnalato dall'utente (16/09/2026): "ogni minuto nei log
+        # compare licenza non attiva" - run_light_cycle() interroga la
+        # licenza ad ogni tick del Task Scheduler (ogni minuto, per design),
+        # ma prima loggava un warning identico ad OGNI chiamata anche se lo
+        # stato non cambiava mai, riempiendo agent.log di rumore inutile.
+        config = AgentConfig(
+            api_url="https://panel.example/api", api_token="t", machine_id="machine-001",
+            hostname="PC-01", relay_mode=True,
+        )
+        with tempfile.TemporaryDirectory() as tmp:
+            with (
+                patch("src.agent_runtime._license_state_path", return_value=Path(tmp) / "license-state.json"),
+                patch("src.agent_runtime.get_license_status", return_value={"active": False, "reason": "license_expired"}),
+                patch("src.agent_runtime.logger") as logger_mock,
+            ):
+                run_light_cycle(config)
+                run_light_cycle(config)
+                run_light_cycle(config)
+
+            # 3 controlli identici di fila -> un solo warning, non 3: solo
+            # la PRIMA transizione verso "non attiva" deve essere loggata.
+            logger_mock.warning.assert_called_once()
+
+    def test_license_state_change_is_logged_again(self) -> None:
+        config = AgentConfig(
+            api_url="https://panel.example/api", api_token="t", machine_id="machine-001",
+            hostname="PC-01", relay_mode=True,
+        )
+        with tempfile.TemporaryDirectory() as tmp:
+            state_path = Path(tmp) / "license-state.json"
+            with patch("src.agent_runtime._license_state_path", return_value=state_path):
+                with (
+                    patch("src.agent_runtime.get_license_status", return_value={"active": False, "reason": "license_expired"}),
+                    patch("src.agent_runtime.logger") as logger_mock,
+                ):
+                    run_light_cycle(config)
+                    logger_mock.warning.assert_called_once()
+
+                # La licenza torna attiva: e' una transizione nuova, va
+                # loggata (a livello info, non warning) anche se il ciclo
+                # precedente aveva gia' loggato la propria transizione.
+                with (
+                    patch("src.agent_runtime.get_license_status", return_value={"active": True, "run_full_check": False}),
+                    patch("src.agent_runtime.logger") as logger_mock,
+                ):
+                    run_light_cycle(config)
+                    logger_mock.info.assert_called_once()
+                    logger_mock.warning.assert_not_called()
 
     def test_light_flag_survives_a_crash_without_a_console(self) -> None:
         argv = [

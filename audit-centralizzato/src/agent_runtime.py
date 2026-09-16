@@ -578,6 +578,49 @@ def run_cycle(config: AgentConfig) -> dict[str, Any]:
     }
 
 
+def _license_state_path(platform: str) -> Path:
+    if platform == "windows":
+        state_dir = Path(os.getenv("ProgramData") or Path.home()) / "WifireAgent"
+    else:
+        state_dir = Path("/var/lib/wifire-agent")
+
+    return state_dir / "license-state.json"
+
+
+def _log_license_transition(platform: str, active: bool, reason: str | None) -> None:
+    """Logga lo stato licenza solo quando CAMBIA rispetto all'ultimo ciclo
+    leggero, non ad ogni controllo (ogni minuto, per design - vedi
+    run_light_cycle()). Senza questo, un cliente con licenza davvero
+    disattivata per giorni riempie agent.log con la stessa identica riga
+    ogni 60 secondi, rendendo impossibile trovare altro dentro. Lo stato
+    va salvato su disco (non in memoria) perche' il processo Python parte
+    da zero ad ogni tick del Task Scheduler (--light), non gira in
+    continuo tra un minuto e l'altro.
+    """
+    path = _license_state_path(platform)
+    previous_reason: str | None = None
+    try:
+        if path.exists():
+            previous_reason = json.loads(path.read_text(encoding="utf-8")).get("reason")
+    except (OSError, ValueError):
+        previous_reason = None
+
+    current_reason = None if active else (reason or "license_inactive")
+    if current_reason == previous_reason:
+        return
+
+    if active:
+        logger.info("Licenza tornata attiva (era: %s).", previous_reason or "sconosciuto")
+    else:
+        logger.warning("Licenza non attiva, salto i cicli leggeri finche' non cambia: %s", current_reason)
+
+    try:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(json.dumps({"reason": current_reason}), encoding="utf-8")
+    except OSError:
+        pass
+
+
 def run_light_cycle(config: AgentConfig) -> dict[str, Any]:
     """UN controllo leggero: chiede solo se è il momento della scansione
     pesante (Machine::shouldRunFullCheck() lato Laravel - una volta al
@@ -592,9 +635,11 @@ def run_light_cycle(config: AgentConfig) -> dict[str, Any]:
     license = get_license_status(config)
     if not license.get("active"):
         reason = license.get("reason") or license.get("message") or "license_inactive"
-        logger.warning("Licenza non attiva, salto questo ciclo: %s", reason)
+        _log_license_transition(config.platform, active=False, reason=reason)
 
         return {"active": False, "reason": reason, "ran_full_check": False}
+
+    _log_license_transition(config.platform, active=True, reason=None)
 
     if not license.get("run_full_check"):
         return {"active": True, "ran_full_check": False}

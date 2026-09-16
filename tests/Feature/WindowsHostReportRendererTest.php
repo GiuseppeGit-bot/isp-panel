@@ -122,9 +122,14 @@ class WindowsHostReportRendererTest extends TestCase
 
     /**
      * Un problema reale (un servizio Windows non in esecuzione, disco
-     * pieno, ecc.) deve invece continuare a comparire e a marcare il PC
-     * come da verificare - il filtro toglie solo il "rumore" del
-     * monitoraggio, non i problemi veri.
+     * pieno, ecc.) deve continuare a comparire nelle Note attive - il
+     * filtro toglie solo il "rumore" del monitoraggio, non i problemi
+     * veri. NON deve più però abbassare il punteggio (correzione
+     * 16/09/2026, richiesta esplicitamente: "le note attive sono una
+     * stronzata, voglio una valutazione oggettiva" - i problemi Zabbix
+     * dipendono troppo dal template/dalla configurazione del cliente per
+     * essere un segnale oggettivo; il punteggio ora usa solo disco/RAM/
+     * CPU, eventi Windows ed eventuale rete lenta, vedi rating()).
      */
     public function test_a_genuine_windows_service_problem_still_appears_in_active_notes(): void
     {
@@ -144,7 +149,57 @@ class WindowsHostReportRendererTest extends TestCase
 
         $this->assertSame('1', $pc['problems']);
         $this->assertStringContainsString('Un servizio del PC non è in esecuzione', $pc['problems_detail']);
-        $this->assertNotSame('5', $pc['score']);
+        $this->assertSame('5', $pc['score']);
+    }
+
+    /**
+     * Eventi Windows da verificare (spegnimenti anomali/riavvii inattesi,
+     * vedi DeviceUptimeAnalyzer) e velocità di rete sotto 1 Gbps ORA
+     * pesano sul punteggio al posto dei problemi Zabbix (correzione
+     * 16/09/2026) - iniettati nel payload da
+     * UpdateMonthlyMonitoringReport::withDeviceUptimeSignals(), qui
+     * simulati direttamente nei metrics per testare rating() in
+     * isolamento da quel merge.
+     */
+    public function test_windows_events_severity_and_slow_network_lower_the_score(): void
+    {
+        $payload = [
+            'hostname' => 'WIN-DC-01',
+            'data' => [
+                'zabbix_hosts' => [
+                    ['hostid' => '1', 'host' => 'PC-EVENTI', 'metrics' => [
+                        'disk_free_percent' => 50, 'ram_used_percent' => 30, 'cpu_used_percent' => 10,
+                        'windows_events_severity' => 'critical', 'network_speed' => '100 Mbps',
+                    ]],
+                ],
+                'zabbix_problems' => [],
+            ],
+        ];
+
+        $pc = $this->renderer()->healthDetails($payload)[0];
+
+        // Disco/RAM/CPU regolari da soli darebbero 5; -2 eventi Windows
+        // critici, -1 rete sotto 1 Gbps = 2.
+        $this->assertSame('2', $pc['score']);
+    }
+
+    public function test_missing_windows_events_data_does_not_penalize_the_score(): void
+    {
+        $payload = [
+            'hostname' => 'WIN-DC-01',
+            'data' => [
+                'zabbix_hosts' => [
+                    ['hostid' => '1', 'host' => 'PC-SENZA-EVENTI', 'metrics' => [
+                        'disk_free_percent' => 50, 'ram_used_percent' => 30, 'cpu_used_percent' => 10,
+                    ]],
+                ],
+                'zabbix_problems' => [],
+            ],
+        ];
+
+        $pc = $this->renderer()->healthDetails($payload)[0];
+
+        $this->assertSame('5', $pc['score']);
     }
 
     public function test_zabbix_inactivity_periods_without_a_real_user_do_not_appear_in_presence_by_user(): void
@@ -406,7 +461,10 @@ class WindowsHostReportRendererTest extends TestCase
             '<th>Nome</th><th>IP/DNS</th><th>Stato</th><th>Disco libero</th><th>RAM media</th><th>CPU media</th><th>Note attive</th><th>Descrizione stato</th>',
             $html
         );
-        $this->assertStringContainsString('<td>WIN-PROD-RDP</td>', $html);
+        // Dato solo da Zabbix in questo payload (nessun remote_metrics) -
+        // segno "†" richiesto esplicitamente (16/09/2026) per i PC il cui
+        // dato non viene da un agente diretto sulla postazione.
+        $this->assertStringContainsString('<td>WIN-PROD-RDP †</td>', $html);
         $this->assertStringContainsString('192.168.16.106', $html);
         $this->assertStringContainsString('88.0%', $html);
         $this->assertStringContainsString('77.4%', $html);
@@ -414,9 +472,12 @@ class WindowsHostReportRendererTest extends TestCase
         // propria - "Inattività"/"Media ore" sono state tolte.
         $this->assertStringContainsString('<td class="metric-ok">6.0%</td>', $html);
         // Quadrato colorato + voto nella colonna Stato per il punteggio
-        // esatto (4/5, non solo "MEDIO").
-        $this->assertStringContainsString('class="status-square-4">4</td>', $html);
-        $this->assertStringContainsString('MEDIO (rating 4/5)', $html);
+        // esatto - correzione 16/09/2026: i problemi Zabbix ("Note attive")
+        // non pesano più sul punteggio (restano solo come colonna
+        // informativa, vedi rating()), quindi disco/RAM/CPU tutti regolari
+        // danno 5/5 anche con un problema Zabbix elencato.
+        $this->assertStringContainsString('class="status-square-5">5</td>', $html);
+        $this->assertStringContainsString('REGOLARE (rating 5/5)', $html);
         $this->assertStringContainsString('Un servizio del PC non è in esecuzione', $html);
         $this->assertStringNotContainsString('—', $html);
         // Solo tag/classi ammessi da ReportHtmlSanitizer: sopravvive a un
@@ -458,9 +519,11 @@ class WindowsHostReportRendererTest extends TestCase
 
         $html = $this->renderer()->render($payload);
 
-        $this->assertStringContainsString('<td>PC-MARIO</td>', $html);
+        // Dato solo da Zabbix in questo payload - segno "†" richiesto
+        // esplicitamente (16/09/2026).
+        $this->assertStringContainsString('<td>PC-MARIO †</td>', $html);
         $this->assertStringContainsString('class="status-square-5">5</td>', $html);
-        $this->assertStringContainsString('<td>PC-LUCA</td>', $html);
+        $this->assertStringContainsString('<td>PC-LUCA †</td>', $html);
         $this->assertStringContainsString('class="status-square-1">1</td>', $html);
         // Una sola riga per PC, non duplicata.
         $this->assertSame(1, substr_count($html, 'PC-MARIO'));
@@ -506,8 +569,10 @@ class WindowsHostReportRendererTest extends TestCase
 
         $html = $this->renderer()->render($payload);
 
-        // Il PC vero resta nella tabella principale, con voto.
-        $this->assertStringContainsString('<td>PC-MARIO</td>', $html);
+        // Il PC vero resta nella tabella principale, con voto. Dato solo
+        // da Zabbix in questo payload - segno "†" richiesto esplicitamente
+        // (16/09/2026), mai la parola "Zabbix" (verificato sotto).
+        $this->assertStringContainsString('<td>PC-MARIO †</td>', $html);
         $this->assertStringContainsString('class="status-square-5">5</td>', $html);
         $this->assertStringNotContainsString('Apparati di rete', $html);
         $this->assertStringNotContainsString('Switch PoE UBNT', $html);
@@ -549,7 +614,7 @@ class WindowsHostReportRendererTest extends TestCase
         $html = $this->renderer()->render($payload);
         $devices = $this->renderer()->networkDevices($payload);
 
-        $this->assertSame(1, substr_count($html, '<td>PC-MARIO</td>'));
+        $this->assertSame(1, substr_count($html, '<td>PC-MARIO †</td>'));
         $this->assertCount(1, $devices);
         $this->assertSame('SW-CORE', $devices[0]['name']);
         $this->assertSame('Verifica non configurata', $devices[0]['firmware_label']);
@@ -908,7 +973,9 @@ class WindowsHostReportRendererTest extends TestCase
 
         $html = $this->renderer()->render($payload);
 
-        $this->assertStringContainsString('<td>PC-LUCA</td>', $html);
+        // "Zabbix-only" per davvero qui (remote_metrics vuoto) - segno "†"
+        // richiesto esplicitamente (16/09/2026).
+        $this->assertStringContainsString('<td>PC-LUCA †</td>', $html);
         $this->assertStringContainsString('class="status-square-5">5</td>', $html);
     }
 
@@ -938,7 +1005,11 @@ class WindowsHostReportRendererTest extends TestCase
 
         $html = $this->renderer()->render($payload);
 
-        $this->assertStringContainsString('<td>PC-OK</td>', $html);
+        // Solo Zabbix in questo payload (nessun remote_metrics) - segno "†"
+        // richiesto esplicitamente (16/09/2026). DESKTOP-RECEPTION invece
+        // finisce nella sezione "senza dati", non marcato: non è un dato
+        // Zabbix, è l'assenza totale di dato.
+        $this->assertStringContainsString('<td>PC-OK †</td>', $html);
         $this->assertStringContainsString('class="status-square-5">5</td>', $html);
         // La sezione a parte, non righe grigie nella tabella principale.
         $this->assertStringContainsString('PC senza dati disponibili (1)', $html);
@@ -1663,5 +1734,86 @@ class WindowsHostReportRendererTest extends TestCase
         ]);
 
         $this->assertSame([], $presence);
+    }
+
+    /**
+     * Richiesto esplicitamente (16/09/2026): un segno sul nome per i PC il
+     * cui dato viene solo dal sistema di monitoraggio di rete, MAI la
+     * parola "Zabbix" nel report - il cliente non è tecnico.
+     */
+    public function test_marks_a_zabbix_only_pc_but_never_a_pc_reached_directly(): void
+    {
+        $payload = [
+            'hostname' => 'WIN-DC-01',
+            'data' => [
+                'zabbix_hosts' => [
+                    ['hostid' => '1', 'host' => 'PC-DIRETTO', 'name' => 'PC-DIRETTO', 'metrics' => ['disk_free_percent' => 50, 'ram_used_percent' => 30, 'cpu_used_percent' => 10]],
+                ],
+                'remote_metrics' => [['Count' => 1, 'value' => [
+                    ['Host' => 'PC-DIRETTO', 'Name' => 'PC-DIRETTO', 'Reachable' => true, 'RamUsedPercent' => 30, 'CpuUsedPercent' => 10, 'DiskFreePercent' => 50],
+                ]]],
+                'zabbix_problems' => [],
+            ],
+        ];
+
+        $pcs = $this->renderer()->healthDetails($payload);
+
+        $this->assertCount(1, $pcs);
+        $this->assertSame('PC-DIRETTO', $pcs[0]['name']);
+        $this->assertFalse($pcs[0]['monitoring_only_source']);
+
+        $html = $this->renderer()->render($payload);
+        $this->assertStringNotContainsString('†', $html);
+        $this->assertStringNotContainsString('Zabbix', $html);
+    }
+
+    public function test_marks_a_zabbix_only_pc_in_health_details_without_altering_the_matching_name(): void
+    {
+        $payload = [
+            'hostname' => 'WIN-DC-01',
+            'data' => [
+                'zabbix_hosts' => [
+                    ['hostid' => '1', 'host' => 'PC-SOLO-ZABBIX', 'name' => 'PC-SOLO-ZABBIX', 'metrics' => ['disk_free_percent' => 50, 'ram_used_percent' => 30, 'cpu_used_percent' => 10]],
+                ],
+                'zabbix_problems' => [],
+            ],
+        ];
+
+        $pcs = $this->renderer()->healthDetails($payload);
+
+        // 'name' resta pulito (nessun simbolo) - DeviceUptimeAnalyzer::
+        // mergeIntoPcDetails() lo usa per abbinare eventi avvio/spegnimento
+        // per nome; il flag distinto permette al livello di rendering di
+        // decidere se mostrare il segno.
+        $this->assertSame('PC-SOLO-ZABBIX', $pcs[0]['name']);
+        $this->assertTrue($pcs[0]['monitoring_only_source']);
+    }
+
+    /**
+     * "Note attive" ripulita anche dalle notifiche di software da
+     * aggiornare (richiesto esplicitamente, 16/09/2026: "levami le
+     * stupidaggini come l'aggiornamento di Google") - non impediscono né
+     * peggiorano il funzionamento del PC, sono solo informazioni.
+     */
+    public function test_software_update_notices_are_excluded_from_active_notes_and_score(): void
+    {
+        $payload = [
+            'hostname' => 'WIN-DC-01',
+            'data' => [
+                'zabbix_hosts' => [
+                    ['hostid' => '1', 'host' => 'PC-AGGIORNAMENTI', 'metrics' => ['disk_free_percent' => 50, 'ram_used_percent' => 30, 'cpu_used_percent' => 10]],
+                ],
+                'zabbix_problems' => [
+                    ['name' => 'Google Chrome: update available', 'clock' => 1_788_861_600, 'hosts' => [['hostid' => '1']]],
+                    ['name' => 'Aggiornamento disponibile per Adobe Reader', 'clock' => 1_788_861_600, 'hosts' => [['hostid' => '1']]],
+                    ['name' => 'Software obsoleto rilevato: 7-Zip 19.0', 'clock' => 1_788_861_600, 'hosts' => [['hostid' => '1']]],
+                ],
+            ],
+        ];
+
+        $pc = $this->renderer()->healthDetails($payload)[0];
+
+        $this->assertSame('Non rilevati', $pc['problems']);
+        $this->assertSame('5', $pc['score']);
     }
 }

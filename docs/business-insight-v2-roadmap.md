@@ -207,13 +207,68 @@ Stato dei passi:
    - cella "Descrizione stato" compattata (via `.v2-cell-detail-btn`, niente più hover-tooltip) - il popup Assistente Wi-Fire ora allega il `data-insight-detail` di QUALUNQUE cella (`v2-tutorial.blade.php::showInsight()`, prima solo per "Note attive");
    - test: `tests/Feature/WindowsEventsInReportTest.php` riscritto (7) per la tabella unificata.
 2. `[x]` **Fatto** (15/09/2026, dentro il passo 1ter) — `network_speed` non più scartato, formattazione Gbps/Mbps corretta (solo per clienti con Zabbix - vedi passo 3).
-3. `[ ]` aggiungere lettura velocità/nome scheda di rete a `monitor-local.ps1` per la pipeline nuova (bot non ancora toccato).
+3. `[x]` **Fatto** (arrivato con i 26 commit pull-ati il 16/09/2026, non descritto qui finché non l'ho verificato oggi stesso) — `monitor-local.ps1` legge già scheda di rete + velocità (`Set-WifireNetworkAdapterMetrics`, `NetworkAdapterName`/`NetworkSpeedBps`) e `WindowsHostReportRenderer::hostFromRemoteMetrics()` la mostra nel report (`network_speed` via `NetworkSpeedFormatter`).
 4. `[x]` **Fatto** (15/09/2026) — tabella Salute PC filtrabile/ordinabile/ricercabile (richiesto esplicitamente, "il cliente deve capire subito quali PC richiedono attenzione senza leggere tutta la tabella riga per riga"):
    - `App\Support\PcHealthTableSorter`: ordinamento predefinito per priorità tecnica (10 livelli, dal PC "da verificare" ai PC regolari) - un PC finisce nel primo livello che gli si applica, mai contato due volte;
    - toolbar `.no-print` sopra la tabella: riepilogo risultati, ricerca testuale (nome/IP/stato/note/descrizione), 11 filtri rapidi, intestazioni di colonna ordinabili (click = crescente/decrescente) - tutto JS vanilla offline, nessuna libreria/CDN;
    - click sulle celle continua a funzionare identico dopo filtro/ordinamento (righe nascoste/riordinate nel DOM, `data-insight-*` intatti - verificato nel browser);
    - stampa/PDF: `beforeprint`/`afterprint` azzerano filtro/ricerca/ordinamento e ripristinano l'ordine di priorità per la stampa, poi restituiscono lo stato precedente a schermo (stesso principio già usato per i grafici) - verificato nel browser;
    - test: `tests/Unit/PcHealthTableSorterTest.php` (5, algoritmo di priorità) + `tests/Feature/PcHealthTableFilteringTest.php` (4, toolbar/attributi/ordine nel report reale e in preview).
+
+### CPU media mensile inaffidabile — corretto il 15/09/2026 (stesso giorno)
+`[x]` Risolto — segnalato dall'utente dopo aver visto medie mensili sotto il 10% (una addirittura al 2%) anche su PC che sapeva essere in uso.
+
+- causa reale: il primo fix del 15/09/2026 (5 campioni Get-Counter da 1 secondo invece dello scatto singolo di `LoadPercentage`) migliorava la precisione del singolo campione ma non risolveva il problema di fondo — 5 secondi di osservazione reale ogni poche ore tra un ciclo e l'altro restano una frazione minuscola (~0,05% su un ciclo di 3 ore) del periodo che dovrebbero rappresentare, ancora facilmente distorcibile verso il basso;
+- fix vero: `monitor-local.ps1` ora legge `Win32_PerfRawData_PerfOS_Processor` (contatore grezzo `PercentProcessorTime`, tipo `PERF_100NSEC_TIMER_INV`) e calcola il delta rispetto al campione salvato al ciclo precedente (`C:\ProgramData\WifireTools\last-cpu-sample.json`, stesso pattern già usato per `last-scan-status.json`) — una singola lettura istantanea che however dà la percentuale di uso VERA sull'intero intervallo trascorso tra due cicli, non solo su una manciata di secondi campionati a caso al suo interno. Stesso principio usato dai tool di monitoraggio professionali (incluso l'agente Zabbix);
+- guardia contro i riavvii: i contatori grezzi ripartono da zero ad ogni riavvio — se `LastBootUpTime` è più recente del campione salvato, il delta viene scartato (produrrebbe un numero senza senso) e si ricade sul metodo a 5 campioni, poi sullo scatto istantaneo, in cascata;
+- nuovo campo `CpuMeasurementMethod` nel payload (`delta_since_last_run` / `sampled` / `instant_fallback`) — permette di verificare per ogni PC quale metodo ha prodotto il dato, invece di doversi fidare alla cieca; non ancora esposto in UI (valutare se farlo in Fase D);
+- test: `audit-centralizzato/tests/test-cpu-usage-parsing.ps1` (5, formula pura delta valore/delta tempo — idle, sotto carico, timestamp fermo/all'indietro, clamping).
+
+`[!]` **Da verificare in produzione** (non falsificabile da qui, nessun dato reale disponibile in locale): che le medie mensili risultino effettivamente più alte/plausibili sui PC segnalati dall'utente, una volta che il bot aggiornato ha accumulato almeno due cicli consecutivi (il primo ciclo dopo il deploy usa ancora il fallback a 5 campioni, non avendo un campione precedente salvato).
+
+### Log "Licenza non attiva" ripetuto ogni minuto — corretto il 16/09/2026
+`[x]` Risolto — segnalato dall'utente ("ogni minuto nei log compare licenza non attiva").
+
+- **Non era un bug del controllo**: `run_light_cycle()` interroga `/agent/license-check` ad ogni tick del Task Scheduler (ogni minuto, **per design** — è il modo con cui l'agente scopre "è ora della scansione pesante?", vedi `Machine::shouldRunFullCheck()`). Se la licenza è davvero inattiva (`Machine::isAgentUsable()` falso: macchina disabilitata/revocata/senza token, o `Customer::hasActiveAgentLicense()` falso: cliente non attivo, modulo monitoraggio spento, o licenza scaduta), il warning veniva loggato identico **ad ogni singolo minuto**, riempiendo `agent.log` di rumore inutile;
+- fix: `_log_license_transition()` in `agent_runtime.py` — logga solo quando lo stato CAMBIA rispetto all'ultimo ciclo (persistito in `%ProgramData%\WifireAgent\license-state.json`, il processo Python riparte da zero ad ogni tick), non più ad ogni controllo;
+- **se il problema reale è che la licenza è davvero disattivata** (non solo il rumore nei log), verificare lato gestionale, per la macchina/cliente coinvolti: `Machine.enabled`, `Machine.revoked_at`, `Machine.api_token_hash`, e su `Customer`: `status`, `agent_monitoring_enabled`, `agent_license_expires_at` — nessuno di questi è verificabile da qui (DB locale senza dati reali, solo 1 record di test);
+- test: `tests/test_agent_runtime.py::test_license_inactive_logs_only_once_per_transition` + `::test_license_state_change_is_logged_again` (2 nuovi, suite completa 18/18 verde).
+
+### Punteggio 1-5 non oggettivo — corretto il 16/09/2026
+`[x]` Risolto — segnalato dall'utente ("le note attive sono una grande stronzata, voglio una valutazione oggettiva come le grandi aziende, non da 0-100 ma da 0 a 5").
+
+- causa reale: `WindowsHostReportRenderer::rating()` calcolava il voto 1-5 usando **solo** disco/RAM/CPU + una penalità fissa di -1 se c'erano "problemi Zabbix" (le "Note attive") — nessuno dei dati della Fase 3 (spegnimenti anomali, eventi Windows, velocità di rete) entrava mai nel voto, nonostante fossero già mostrati come colonne separate nella stessa tabella "Salute PC". Un PC con 55 spegnimenti anomali poteva risultare "REGOLARE";
+- fix: la penalità sui problemi Zabbix è stata **rimossa** dal calcolo (restano solo come colonna informativa "Note attive", mai più un fattore del voto — troppo dipendenti dal template/dalla configurazione Zabbix del cliente per essere un segnale oggettivo). Al loro posto: eventi Windows da verificare (severità `critical` → -2, `medium` → -1) e velocità di rete sotto 1 Gbps (-1). Nessuno dei due penalizza un PC per cui il dato manca (mai punire l'assenza di dato, stesso principio già usato per disco/RAM/CPU);
+- attenzione architetturale gestita: il punteggio viene mostrato in **due punti diversi** dello stesso report — il testo narrativo generato da `render()` (embeddato nel documento) e la tabella strutturata di `healthDetails()` (dashboard V2) — che condividevano già lo stesso payload ma NON lo stesso calcolo runtime. Per evitare che i due mostrassero un voto diverso per lo stesso PC, il nuovo segnale (`windows_events_severity`) viene iniettato **nel payload stesso**, prima che uno qualunque dei due lo legga (`UpdateMonthlyMonitoringReport::withDeviceUptimeSignals()`, stesso pattern già usato da `withMonthlyHardwareAverages()`) — un solo calcolo, una sola fonte di verità, non due;
+- **bonus risolto nello stesso intervento**: la query customer-wide di `deviceUptimeSummaryFor()`/`mergedDeviceEventsPayload()` (trovata a girare fino a 3 volte per la stessa chiamata a `execute()`/`regenerate()` nella code review del 15/09/2026) ora è cachata per (cliente, periodo) — necessario comunque per iniettare il segnale nel payload senza tripliciare ulteriormente il lavoro;
+- test: 3 nuovi/aggiornati in `WindowsHostReportRendererTest.php` (eventi Windows critici + rete lenta abbassano il voto; dati mancanti non lo abbassano; un problema Zabbix genuino non lo abbassa più) — suite completa **563/563 verde**.
+
+`[!]` **Non fatto in questo intervento** (fuori scope, restano aperti): abnormal_shutdowns/eventi Windows non sono ancora raccolti per i clienti che usano SOLO Zabbix (oggi il segnale arriva solo dalla pipeline diretta via `monitor-local.ps1`/registro Security locale) — un cliente 100% Zabbix senza agente diretto continua a non avere questo fattore nel voto, non perché escluso apposta ma perché il dato sorgente non esiste per lui.
+
+### Tre richieste sulla tabella "Salute PC" — risolte il 16/09/2026
+
+**1. Segno per i PC "solo monitoraggio di rete"** `[x]`
+- Un PC il cui dato viene solo da Zabbix (l'agente diretto non l'ha raggiunto in questo ciclo, o non è mai stato installato) ora mostra un "†" dopo il nome — mai la parola "Zabbix", il cliente non è tecnico. Legenda automatica sotto la tabella (narrativa **e** dashboard V2), mostrata solo se almeno un PC ce l'ha.
+- **Attenzione tecnica importante**: il simbolo va **solo nel testo mostrato**, mai nel campo `name` usato internamente per abbinare un PC ai suoi eventi avvio/spegnimento (`DeviceUptimeAnalyzer::mergeIntoPcDetails()`) — un bug reale trovato e corretto nello stesso intervento: la prima versione metteva il segno direttamente nel nome, rompendo quell'abbinamento per **ogni** PC solo-Zabbix (spegnimenti anomali/eventi Windows sparivano per loro). Il nome resta pulito ovunque serva un confronto, il segno si aggiunge solo all'ultimo passo (rendering).
+- test: `WindowsHostReportRendererTest::test_marks_a_zabbix_only_pc_but_never_a_pc_reached_directly` + `::test_marks_a_zabbix_only_pc_in_health_details_without_altering_the_matching_name`.
+
+**2. "Note attive" ripulita dalle notifiche di aggiornamento software** `[x]`
+- Rinominata `isMonitoringOnlyProblem()` → `isNoiseProblem()`, estesa a riconoscere notifiche tipo "Google Chrome: update available"/"Aggiornamento disponibile"/"Software obsoleto" per FRASE, non per nome di programma (un elenco di nomi sarebbe sempre incompleto). Filtrate sia dalle Note attive mostrate sia dal punteggio.
+- test: `WindowsHostReportRendererTest::test_software_update_notices_are_excluded_from_active_notes_and_score`.
+
+**3. Fattore "arresti anomali/conteggio ore" verificato** `[x]`
+- **Causa reale del caso "55 spegnimenti anomali"**: la correlazione esistente (spegnimento 6008 + resume da sospensione entro 5 minuti) copre **solo** il caso ibernazione/sospensione pianificata — se il meccanismo che spegne il PC è un vero power-cycle (timer/presa smart), Windows non registra mai un "resume", quindi la correlazione non scattava mai;
+- fix: nuovo `DeviceUptimeAnalyzer::isRegularAutomatedCycle()` — riconosce un pattern automatico dalla **regolarità statistica** degli intervalli tra gli spegnimenti (scarto ≤15% dalla media, almeno 4 eventi, media sotto le 6 ore), indipendentemente dalla causa tecnica. Il conteggio resta sempre vero e visibile (`abnormal_shutdowns`), ma la gravità (`shutdown_pattern`/`windows_events.severity`/`abnormal_shutdowns_tier`) non risulta mai "critical" per un pattern riconosciuto come automatico — resta "da monitorare", mai "ok" silenzioso (va comunque confermato che sia intenzionale);
+- `PcHealthTableSorter` aggiornato in coerenza: un PC con ciclo regolare non finisce più automaticamente in cima alla tabella;
+- "Ore accensione" (conteggio ore) verificato separatamente: viene dalle sessioni utente sbloccate (`summarizeUsage()`), un concetto indipendente dagli spegnimenti anomali — nessun problema trovato in quella parte;
+- test: 3 nuovi in `DeviceUptimeAnalyzerTest.php` (ciclo regolare → mai critico; guasti irregolari → restano critici; troppi pochi eventi → mai declassati per prudenza).
+
+`[!]` **Aggiornamento (16/09/2026, stesso giorno) — causa reale confermata dall'utente, diversa dall'ipotesi iniziale**: non è un timer/power-cycle esterno, è una **GPO** che fa logout dopo 10 minuti di inattività e **ibernazione** dopo 30. Il meccanismo di correlazione esisteva già (ibernazione + resume, dal caso DESKTOP-3CO4HG5) ma usava una **finestra fissa di 5 minuti** tra spegnimento e ripresa — troppo stretta per questo caso: se il PC iberna e l'utente torna solo il giorno dopo, il resume arriva ben oltre 5 minuti dopo il 6008, quindi la vecchia correlazione non scattava mai.
+
+**Fix reale** (sostituisce, non si aggiunge al rilevamento "ciclo regolare" sopra, che resta per i casi senza alcun evento di resume): `DeviceUptimeAnalyzer::findHibernateCorrelatedShutdowns()` correla per **sequenza**, non più per finestra di tempo — un 6008 seguito, PRIMA del prossimo spegnimento regolare (6006), da un vero resume (Event ID 1) è un'ibernazione, indipendentemente da quanto tempo passa nel mezzo (minuti, ore, giorni). Un avvio (6005) da solo NON chiude più la corrispondenza: il risveglio da ibernazione può registrare un boot quasi contemporaneo al resume, trattarlo come "sessione nuova" avrebbe rotto esattamente il caso da riconoscere.
+
+- test: `DeviceUptimeAnalyzerTest::test_a_hibernation_resumed_hours_later_is_still_recognized` (nuovo, riproduce esattamente lo scenario GPO 10min/30min con ripresa il giorno dopo) + i 2 test esistenti sulla correlazione aggiornati/confermati.
+- `[!]` **Ancora da confermare con dati reali**: il rilevamento "ciclo regolare" (sezione sopra) resta comunque utile per un pattern *diverso* — spegnimenti realmente ripetuti a intervalli fissi SENZA mai un resume nel mezzo (es. un vero power-cycle esterno) — le due correzioni coprono casi complementari, non sovrapposti.
 
 ### Prossima Fase D — Layout definitivo tramite preview locale
 `[ ]` Processo da seguire per ogni nuova sezione grafica (non una singola attività da chiudere una volta sola):
@@ -224,13 +279,13 @@ Stato dei passi:
 - solo dopo approvazione, portare la stessa modifica sul template reale (`monitoring-reports.print` e partial).
 
 ### Prossima Fase E — Bot V2
-`[ ]` Da fare, solo dopo stabilizzazione del report (dipende dalla Fase A confermata e, in parte, dalla Fase C):
+`[!]` **In gran parte già fatta** (arrivata con i 26 commit del 16/09/2026, verificato oggi stesso leggendo il codice) - resta solo un punto:
 
-- CPU model, core/thread, frequenza CPU;
-- tipo disco (SSD/NVMe/HDD);
-- nome scheda di rete, velocità scheda di rete (vedi Fase C, potrebbe essere anticipata insieme a quella);
-- ultimo contatto agente (last contact), stato agente (agent status);
-- eventuale `LastBootUpTime` diretto (alternativa/complemento alla derivazione da eventi 6005/6006/6008).
+1. `[x]` CPU model, core/thread, frequenza CPU — `Set-WifireCpuMetrics` in `monitor-local.ps1`.
+2. `[x]` Tipo disco (SSD/NVMe/HDD) — `Set-WifireDiskTypeMetrics`.
+3. `[x]` Nome scheda di rete, velocità scheda di rete — `Set-WifireNetworkAdapterMetrics` (vedi Fase C punto 3 sopra).
+4. `[ ]` **Ultimo contatto agente (last contact), stato agente (agent status)** — ancora NON fatto: `last_seen`/`agent_status` esistono solo come nomi di chiave in un elenco di campi ammessi (`WindowsHostReportRenderer.php:1433`, `array_intersect_key`), mai valorizzati da nessuna parte. L'unico punto reale ancora aperto di questa fase.
+5. `[x]` `LastBootUpTime` diretto — già in `monitor-local.ps1` (`$row.LastBootUpTime`), usato sia per l'uptime sia per la guardia anti-riavvio del delta CPU (vedi §2.1 del report di sessione).
 
 ---
 

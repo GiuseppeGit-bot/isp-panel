@@ -12,6 +12,7 @@ use App\Models\DaneaSyncRun;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\View\View;
 
 class DaneaDatabaseController extends Controller
@@ -65,21 +66,41 @@ class DaneaDatabaseController extends Controller
         ]);
     }
 
+    /**
+     * Correzione (16/09/2026, code review Danea, "TOCTOU nelle richieste
+     * manuali di sync"): controllo ("c'è già una richiesta in attesa?") e
+     * creazione erano due passi separati, non atomici - due tecnici che
+     * cliccano "Richiedi aggiornamento" quasi insieme (o un doppio click)
+     * potevano entrambi trovare nessuna richiesta pendente e crearne due,
+     * lasciando la seconda per sempre in stato "pending" (l'endpoint del
+     * bot prende solo la più vecchia). `lockForUpdate()` dentro una
+     * transazione fa sì che la seconda richiesta aspetti il commit della
+     * prima prima di rileggere lo stato, invece di leggerlo in parallelo.
+     */
     public function requestSync(Request $request): RedirectResponse
     {
-        $pendingCommand = DaneaSyncCommand::query()->where('status', 'pending')->oldest()->first();
+        $created = DB::transaction(function () use ($request): bool {
+            $hasPendingCommand = DaneaSyncCommand::query()
+                ->where('status', 'pending')
+                ->lockForUpdate()
+                ->exists();
 
-        if ($pendingCommand !== null) {
-            return back()->with('status', 'Un aggiornamento Danea è già in attesa del PC Windows.');
-        }
+            if ($hasPendingCommand) {
+                return false;
+            }
 
-        DaneaSyncCommand::create([
-            'requested_by' => $request->user()->id,
-            'status' => 'pending',
-            'requested_at' => now(),
-        ]);
+            DaneaSyncCommand::create([
+                'requested_by' => $request->user()->id,
+                'status' => 'pending',
+                'requested_at' => now(),
+            ]);
 
-        return back()->with('status', 'Aggiornamento richiesto: il PC Danea lo eseguirà entro circa 60 secondi.');
+            return true;
+        });
+
+        return back()->with('status', $created
+            ? 'Aggiornamento richiesto: il PC Danea lo eseguirà entro circa 60 secondi.'
+            : 'Un aggiornamento Danea è già in attesa del PC Windows.');
     }
 
     /** @return array<string, array<string, string>> */

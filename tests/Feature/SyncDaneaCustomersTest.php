@@ -97,4 +97,30 @@ class SyncDaneaCustomersTest extends TestCase
 
         Customer::factory()->create(['danea_code' => 'C004']);
     }
+
+    /**
+     * Correzione (16/09/2026, code review Danea, "un record malformato manda
+     * in rollback l'intera sincronizzazione"): ogni cliente ha ora la
+     * propria transazione - un solo record rotto non deve più bloccare
+     * l'aggiornamento degli altri clienti nello stesso lotto.
+     */
+    public function test_a_malformed_row_does_not_block_the_rest_of_the_batch(): void
+    {
+        $action = app(SyncDaneaCustomers::class);
+
+        $goodRow = $this->customerRow('C010');
+        $badRow = $this->customerRow('C011');
+        unset($badRow['profile']);
+
+        $result = $action->execute([$goodRow, $badRow], [], str_repeat('a', 64));
+
+        $this->assertSame(1, $result['created']);
+        $this->assertSame(1, $result['failed']);
+        $this->assertDatabaseHas('customers', ['danea_code' => 'C010']);
+        $this->assertDatabaseMissing('customers', ['danea_code' => 'C011']);
+
+        $run = \App\Models\DaneaSyncRun::query()->latest('id')->first();
+        $this->assertSame(1, $run->failed_count);
+        $this->assertSame('C011', $run->failed_rows[0]['danea_code']);
+    }
 }

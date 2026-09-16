@@ -16,9 +16,21 @@ class SyncDaneaCustomers
     public function __construct(private readonly CustomerFolder $folder) {}
 
     /**
+     * Correzione (16/09/2026, code review Danea, "un record malformato
+     * manda in rollback l'intera sincronizzazione, senza log per riga"):
+     * prima l'intera sincronizzazione (tutti i clienti + l'archiviazione)
+     * girava dentro UNA sola transazione - un solo cliente con un dato
+     * inatteso (es. un campo mancante che l'app Danea non aveva mai
+     * prodotto prima) faceva fallire l'intera transazione, annullando
+     * anche l'aggiornamento corretto di tutti gli altri clienti nello
+     * stesso lotto. Ogni cliente ha ora la propria transazione: un
+     * fallimento resta isolato, registrato in `failed_rows` (per
+     * diagnosticarlo senza dover scavare nei log applicativi) e la
+     * sincronizzazione degli altri clienti continua comunque.
+     *
      * @param  array<int, array{danea_code: string, danea_internal_id: int, profile: array<string, mixed>, sites?: array<int, array<string, mixed>>, contacts?: array<int, array<string, mixed>>}>  $rows
      * @param  array<int, string>  $excludedDaneaCodes
-     * @return array{created: int, updated: int, excluded: int, archived: int, total: int}
+     * @return array{created: int, updated: int, excluded: int, archived: int, failed: int, total: int}
      */
     public function execute(
         array $rows,
@@ -26,100 +38,128 @@ class SyncDaneaCustomers
         string $sourceChecksum,
         ?int $syncCommandId = null,
     ): array {
-        return DB::transaction(function () use ($rows, $excludedDaneaCodes, $sourceChecksum, $syncCommandId): array {
-            $created = 0;
-            $updated = 0;
-            $syncedAt = now();
+        $created = 0;
+        $updated = 0;
+        $syncedAt = now();
+        /** @var list<array{danea_code: string, context: string, error: string}> $failedRows */
+        $failedRows = [];
 
-            foreach ($rows as $row) {
-                $profile = $row['profile'];
-                $daneaCode = trim($row['danea_code']);
+        foreach ($rows as $row) {
+            try {
+                DB::transaction(function () use ($row, $syncedAt, &$created, &$updated): void {
+                    $profile = $row['profile'];
+                    $daneaCode = trim($row['danea_code']);
 
-                [$customer, $wasExisting] = $this->upsertCustomer($daneaCode, $profile, $row, $syncedAt);
+                    [$customer, $wasExisting] = $this->upsertCustomer($daneaCode, $profile, $row, $syncedAt);
 
-                $customer->daneaProfile()->updateOrCreate([], [
-                    ...$profile,
-                    'danea_internal_id' => $row['danea_internal_id'],
-                    'danea_code' => $daneaCode,
-                    'source_synced_at' => $syncedAt,
-                ]);
+                    $customer->daneaProfile()->updateOrCreate([], [
+                        ...$profile,
+                        'danea_internal_id' => $row['danea_internal_id'],
+                        'danea_code' => $daneaCode,
+                        'source_synced_at' => $syncedAt,
+                    ]);
 
-                if (array_key_exists('sites', $row)) {
-                    $this->syncSites($customer, $row['sites'], $syncedAt);
-                }
+                    if (array_key_exists('sites', $row)) {
+                        $this->syncSites($customer, $row['sites'], $syncedAt);
+                    }
 
-                if (array_key_exists('contacts', $row)) {
-                    $this->syncContacts($customer, $row['contacts'], $syncedAt);
-                }
+                    if (array_key_exists('contacts', $row)) {
+                        $this->syncContacts($customer, $row['contacts'], $syncedAt);
+                    }
 
-                $wasExisting ? $updated++ : $created++;
+                    $wasExisting ? $updated++ : $created++;
+                });
+            } catch (\Throwable $exception) {
+                report($exception);
+                $failedRows[] = [
+                    'danea_code' => (string) ($row['danea_code'] ?? '?'),
+                    'context' => 'sincronizzazione',
+                    'error' => $exception->getMessage(),
+                ];
             }
+        }
 
-            $normalizedExcludedCodes = collect($excludedDaneaCodes)
-                ->map(fn (string $code): string => trim($code))
-                ->filter()
-                ->unique()
-                ->values();
+        $normalizedExcludedCodes = collect($excludedDaneaCodes)
+            ->map(fn (string $code): string => trim($code))
+            ->filter()
+            ->unique()
+            ->values();
 
-            $customersToArchive = Customer::query()
-                ->whereIn('danea_code', $normalizedExcludedCodes)
-                ->get();
+        $customersToArchive = Customer::query()
+            ->whereIn('danea_code', $normalizedExcludedCodes)
+            ->get();
 
-            foreach ($customersToArchive as $customer) {
-                $customer->daneaProfile()->delete();
-                $customer->daneaContacts()->delete();
-                $customer->sites()
-                    ->whereNotNull('danea_site_key')
-                    ->update([
-                        'status' => 'released',
+        $archivedCount = 0;
+        foreach ($customersToArchive as $customer) {
+            try {
+                DB::transaction(function () use ($customer, $syncedAt): void {
+                    $customer->daneaProfile()->delete();
+                    $customer->daneaContacts()->delete();
+                    $customer->sites()
+                        ->whereNotNull('danea_site_key')
+                        ->update([
+                            'status' => 'released',
+                            'danea_excluded_at' => $syncedAt,
+                        ]);
+                    $customer->update([
+                        'status' => 'archived',
+                        'has_connectivity_services' => false,
+                        'danea_extra1' => null,
                         'danea_excluded_at' => $syncedAt,
                     ]);
-                $customer->update([
-                    'status' => 'archived',
-                    'has_connectivity_services' => false,
-                    'danea_extra1' => null,
-                    'danea_excluded_at' => $syncedAt,
+
+                    // Non una cancellazione del cliente (resta archiviato,
+                    // con tutto il suo storico) - solo della cartella su
+                    // disco, e solo se non contiene nulla: documenti
+                    // caricati a mano non vanno persi solo perché il
+                    // cliente è uscito da Danea.
+                    $this->folder->deleteIfEmpty($customer);
+                });
+                $archivedCount++;
+            } catch (\Throwable $exception) {
+                report($exception);
+                $failedRows[] = [
+                    'danea_code' => (string) $customer->danea_code,
+                    'context' => 'archiviazione',
+                    'error' => $exception->getMessage(),
+                ];
+            }
+        }
+
+        $result = [
+            'created' => $created,
+            'updated' => $updated,
+            'excluded' => $normalizedExcludedCodes->count(),
+            'archived' => $archivedCount,
+            'failed' => count($failedRows),
+            'total' => $created + $updated,
+        ];
+
+        $syncRun = DaneaSyncRun::create([
+            'status' => 'completed',
+            'source_checksum' => $sourceChecksum,
+            'received_count' => count($rows) + $normalizedExcludedCodes->count(),
+            'created_count' => $created,
+            'updated_count' => $updated,
+            'excluded_count' => $normalizedExcludedCodes->count(),
+            'archived_count' => $archivedCount,
+            'failed_count' => count($failedRows),
+            'failed_rows' => $failedRows === [] ? null : $failedRows,
+            'completed_at' => $syncedAt,
+        ]);
+
+        if ($syncCommandId !== null) {
+            DaneaSyncCommand::query()
+                ->whereKey($syncCommandId)
+                ->where('status', 'pending')
+                ->update([
+                    'danea_sync_run_id' => $syncRun->id,
+                    'status' => 'completed',
+                    'completed_at' => $syncedAt,
                 ]);
+        }
 
-                // Non una cancellazione del cliente (resta archiviato, con
-                // tutto il suo storico) - solo della cartella su disco, e
-                // solo se non contiene nulla: documenti caricati a mano non
-                // vanno persi solo perché il cliente è uscito da Danea.
-                $this->folder->deleteIfEmpty($customer);
-            }
-
-            $result = [
-                'created' => $created,
-                'updated' => $updated,
-                'excluded' => $normalizedExcludedCodes->count(),
-                'archived' => $customersToArchive->count(),
-                'total' => $created + $updated,
-            ];
-
-            $syncRun = DaneaSyncRun::create([
-                'status' => 'completed',
-                'source_checksum' => $sourceChecksum,
-                'received_count' => count($rows) + $normalizedExcludedCodes->count(),
-                'created_count' => $created,
-                'updated_count' => $updated,
-                'excluded_count' => $normalizedExcludedCodes->count(),
-                'archived_count' => $customersToArchive->count(),
-                'completed_at' => $syncedAt,
-            ]);
-
-            if ($syncCommandId !== null) {
-                DaneaSyncCommand::query()
-                    ->whereKey($syncCommandId)
-                    ->where('status', 'pending')
-                    ->update([
-                        'danea_sync_run_id' => $syncRun->id,
-                        'status' => 'completed',
-                        'completed_at' => $syncedAt,
-                    ]);
-            }
-
-            return $result;
-        });
+        return $result;
     }
 
     /**
