@@ -17,17 +17,6 @@ use Illuminate\Support\Collection;
 class WindowsHostReportRenderer
 {
     /**
-     * Segna un PC il cui dato viene SOLO dal sistema di monitoraggio di
-     * rete, non da un agente installato sulla postazione (richiesto
-     * esplicitamente, 16/09/2026: "un segno sul nome, basta che non fa
-     * riferimento a Zabbix" - un cliente non tecnico non deve trovare quel
-     * nome nel proprio report). Il simbolo è neutro (nessun colore/
-     * significato di allarme, a differenza dei quadrati di stato) e
-     * sopravvive a ReportHtmlSanitizer perché è testo semplice, non un tag.
-     */
-    private const MONITORING_ONLY_SOURCE_MARK = ' †';
-
-    /**
      * @param  array<string, mixed>  $payload  MachineReport::payload (il JSON grezzo di monitor.ps1)
      */
     public function render(array $payload): string
@@ -720,7 +709,10 @@ class WindowsHostReportRenderer
                 // raggiunto via WinRM non deve perdere il dato di
                 // inattività che Zabbix ha per lo stesso host - bug reale,
                 // prima restava sempre N/D per ogni PC raggiunto da noi.
-                : $this->hostFromRemoteMetrics($metrics, $passwordExpiry, data_get($zabbixHost, 'metrics.activity'));
+                // Il CPU di Zabbix (metrics.cpu_used_percent) viene passato
+                // a parte allo stesso modo, SOLO per il controllo incrociato
+                // sotto il 25% - vedi cpuUsedPercentCrossCheckedWithZabbix().
+                : $this->hostFromRemoteMetrics($metrics, $passwordExpiry, data_get($zabbixHost, 'metrics.activity'), data_get($zabbixHost, 'metrics.cpu_used_percent'));
         }
 
         foreach ($zabbixHosts as $zabbixHost) {
@@ -791,7 +783,7 @@ class WindowsHostReportRenderer
     }
 
     /** @param  array<int, array<string, mixed>>  $passwordExpiry */
-    private function hostFromRemoteMetrics(array $metrics, array $passwordExpiry, mixed $zabbixActivity = null): array
+    private function hostFromRemoteMetrics(array $metrics, array $passwordExpiry, mixed $zabbixActivity = null, mixed $zabbixCpuUsedPercent = null): array
     {
         $reachable = (bool) data_get($metrics, 'Reachable', false);
         $ip = data_get($metrics, 'IPAddress');
@@ -833,6 +825,11 @@ class WindowsHostReportRenderer
                 // comunque il fallback all'istantaneo tramite monthlyOrInstant().
                 'ram_used_percent_avg' => data_get($metrics, 'RamUsedPercentAvg'),
                 'cpu_used_percent_avg' => data_get($metrics, 'CpuUsedPercentAvg'),
+                // Solo per il controllo incrociato sotto il 25% (richiesto
+                // esplicitamente, 16/09/2026) - vedi monthlyOrInstant()/
+                // cpuUsedPercentCrossCheckedWithZabbix(). Mai mostrato da
+                // solo, mai usato per PC senza dato agente.
+                'zabbix_cpu_used_percent' => $zabbixCpuUsedPercent,
                 'logged_on_user' => $loggedOnUser,
                 'collection_failed' => ! $reachable,
                 'last_update_id' => data_get($metrics, 'LastUpdateId'),
@@ -1063,7 +1060,39 @@ class WindowsHostReportRenderer
      */
     private function monthlyOrInstant(array $metrics, string $metricKey): mixed
     {
-        return data_get($metrics, "{$metricKey}_avg") ?? data_get($metrics, $metricKey);
+        $value = data_get($metrics, "{$metricKey}_avg") ?? data_get($metrics, $metricKey);
+
+        return $metricKey === 'cpu_used_percent'
+            ? $this->cpuUsedPercentCrossCheckedWithZabbix($value, $metrics)
+            : $value;
+    }
+
+    /**
+     * Controllo incrociato con Zabbix (richiesto esplicitamente,
+     * 16/09/2026, dopo aver visto molti PC ancora con medie CPU basse
+     * nonostante i fix del bot: il rollout dell'agente aggiornato non è
+     * ancora su tutte le postazioni): se la media CPU dell'agente WiFire
+     * per questo PC è sotto il 25%, la confronta con quella che Zabbix
+     * rileva indipendentemente per lo stesso host (quando disponibile) e
+     * mostra la PIÙ ALTA delle due - "se Zabbix segna 50 e il bot 20,
+     * mostra 50". Sopra il 25% l'agente resta l'unica fonte (nessuna
+     * ragione di dubitarne). Zabbix stesso legge solo un'istantanea
+     * (system.cpu.util, lastvalue - vedi ZabbixApiService), non è una
+     * media "migliore" in assoluto: è solo una seconda opinione
+     * indipendente finché il rollout del fix CPU non è completo ovunque.
+     */
+    private function cpuUsedPercentCrossCheckedWithZabbix(mixed $value, array $metrics): mixed
+    {
+        $zabbixValue = data_get($metrics, 'zabbix_cpu_used_percent');
+        if (! is_numeric($zabbixValue)) {
+            return $value;
+        }
+
+        if (! is_numeric($value) || (float) $value < 25) {
+            return max((float) ($value ?? 0), (float) $zabbixValue);
+        }
+
+        return $value;
     }
 
     /**
@@ -1153,7 +1182,47 @@ class WindowsHostReportRenderer
             || str_contains($normalized, 'active checks are not available')
             || str_contains($normalized, 'no data')
             || str_contains($normalized, 'nodata')
-            || $this->isSoftwareUpdateNotice($normalized);
+            || $this->isSoftwareUpdateNotice($normalized)
+            || $this->isIdleInactivityNotice($normalized)
+            || $this->isUpdaterServiceNotice($normalized);
+    }
+
+    /**
+     * Riconosce il trigger Zabbix "Inattività prolungata"/"PC inattivo da
+     * oltre X minuti" (richiesto esplicitamente, 16/09/2026: "le note
+     * attive non devono avere né inattività prolungata né gli
+     * aggiornamenti stupidi, ma solo problemi veri") - il PC può
+     * funzionare perfettamente, è solo fermo perché nessuno lo sta usando
+     * in quel momento: non è un problema del PC. Questo stesso trigger
+     * alimenta anche un dato UTILE altrove (ZabbixApiService::
+     * findIdleIntervalsForGroup(), vedi "Attività utenti") - qui va tolto
+     * SOLO dall'elenco "Note attive", non disabilitato lato Zabbix.
+     */
+    private function isIdleInactivityNotice(string $normalized): bool
+    {
+        return str_contains($normalized, 'inattività prolungata')
+            || str_contains($normalized, 'inattivo da oltre');
+    }
+
+    /**
+     * Riconosce un servizio ausiliario di AGGIORNAMENTO fermo (es. "Google
+     * Updater Service is not running") - richiesto esplicitamente insieme
+     * al filtro sopra. Per frase ("updater"/"update" nel nome del servizio
+     * + "is not running"/"non è in esecuzione"), non per un elenco di nomi
+     * di programma (stesso principio di isSoftwareUpdateNotice()) - un
+     * servizio ausiliario di aggiornamento fermo non impedisce al PC di
+     * funzionare, a differenza di un servizio Windows core. "Windows
+     * Update" stesso non contiene "updater" in inglese/italiano e resta
+     * quindi segnalato se fermo - un patching di sicurezza disattivato è
+     * un problema vero, diverso da un helper di terze parti (Google
+     * Updater, Adobe Updater...).
+     */
+    private function isUpdaterServiceNotice(string $normalized): bool
+    {
+        $mentionsUpdater = str_contains($normalized, 'updater');
+        $mentionsStopped = str_contains($normalized, 'is not running') || str_contains($normalized, 'non è in esecuzione') || str_contains($normalized, 'non e in esecuzione');
+
+        return $mentionsUpdater && $mentionsStopped;
     }
 
     /**
@@ -1309,32 +1378,36 @@ class WindowsHostReportRenderer
             fn (array $item) => $this->renderHostRow($item[0], $item[1], $item[2], $item[3])
         )->implode('');
 
-        // Legenda "†" (richiesto esplicitamente, 16/09/2026) mostrata solo
-        // se almeno un PC di questa tabella usa il simbolo - mai un
-        // riferimento a Zabbix nel testo, solo "sistema di monitoraggio di
-        // rete".
-        $hasMonitoringOnlyHost = collect($withData)->contains(fn (array $item) => (bool) data_get($item[0], 'monitoring_only_source', false));
-        $legend = $hasMonitoringOnlyHost
-            ? '<p class="status-description">† Dati rilevati dal sistema di monitoraggio di rete, non da un agente installato sulla postazione.</p>'
-            : '';
-
         // Classe propria (non solo "table" generico): le altre colonne sono
         // corte (un numero/una data), "Descrizione stato" no - senza una
         // larghezza dedicata a testo lungo la tabella sembra "compressa"
         // (segnalato dall'utente), vedi le regole '.health-table' in
         // print.blade.php/app.css. Il testo della descrizione NON è stato
         // accorciato su richiesta esplicita - resta quello di sempre.
-        return '<h3>Salute PC ('.count($withData).')</h3><table class="health-table">'.$head.'<tbody>'.$rows.'</tbody></table>'.$legend;
+        //
+        // Legenda "†" rimossa (richiesto esplicitamente, 16/09/2026) - il
+        // marcatore stesso (MONITORING_ONLY_SOURCE_MARK, vedi
+        // renderHostRow()) resta tolto di conseguenza più sotto, non ha più
+        // senso mostrare un simbolo senza la sua spiegazione.
+        return '<h3>Salute PC ('.count($withData).')</h3><table class="health-table">'.$head.'<tbody>'.$rows.'</tbody></table>';
     }
+
+    /**
+     * Segna un PC il cui dato viene SOLO dal sistema di monitoraggio di
+     * rete, non da un agente installato sulla postazione (richiesto
+     * esplicitamente, 16/09/2026: piccolo, mai una croce, e senza nessuna
+     * frase di spiegazione da nessuna parte - un cliente non tecnico non
+     * deve trovare un riferimento a Zabbix né un messaggio d'allarme per
+     * qualcosa che non è un problema). Il puntino è neutro (nessun
+     * colore/significato di allarme) e sopravvive a ReportHtmlSanitizer
+     * perché è testo semplice, non un tag.
+     */
+    private const MONITORING_ONLY_SOURCE_MARK = ' •';
 
     private function renderHostRow(array $host, array $problems, int $score, string $label): string
     {
         $metrics = data_get($host, 'metrics', []);
         $interface = data_get($host, 'interfaces.0', []);
-        // Il simbolo va solo qui (rendering finale dell'HTML narrativo),
-        // mai nel dato grezzo di $host - questa funzione non alimenta
-        // DeviceUptimeAnalyzer::mergeIntoPcDetails(), che invece confronta
-        // per nome e romperebbe l'abbinamento se il nome fosse alterato.
         $isMonitoringOnlySource = (bool) data_get($host, 'monitoring_only_source', false);
         $name = e((string) (data_get($host, 'name') ?: data_get($host, 'host') ?: 'PC').($isMonitoringOnlySource ? self::MONITORING_ONLY_SOURCE_MARK : ''));
         $ip = e((string) (data_get($interface, 'ip') ?? data_get($interface, 'dns') ?? 'N/D'));

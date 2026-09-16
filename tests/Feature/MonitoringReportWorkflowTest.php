@@ -412,10 +412,11 @@ class MonitoringReportWorkflowTest extends TestCase
         // '<td>PC-MARIO</td>' senza attributi non esiste più dallo sprint
         // "tutele/tutorial V2" (la cella porta sempre data-insight-*) -
         // conta le celle Nome vere, non le comparse di "PC-MARIO" dentro
-        // altri attributi (es. data-insight-value sulla riga). "†" incluso
+        // altri attributi (es. data-insight-value sulla riga). "•" incluso
         // nel match: dato solo da Zabbix in questo payload, segno richiesto
-        // esplicitamente (16/09/2026).
-        $this->assertSame(1, preg_match_all('/<td[^>]*>PC-MARIO(?: †)?<\/td>/', $documentHtml));
+        // esplicitamente (16/09/2026, aggiornato dallo stesso giorno: non più
+        // una croce "†", solo un puntino, senza nessuna legenda).
+        $this->assertSame(1, preg_match_all('/<td[^>]*>PC-MARIO(?: •)?<\/td>/', $documentHtml));
         $this->assertStringNotContainsString('Rilevazione del', $documentHtml);
     }
 

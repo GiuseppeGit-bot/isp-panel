@@ -464,7 +464,7 @@ class WindowsHostReportRendererTest extends TestCase
         // Dato solo da Zabbix in questo payload (nessun remote_metrics) -
         // segno "†" richiesto esplicitamente (16/09/2026) per i PC il cui
         // dato non viene da un agente diretto sulla postazione.
-        $this->assertStringContainsString('<td>WIN-PROD-RDP †</td>', $html);
+        $this->assertStringContainsString('<td>WIN-PROD-RDP •</td>', $html);
         $this->assertStringContainsString('192.168.16.106', $html);
         $this->assertStringContainsString('88.0%', $html);
         $this->assertStringContainsString('77.4%', $html);
@@ -521,9 +521,9 @@ class WindowsHostReportRendererTest extends TestCase
 
         // Dato solo da Zabbix in questo payload - segno "†" richiesto
         // esplicitamente (16/09/2026).
-        $this->assertStringContainsString('<td>PC-MARIO †</td>', $html);
+        $this->assertStringContainsString('<td>PC-MARIO •</td>', $html);
         $this->assertStringContainsString('class="status-square-5">5</td>', $html);
-        $this->assertStringContainsString('<td>PC-LUCA †</td>', $html);
+        $this->assertStringContainsString('<td>PC-LUCA •</td>', $html);
         $this->assertStringContainsString('class="status-square-1">1</td>', $html);
         // Una sola riga per PC, non duplicata.
         $this->assertSame(1, substr_count($html, 'PC-MARIO'));
@@ -572,7 +572,7 @@ class WindowsHostReportRendererTest extends TestCase
         // Il PC vero resta nella tabella principale, con voto. Dato solo
         // da Zabbix in questo payload - segno "†" richiesto esplicitamente
         // (16/09/2026), mai la parola "Zabbix" (verificato sotto).
-        $this->assertStringContainsString('<td>PC-MARIO †</td>', $html);
+        $this->assertStringContainsString('<td>PC-MARIO •</td>', $html);
         $this->assertStringContainsString('class="status-square-5">5</td>', $html);
         $this->assertStringNotContainsString('Apparati di rete', $html);
         $this->assertStringNotContainsString('Switch PoE UBNT', $html);
@@ -614,7 +614,7 @@ class WindowsHostReportRendererTest extends TestCase
         $html = $this->renderer()->render($payload);
         $devices = $this->renderer()->networkDevices($payload);
 
-        $this->assertSame(1, substr_count($html, '<td>PC-MARIO †</td>'));
+        $this->assertSame(1, substr_count($html, '<td>PC-MARIO •</td>'));
         $this->assertCount(1, $devices);
         $this->assertSame('SW-CORE', $devices[0]['name']);
         $this->assertSame('Verifica non configurata', $devices[0]['firmware_label']);
@@ -975,7 +975,7 @@ class WindowsHostReportRendererTest extends TestCase
 
         // "Zabbix-only" per davvero qui (remote_metrics vuoto) - segno "†"
         // richiesto esplicitamente (16/09/2026).
-        $this->assertStringContainsString('<td>PC-LUCA †</td>', $html);
+        $this->assertStringContainsString('<td>PC-LUCA •</td>', $html);
         $this->assertStringContainsString('class="status-square-5">5</td>', $html);
     }
 
@@ -1009,7 +1009,7 @@ class WindowsHostReportRendererTest extends TestCase
         // richiesto esplicitamente (16/09/2026). DESKTOP-RECEPTION invece
         // finisce nella sezione "senza dati", non marcato: non è un dato
         // Zabbix, è l'assenza totale di dato.
-        $this->assertStringContainsString('<td>PC-OK †</td>', $html);
+        $this->assertStringContainsString('<td>PC-OK •</td>', $html);
         $this->assertStringContainsString('class="status-square-5">5</td>', $html);
         // La sezione a parte, non righe grigie nella tabella principale.
         $this->assertStringContainsString('PC senza dati disponibili (1)', $html);
@@ -1763,7 +1763,7 @@ class WindowsHostReportRendererTest extends TestCase
         $this->assertFalse($pcs[0]['monitoring_only_source']);
 
         $html = $this->renderer()->render($payload);
-        $this->assertStringNotContainsString('†', $html);
+        $this->assertStringNotContainsString('•', $html);
         $this->assertStringNotContainsString('Zabbix', $html);
     }
 
@@ -1807,6 +1807,104 @@ class WindowsHostReportRendererTest extends TestCase
                     ['name' => 'Google Chrome: update available', 'clock' => 1_788_861_600, 'hosts' => [['hostid' => '1']]],
                     ['name' => 'Aggiornamento disponibile per Adobe Reader', 'clock' => 1_788_861_600, 'hosts' => [['hostid' => '1']]],
                     ['name' => 'Software obsoleto rilevato: 7-Zip 19.0', 'clock' => 1_788_861_600, 'hosts' => [['hostid' => '1']]],
+                ],
+            ],
+        ];
+
+        $pc = $this->renderer()->healthDetails($payload)[0];
+
+        $this->assertSame('Non rilevati', $pc['problems']);
+        $this->assertSame('5', $pc['score']);
+    }
+
+    /**
+     * Controllo incrociato CPU con Zabbix (richiesto esplicitamente,
+     * 16/09/2026, dopo aver visto molti PC ancora con medie CPU basse
+     * nonostante i fix del bot già fatti - il rollout dell'agente
+     * aggiornato non è ancora ovunque): sotto il 25%, se Zabbix rileva un
+     * valore più alto per lo stesso PC, va mostrato quello. "Se Zabbix
+     * mette la media a 50 e il bot a 20, mette quello di Zabbix" (parole
+     * dell'utente).
+     */
+    public function test_uses_the_higher_zabbix_cpu_reading_when_the_agent_average_is_under_25_percent(): void
+    {
+        $payload = [
+            'hostname' => 'WIN-DC-01',
+            'data' => [
+                'remote_metrics' => [[
+                    'Count' => 1,
+                    'value' => [[
+                        'Host' => 'PC-MARIO', 'Name' => 'PC-MARIO', 'Reachable' => true,
+                        'DiskFreePercent' => 50, 'RamUsedPercent' => 30, 'CpuUsedPercent' => 20,
+                        'CpuUsedPercentAvg' => 20,
+                    ]],
+                ]],
+                'zabbix_hosts' => [[
+                    'hostid' => '1', 'host' => 'PC-MARIO',
+                    'metrics' => ['disk_free_percent' => 50, 'ram_used_percent' => 30, 'cpu_used_percent' => 50],
+                ]],
+                'zabbix_problems' => [],
+            ],
+        ];
+
+        $pc = $this->renderer()->healthDetails($payload)[0];
+
+        $this->assertSame('50.0%', $pc['cpu']);
+    }
+
+    /**
+     * Sopra il 25% l'agente resta l'unica fonte, anche se Zabbix indica un
+     * valore diverso (più alto o più basso) - nessuna ragione di dubitare
+     * di un dato già ragionevole.
+     */
+    public function test_ignores_zabbix_cpu_when_the_agent_average_is_already_25_percent_or_above(): void
+    {
+        $payload = [
+            'hostname' => 'WIN-DC-01',
+            'data' => [
+                'remote_metrics' => [[
+                    'Count' => 1,
+                    'value' => [[
+                        'Host' => 'PC-MARIO', 'Name' => 'PC-MARIO', 'Reachable' => true,
+                        'DiskFreePercent' => 50, 'RamUsedPercent' => 30, 'CpuUsedPercent' => 40,
+                        'CpuUsedPercentAvg' => 40,
+                    ]],
+                ]],
+                'zabbix_hosts' => [[
+                    'hostid' => '1', 'host' => 'PC-MARIO',
+                    'metrics' => ['disk_free_percent' => 50, 'ram_used_percent' => 30, 'cpu_used_percent' => 90],
+                ]],
+                'zabbix_problems' => [],
+            ],
+        ];
+
+        $pc = $this->renderer()->healthDetails($payload)[0];
+
+        $this->assertSame('40.0%', $pc['cpu']);
+    }
+
+    /**
+     * "Note attive" ripulita anche da inattività prolungata e servizi
+     * ausiliari di aggiornamento fermi (richiesto esplicitamente,
+     * 16/09/2026, caso reale DESKTOP-DRAGONETTI mostrato dall'utente: "le
+     * note attive non devono avere né inattività prolungata né gli
+     * aggiornamenti stupidi, solo problemi veri") - un PC fermo perché
+     * nessuno lo sta usando, o un helper di aggiornamento di terze parti
+     * non attivo, non sono problemi del PC.
+     */
+    public function test_idle_inactivity_and_updater_service_notices_are_excluded_from_active_notes(): void
+    {
+        $payload = [
+            'hostname' => 'WIN-DC-01',
+            'data' => [
+                'zabbix_hosts' => [
+                    ['hostid' => '1', 'host' => 'DESKTOP-DRAGONETTI', 'metrics' => ['disk_free_percent' => 50, 'ram_used_percent' => 30, 'cpu_used_percent' => 10]],
+                ],
+                'zabbix_problems' => [
+                    ['name' => 'Windows: "GoogleUpdaterService152.0.7933.0" (Servizio di Google Updater) is not running (startup type automatic)', 'clock' => 1_788_861_600, 'hosts' => [['hostid' => '1']]],
+                    ['name' => 'Windows: "GoogleUpdaterInternalService152.0.7933.0" (Servizio interno di Google Updater) is not running (startup type automatic)', 'clock' => 1_788_861_600, 'hosts' => [['hostid' => '1']]],
+                    ['name' => 'Inattività prolungata', 'clock' => 1_788_861_600, 'hosts' => [['hostid' => '1']]],
+                    ['name' => 'PC DESKTOP-DRAGONETTI: inattivo da oltre 2 minuti', 'clock' => 1_788_861_600, 'hosts' => [['hostid' => '1']]],
                 ],
             ],
         ];

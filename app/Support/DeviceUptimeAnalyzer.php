@@ -69,11 +69,22 @@ class DeviceUptimeAnalyzer
      */
     private const REGULAR_CYCLE_MIN_EVENTS = 4;
 
-    /** Scarto massimo (in frazione) tra un intervallo e la media degli intervalli perché sia considerato "lo stesso ciclo". */
-    private const REGULAR_CYCLE_MAX_VARIATION = 0.15;
+    /**
+     * Scarto massimo (in frazione del gap MEDIANO, non della media) perché
+     * un singolo intervallo conti come "stesso ciclo" - vedi
+     * isRegularAutomatedCycle() per il motivo del cambio da media/deviazione
+     * standard a mediana/maggioranza (16/09/2026, primo caso reale:
+     * l'algoritmo a media+deviazione standard su TUTTO il mese falliva
+     * sempre con dati veri, perché anche un solo giorno di uso normale
+     * inserisce intervalli molto più lunghi tra un ciclo e l'altro).
+     */
+    private const REGULAR_CYCLE_GAP_TOLERANCE = 0.4;
 
-    /** Oltre questa distanza media (minuti) tra un evento e l'altro non è più un "ciclo" da riconoscere, sono eventi rari. */
-    private const REGULAR_CYCLE_MAX_AVERAGE_MINUTES = 360;
+    /** Percentuale minima di intervalli che deve rientrare nella tolleranza sopra perché il pattern sia considerato "dominante" nel periodo. */
+    private const REGULAR_CYCLE_MAJORITY_FRACTION = 0.6;
+
+    /** Oltre questa distanza mediana (minuti) tra un evento e l'altro non è più un "ciclo" da riconoscere, sono eventi rari. */
+    private const REGULAR_CYCLE_MAX_MEDIAN_MINUTES = 360;
 
     /**
      * @param  list<array<string, mixed>>  $events  Elementi Type/Time/Computer (vedi windows_activity.ps1::Get-WifireWindowsActivity())
@@ -315,11 +326,21 @@ class DeviceUptimeAnalyzer
      * tempo) da un ciclo di spegnimento AUTOMATICO e regolare - es. una
      * presa/timer di risparmio energetico che spegne il PC ogni 30 minuti
      * (caso reale segnalato dall'utente il 16/09/2026: 55 "spegnimenti
-     * anomali" nel mese, tutti a intervalli quasi identici). Nessuna
-     * assunzione sulla CAUSA: la sola regolarità statistica degli
-     * intervalli (bassa variazione rispetto alla media) è il segnale -
-     * un guasto reale non produce eventi equidistanti nel tempo con questa
-     * precisione, mentre un timer sì.
+     * anomali" nel mese). Nessuna assunzione sulla CAUSA: la sola
+     * regolarità statistica della MAGGIORANZA degli intervalli è il
+     * segnale.
+     *
+     * Corretta il 16/09/2026 (primo tentativo, media + deviazione
+     * standard su TUTTO il periodo, falliva su dati veri): un utente che
+     * lavora normalmente inserisce sempre qualche pausa/giornata con un
+     * intervallo molto più lungo tra un ciclo notturno e l'altro (weekend,
+     * giorno di ferie, uso diurno del PC) - anche un solo giorno così
+     * fuori pattern alza la deviazione standard sull'intero mese abbastanza
+     * da far fallire sempre il riconoscimento. La MEDIANA (robusta agli
+     * outlier, a differenza della media) più una soglia di MAGGIORANZA
+     * (la maggior parte degli intervalli vicini alla mediana, non tutti)
+     * riconosce il pattern dominante anche con alcune eccezioni dentro lo
+     * stesso mese.
      *
      * @param  list<array{occurred_at: string}>  $abnormalEvents
      */
@@ -341,21 +362,24 @@ class DeviceUptimeAnalyzer
             $gapsInMinutes[] = $timestamps[$i - 1]->diffInMinutes($timestamps[$i]);
         }
 
-        $averageGapMinutes = array_sum($gapsInMinutes) / count($gapsInMinutes);
-        // Oltre alcune ore di distanza media, non è più un "ciclo" nel
+        sort($gapsInMinutes);
+        $middle = (int) floor(count($gapsInMinutes) / 2);
+        $medianGapMinutes = count($gapsInMinutes) % 2 === 0
+            ? ($gapsInMinutes[$middle - 1] + $gapsInMinutes[$middle]) / 2
+            : $gapsInMinutes[$middle];
+
+        // Oltre alcune ore di distanza mediana, non è più un "ciclo" nel
         // senso di un timer - sono eventi rari che vanno trattati come
         // potenziali guasti singoli, non come pattern automatico.
-        if ($averageGapMinutes <= 0 || $averageGapMinutes > self::REGULAR_CYCLE_MAX_AVERAGE_MINUTES) {
+        if ($medianGapMinutes <= 0 || $medianGapMinutes > self::REGULAR_CYCLE_MAX_MEDIAN_MINUTES) {
             return false;
         }
 
-        $variance = array_sum(array_map(
-            fn (int $gap): float => ($gap - $averageGapMinutes) ** 2,
-            $gapsInMinutes
-        )) / count($gapsInMinutes);
-        $standardDeviation = sqrt($variance);
+        $regularGaps = collect($gapsInMinutes)->filter(
+            fn (int $gap): bool => abs($gap - $medianGapMinutes) <= $medianGapMinutes * self::REGULAR_CYCLE_GAP_TOLERANCE
+        )->count();
 
-        return ($standardDeviation / $averageGapMinutes) <= self::REGULAR_CYCLE_MAX_VARIATION;
+        return ($regularGaps / count($gapsInMinutes)) >= self::REGULAR_CYCLE_MAJORITY_FRACTION;
     }
 
     /**
