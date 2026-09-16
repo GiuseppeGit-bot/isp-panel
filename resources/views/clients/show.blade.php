@@ -581,76 +581,81 @@
                     <h3 class="text-sm font-semibold text-ink-900">Safety Scanner</h3>
                     <p class="text-xs text-ink-500">Un giorno al giorno, non un PC alla volta: la scansione gira una volta al giorno per tutti - "Tutto ok" quando nessun PC trova nulla, altrimenti solo i PC con qualcosa da segnalare. Per il resto (rete, apparati) si guarda Zabbix.</p>
                 </div>
-                {{-- Le minacce trovate restano qui sopra, con la possibilità di
-                     creare un'attività - la sezione "Alert del cliente"
-                     generica è stata tolta (Zabbix copre già gli altri
-                     avvisi), ma questo alert specifico non viene da Zabbix. --}}
-                @can('alerts.view')
-                    @foreach ($securityScanAlerts as $alert)
-                        <div class="border-b border-critical-100 bg-critical-50/40 p-5">
-                            <div class="flex flex-wrap items-center gap-3">
-                                <span class="wf-badge bg-critical-50 text-critical-700">Critico</span>
-                                <div class="min-w-0 flex-1">
-                                    <p class="text-sm font-medium text-ink-900">{{ $alert->title }}</p>
-                                    <p class="text-xs text-ink-500">{{ $alert->message }}</p>
+                {{-- Altezza fissa e scroll interno, come "Macchine
+                     autorizzate": la prima visuale mostra circa 3 giorni,
+                     poi si scorre dentro al riquadro per lo storico. --}}
+                <div class="max-h-[11rem] overflow-y-auto">
+                    {{-- Le minacce trovate restano qui sopra, con la possibilità di
+                         creare un'attività - la sezione "Alert del cliente"
+                         generica è stata tolta (Zabbix copre già gli altri
+                         avvisi), ma questo alert specifico non viene da Zabbix. --}}
+                    @can('alerts.view')
+                        @foreach ($securityScanAlerts as $alert)
+                            <div class="border-b border-critical-100 bg-critical-50/40 p-5">
+                                <div class="flex flex-wrap items-center gap-3">
+                                    <span class="wf-badge bg-critical-50 text-critical-700">Critico</span>
+                                    <div class="min-w-0 flex-1">
+                                        <p class="text-sm font-medium text-ink-900">{{ $alert->title }}</p>
+                                        <p class="text-xs text-ink-500">{{ $alert->message }}</p>
+                                    </div>
+                                    <span class="text-xs text-ink-400">{{ $alert->detected_at?->translatedFormat('d M Y, H:i') }}</span>
                                 </div>
-                                <span class="text-xs text-ink-400">{{ $alert->detected_at?->translatedFormat('d M Y, H:i') }}</span>
+                                @if ($alert->workOrder)
+                                    <p class="mt-2 text-xs font-medium text-success-700">Trasformato nell'attività #{{ $alert->workOrder->id }}</p>
+                                @elseif ($alert->status === 'open')
+                                    @can('alerts.create_work_order')
+                                        <details class="mt-3 rounded-xl bg-white p-3">
+                                            <summary class="cursor-pointer text-xs font-semibold text-brand-700">Crea attività da questo alert</summary>
+                                            <form method="POST" action="{{ route('system-alerts.work-order', $alert) }}" class="mt-3 grid gap-3 md:grid-cols-2" onsubmit="return confirm('Confermi la creazione dell’attività da questo alert?')">
+                                                @csrf
+                                                <select required name="customer_site_id" class="rounded-xl border border-ink-200 px-3 py-2 text-sm">
+                                                    <option value="">Scegli sede</option>
+                                                    @foreach ($customer->sites as $site)<option value="{{ $site->id }}">{{ $site->name }}</option>@endforeach
+                                                </select>
+                                                <select name="technician_id" class="rounded-xl border border-ink-200 px-3 py-2 text-sm">
+                                                    <option value="">Tecnico da assegnare dopo</option>
+                                                    @foreach ($assignableUsers as $user)<option value="{{ $user->id }}">{{ $user->name }}</option>@endforeach
+                                                </select>
+                                                <input required name="title" value="{{ $alert->title }}" class="rounded-xl border border-ink-200 px-3 py-2 text-sm md:col-span-2" />
+                                                <textarea name="description" rows="2" class="rounded-xl border border-ink-200 px-3 py-2 text-sm md:col-span-2">{{ $alert->message }}</textarea>
+                                                <button class="w-fit rounded-xl bg-brand-600 px-4 py-2 text-sm font-semibold text-white">Conferma e crea attività</button>
+                                            </form>
+                                        </details>
+                                    @endcan
+                                @endif
                             </div>
-                            @if ($alert->workOrder)
-                                <p class="mt-2 text-xs font-medium text-success-700">Trasformato nell'attività #{{ $alert->workOrder->id }}</p>
-                            @elseif ($alert->status === 'open')
-                                @can('alerts.create_work_order')
-                                    <details class="mt-3 rounded-xl bg-white p-3">
-                                        <summary class="cursor-pointer text-xs font-semibold text-brand-700">Crea attività da questo alert</summary>
-                                        <form method="POST" action="{{ route('system-alerts.work-order', $alert) }}" class="mt-3 grid gap-3 md:grid-cols-2" onsubmit="return confirm('Confermi la creazione dell’attività da questo alert?')">
-                                            @csrf
-                                            <select required name="customer_site_id" class="rounded-xl border border-ink-200 px-3 py-2 text-sm">
-                                                <option value="">Scegli sede</option>
-                                                @foreach ($customer->sites as $site)<option value="{{ $site->id }}">{{ $site->name }}</option>@endforeach
-                                            </select>
-                                            <select name="technician_id" class="rounded-xl border border-ink-200 px-3 py-2 text-sm">
-                                                <option value="">Tecnico da assegnare dopo</option>
-                                                @foreach ($assignableUsers as $user)<option value="{{ $user->id }}">{{ $user->name }}</option>@endforeach
-                                            </select>
-                                            <input required name="title" value="{{ $alert->title }}" class="rounded-xl border border-ink-200 px-3 py-2 text-sm md:col-span-2" />
-                                            <textarea name="description" rows="2" class="rounded-xl border border-ink-200 px-3 py-2 text-sm md:col-span-2">{{ $alert->message }}</textarea>
-                                            <button class="w-fit rounded-xl bg-brand-600 px-4 py-2 text-sm font-semibold text-white">Conferma e crea attività</button>
-                                        </form>
-                                    </details>
-                                @endcan
-                            @endif
-                        </div>
-                    @endforeach
-                @endcan
-                <div class="max-h-[50vh] overflow-y-auto divide-y divide-ink-100">
-                    @forelse ($securityScanDailySummary as $day)
-                        <div class="px-5 py-3">
-                            <div class="flex flex-wrap items-center justify-between gap-3">
-                                <span class="text-sm font-medium text-ink-900">{{ $day['date']->translatedFormat('l j F Y') }}</span>
-                                <div class="flex items-center gap-3">
-                                    <span class="wf-badge {{ $day['all_clean'] ? 'bg-success-50 text-success-700' : 'bg-critical-50 text-critical-700' }}">
-                                        {{ $day['all_clean'] ? 'Tutto ok' : 'Trovato' }}
-                                    </span>
-                                    <span class="text-xs text-ink-400">Scansione delle {{ $day['scanned_at']->translatedFormat('H:i') }}</span>
+                        @endforeach
+                    @endcan
+                    <div class="divide-y divide-ink-100">
+                        @forelse ($securityScanDailySummary as $day)
+                            <div class="px-5 py-3">
+                                <div class="flex flex-wrap items-center justify-between gap-3">
+                                    <span class="text-sm font-medium text-ink-900">{{ $day['date']->translatedFormat('l j F Y') }}</span>
+                                    <div class="flex items-center gap-3">
+                                        <span class="wf-badge {{ $day['all_clean'] ? 'bg-success-50 text-success-700' : 'bg-critical-50 text-critical-700' }}">
+                                            {{ $day['all_clean'] ? 'Tutto ok' : 'Trovato' }}
+                                        </span>
+                                        <span class="text-xs text-ink-400">Scansione delle {{ $day['scanned_at']->translatedFormat('H:i') }}</span>
+                                    </div>
                                 </div>
+                                @unless ($day['all_clean'])
+                                    <ul class="mt-2 space-y-1.5">
+                                        @foreach ($day['findings'] as $finding)
+                                            <li class="flex flex-wrap items-center gap-2 rounded-xl bg-critical-50/40 px-3 py-2 text-xs">
+                                                <span class="font-semibold text-ink-900">{{ $finding['hostname'] }}</span>
+                                                <span class="text-ink-600">{{ $finding['message'] }}</span>
+                                                <span class="wf-badge {{ $finding['resolved'] ? 'bg-success-50 text-success-700' : 'bg-critical-50 text-critical-700' }}">
+                                                    {{ $finding['resolved'] ? 'Risolto' : 'Da risolvere' }}
+                                                </span>
+                                            </li>
+                                        @endforeach
+                                    </ul>
+                                @endunless
                             </div>
-                            @unless ($day['all_clean'])
-                                <ul class="mt-2 space-y-1.5">
-                                    @foreach ($day['findings'] as $finding)
-                                        <li class="flex flex-wrap items-center gap-2 rounded-xl bg-critical-50/40 px-3 py-2 text-xs">
-                                            <span class="font-semibold text-ink-900">{{ $finding['hostname'] }}</span>
-                                            <span class="text-ink-600">{{ $finding['message'] }}</span>
-                                            <span class="wf-badge {{ $finding['resolved'] ? 'bg-success-50 text-success-700' : 'bg-critical-50 text-critical-700' }}">
-                                                {{ $finding['resolved'] ? 'Risolto' : 'Da risolvere' }}
-                                            </span>
-                                        </li>
-                                    @endforeach
-                                </ul>
-                            @endunless
-                        </div>
-                    @empty
-                        <p class="px-5 py-8 text-center text-sm text-ink-400">Nessuna scansione ricevuta ancora per questo cliente.</p>
-                    @endforelse
+                        @empty
+                            <p class="px-5 py-8 text-center text-sm text-ink-400">Nessuna scansione ricevuta ancora per questo cliente.</p>
+                        @endforelse
+                    </div>
                 </div>
             </div>
             @endif
@@ -663,7 +668,10 @@
                     <p class="text-xs text-ink-500">Un solo documento per mese, modificabile prima dell'approvazione e dell'invio.</p>
                 </div>
 
-                <div class="overflow-x-auto">
+                {{-- Altezza fissa e scroll interno, stesso comportamento di
+                     "Macchine autorizzate": il blocco dei report non deve
+                     far scorrere tutta la pagina. --}}
+                <div class="max-h-[50vh] overflow-auto">
                     <table class="w-full min-w-[640px] text-left text-sm">
                         <thead><tr class="border-b border-ink-100 bg-ink-50/60 text-xs font-semibold uppercase tracking-wide text-ink-500"><th class="px-5 py-3">Periodo</th><th class="px-5 py-3">Stato</th><th class="px-5 py-3">Preparato</th><th class="px-5 py-3">Approvato</th><th class="px-5 py-3">Inviato</th><th class="px-5 py-3">Azioni</th></tr></thead>
                         <tbody class="divide-y divide-ink-100">
