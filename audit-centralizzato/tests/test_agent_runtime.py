@@ -184,6 +184,59 @@ class AgentRuntimeTest(unittest.TestCase):
         self.assertTrue(any("20 accessi" in reason for reason in reasons))
         self.assertTrue(any("spegnimenti anomali" in reason for reason in reasons))
 
+    def test_activity_alerts_excludes_shutdowns_correlated_with_a_hibernate_resume(self) -> None:
+        severity, reasons = activity_alerts({
+            "data": {
+                "user_activity": {
+                    "status": "available",
+                    "events": [
+                        {"Type": "unexpected_shutdown", "Time": "2026-09-15T10:00:00Z"},
+                        {"Type": "resume", "Time": "2026-09-15T18:00:00Z"},
+                    ],
+                },
+            },
+        })
+
+        self.assertIsNone(severity)
+        self.assertEqual([], reasons)
+
+    def test_activity_alerts_excludes_a_statistically_regular_shutdown_cycle(self) -> None:
+        # Caso reale DESKTOP-3CO4HG5 (16/09/2026): una presa/timer che
+        # spegne il PC ogni 30 minuti tutto il giorno - deve sparire dal
+        # banner esattamente come dalla tabella Salute PC lato Laravel
+        # (DeviceUptimeAnalyzer::isRegularAutomatedCycle()), non solo
+        # avere una gravità più bassa.
+        severity, reasons = activity_alerts({
+            "data": {
+                "user_activity": {
+                    "status": "available",
+                    "events": [
+                        {"Type": "unexpected_shutdown", "Time": f"2026-09-15T{hour:02d}:00:00Z"}
+                        for hour in range(0, 12, 1)
+                    ],
+                },
+            },
+        })
+
+        self.assertIsNone(severity)
+        self.assertEqual([], reasons)
+
+    def test_activity_alerts_still_reports_irregular_genuine_shutdowns(self) -> None:
+        severity, reasons = activity_alerts({
+            "data": {
+                "user_activity": {
+                    "status": "available",
+                    "events": [
+                        {"Type": "unexpected_shutdown", "Time": "2026-09-15T09:13:00Z"},
+                        {"Type": "unexpected_shutdown", "Time": "2026-09-15T14:47:00Z"},
+                    ],
+                },
+            },
+        })
+
+        self.assertEqual("warning", severity)
+        self.assertTrue(any("2 spegnimenti anomali" in reason for reason in reasons))
+
     def test_activity_alerts_warn_when_wef_is_not_configured(self) -> None:
         severity, reasons = activity_alerts({
             "data": {"user_activity": [{"status": "not_configured", "message": "WEF assente"}]},

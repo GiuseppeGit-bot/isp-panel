@@ -333,8 +333,13 @@ class DeviceUptimeAnalyzerTest extends TestCase
      * spegnimento è un vero power-cycle, non una sospensione, quindi non
      * c'è nessun evento "resume" da correlare - va riconosciuto per la
      * REGOLARITÀ statistica degli intervalli, non per un altro Event ID.
+     *
+     * Corretto di nuovo il 16/09/2026 (richiesto esplicitamente): un ciclo
+     * automatico regolare non deve comparire da nessuna parte nel report,
+     * non solo con una severità più bassa - stesso trattamento riservato
+     * ai cicli di ibernazione GPO correlati a un resume.
      */
-    public function test_a_regular_automated_shutdown_cycle_is_not_reported_as_critical(): void
+    public function test_a_regular_automated_shutdown_cycle_is_excluded_from_the_count(): void
     {
         $events = [];
         $start = Carbon::parse('2026-09-01T08:00:00+00:00');
@@ -346,12 +351,12 @@ class DeviceUptimeAnalyzerTest extends TestCase
 
         $result = $this->analyzer()->summarize($events, Carbon::parse('2026-09-01'), Carbon::parse('2026-09-30 23:59:59'));
 
-        // Il conteggio resta vero (nessun dato nascosto/inventato)...
-        $this->assertSame(10, $result[0]['abnormal_shutdowns']);
-        // ...ma non risulta mai "critical", anche con 10 spegnimenti.
+        // Il pattern resta identificabile per diagnostica interna...
         $this->assertSame('regular_cycle', $result[0]['shutdown_pattern']);
-        $this->assertSame('medium', $result[0]['windows_events']['severity']);
-        $this->assertStringContainsString('automatico programmato', $result[0]['windows_events']['description']);
+        // ...ma il conteggio e la severità non mostrano più l'anomalia.
+        $this->assertSame(0, $result[0]['abnormal_shutdowns']);
+        $this->assertSame([], $result[0]['abnormal_shutdown_events']);
+        $this->assertSame('ok', $result[0]['windows_events']['severity']);
     }
 
     /**

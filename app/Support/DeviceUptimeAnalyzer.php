@@ -294,6 +294,19 @@ class DeviceUptimeAnalyzer
         [$dailyAverageHours, $daysWithData] = $this->averageHoursPerDay($intervals);
         $isRegularCycle = $this->isRegularAutomatedCycle($abnormalEvents);
 
+        // Correzione (16/09/2026, richiesto esplicitamente): un pattern
+        // riconosciuto come ciclo automatico regolare (timer/presa di
+        // risparmio energetico) non deve più comparire nel conteggio
+        // spegnimenti anomali - stesso trattamento già riservato ai cicli
+        // di ibernazione GPO sopra, non solo una severità più bassa.
+        if ($isRegularCycle) {
+            $abnormalEvents = [];
+            $anomalyEvents = collect($anomalyEvents)
+                ->reject(fn (array $event): bool => $event['type'] === self::UNEXPECTED_SHUTDOWN)
+                ->values()
+                ->all();
+        }
+
         return $this->buildComputerSummary($computer, $dailyAverageHours, $daysWithData, $abnormalEvents, $anomalyEvents, $stillOn, $isRegularCycle);
     }
 

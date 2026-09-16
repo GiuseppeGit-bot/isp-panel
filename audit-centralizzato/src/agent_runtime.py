@@ -361,6 +361,62 @@ def run_monitoring_script(
     )
 
 
+def _parse_event_time(value: Any) -> datetime | None:
+    if not isinstance(value, str):
+        return None
+    text = value.strip()
+    if text.endswith("Z"):
+        text = text[:-1] + "+00:00"
+    try:
+        return datetime.fromisoformat(text)
+    except ValueError:
+        return None
+
+
+def _hibernate_correlated_shutdowns(events: list[Any]) -> set[str]:
+    """Rispecchia DeviceUptimeAnalyzer::findHibernateCorrelatedShutdowns()
+    (app/Support/DeviceUptimeAnalyzer.php) - un 6008 seguito, prima del
+    prossimo spegnimento regolare, da una vera ripresa da sospensione
+    (resume) e' un ciclo di ibernazione pianificato via GPO, non un
+    guasto: va escluso qui esattamente come lato Laravel, altrimenti il
+    banner in cima al report e la tabella Salute PC mostrerebbero numeri
+    diversi per lo stesso PC (richiesto esplicitamente, 16/09/2026)."""
+    correlated: set[str] = set()
+    pending: str | None = None
+    for event in events:
+        if not isinstance(event, dict):
+            continue
+        event_type = event.get("Type")
+        if event_type == "unexpected_shutdown":
+            pending = event.get("Time")
+        elif event_type == "resume" and pending is not None:
+            correlated.add(pending)
+            pending = None
+        elif event_type == "shutdown":
+            pending = None
+    return correlated
+
+
+def _is_regular_automated_cycle(shutdown_times: list[Any]) -> bool:
+    """Rispecchia DeviceUptimeAnalyzer::isRegularAutomatedCycle() - stesse
+    soglie (minimo 4 eventi, variazione massima 15%, distanza media
+    massima 6 ore): intervalli statisticamente regolari indicano un
+    timer/presa di risparmio energetico, non un guasto hardware reale."""
+    parsed = sorted(t for t in (_parse_event_time(v) for v in shutdown_times) if t is not None)
+    if len(parsed) < 4:
+        return False
+
+    gaps_minutes = [(parsed[i] - parsed[i - 1]).total_seconds() / 60 for i in range(1, len(parsed))]
+    average_gap = sum(gaps_minutes) / len(gaps_minutes)
+    if average_gap <= 0 or average_gap > 360:
+        return False
+
+    variance = sum((gap - average_gap) ** 2 for gap in gaps_minutes) / len(gaps_minutes)
+    standard_deviation = variance ** 0.5
+
+    return (standard_deviation / average_gap) <= 0.15
+
+
 def activity_alerts(payload: dict[str, Any]) -> tuple[str | None, list[str]]:
     activity = payload.get("data", {}).get("user_activity", {})
     if isinstance(activity, list):
@@ -384,7 +440,18 @@ def activity_alerts(payload: dict[str, Any]) -> tuple[str | None, list[str]]:
         reasons.append(f"{failed_logons} accessi interattivi falliti nel periodo.")
 
     events = activity.get("events") if isinstance(activity.get("events"), list) else []
-    unexpected_shutdowns = sum(1 for event in events if isinstance(event, dict) and event.get("Type") == "unexpected_shutdown")
+    hibernate_correlated = _hibernate_correlated_shutdowns(events)
+    genuine_shutdown_times = [
+        event.get("Time")
+        for event in events
+        if isinstance(event, dict) and event.get("Type") == "unexpected_shutdown" and event.get("Time") not in hibernate_correlated
+    ]
+    if _is_regular_automated_cycle(genuine_shutdown_times):
+        # Ciclo automatico regolare (timer/GPO) - non un guasto, va tolto
+        # dal conteggio ovunque, non solo abbassato di gravità (richiesto
+        # esplicitamente, 16/09/2026).
+        genuine_shutdown_times = []
+    unexpected_shutdowns = len(genuine_shutdown_times)
     if unexpected_shutdowns > 0:
         severity = severity or "warning"
         reasons.append(f"{unexpected_shutdowns} spegnimenti anomali rilevati.")
