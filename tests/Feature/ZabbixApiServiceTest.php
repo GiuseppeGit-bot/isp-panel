@@ -122,6 +122,45 @@ class ZabbixApiServiceTest extends TestCase
         $this->assertSame('1,0 Gbps', $host['metrics']['network_speed']);
     }
 
+    /**
+     * Item "Velocità link Ethernet" (system.run[], richiesto esplicitamente,
+     * 16/09/2026): lo script PowerShell già seleziona lui stesso la scheda
+     * fisica attiva e restituisce Mbps come testo - quando presente deve
+     * vincere sul calcolo net.if.speed[...] (più affidabile, un solo dato
+     * pulito invece di dover dedurre la scheda giusta dal nome dell'item).
+     */
+    public function test_powershell_network_speed_item_wins_over_net_if_speed_items(): void
+    {
+        $site = CustomerSite::factory()->create([
+            'zabbix_url' => 'http://zabbix.internal/api_jsonrpc.php',
+            'zabbix_host_group' => 'De Vivo s.r.l.',
+        ]);
+
+        Http::fake(fn ($request) => match (true) {
+            str_contains($request->body(), '"hostgroup.get"') => Http::response(['jsonrpc' => '2.0', 'result' => [['groupid' => '31']], 'id' => 1]),
+            str_contains($request->body(), '"host.get"') => Http::response(['jsonrpc' => '2.0', 'result' => [[
+                'hostid' => '101', 'host' => 'RINO', 'name' => 'RINO', 'status' => '0',
+                'interfaces' => [['ip' => '192.168.1.10']], 'groups' => [['name' => 'De Vivo s.r.l.']],
+            ]], 'id' => 1]),
+            str_contains($request->body(), '"item.get"') => Http::response(['jsonrpc' => '2.0', 'result' => [
+                ['name' => 'Host name of Zabbix agent running', 'key_' => 'system.hostname', 'lastvalue' => 'RINO'],
+                // Vecchio calcolo direbbe 10 Gbps (scheda virtuale con
+                // velocità dichiarata più alta) - il nuovo item deve vincere.
+                ['name' => 'Interface VMware Virtual Ethernet Adapter: Speed', 'key_' => 'net.if.speed[if1]', 'lastvalue' => '10000000000'],
+                [
+                    'name' => 'Velocità link Ethernet',
+                    'key_' => 'system.run[powershell.exe -NoProfile -Command "(Get-NetAdapter | Where-Object {$_.Status -eq \'Up\' -and $_.InterfaceDescription -notmatch \'Tailscale|Virtual|VPN|Hyper-V\'} | Select-Object -First 1).Speed / 1000000"]',
+                    'lastvalue' => '1000',
+                ],
+            ], 'id' => 1]),
+            default => Http::response(['jsonrpc' => '2.0', 'result' => [], 'id' => 1]),
+        });
+
+        $host = $this->service()->findHostForMachine($site, 'RINO');
+
+        $this->assertSame('1,0 Gbps', $host['metrics']['network_speed']);
+    }
+
     public function test_find_host_for_machine_returns_null_when_zabbix_is_unreachable(): void
     {
         $site = CustomerSite::factory()->create([

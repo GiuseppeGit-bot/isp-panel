@@ -880,6 +880,18 @@ class ZabbixApiService
         }
         $networkSpeed = $networkSpeeds === [] ? null : max($networkSpeeds);
 
+        // Item "Velocità link Ethernet" (system.run[], richiesto
+        // esplicitamente, 16/09/2026): script PowerShell lato agente che
+        // già seleziona lui stesso la scheda fisica attiva (Up, non
+        // Tailscale/Virtual/VPN/Hyper-V) e restituisce la velocità in Mbps
+        // come testo - quando presente è più affidabile del calcolo sopra
+        // (un solo dato pulito, niente bisogno di dedurre la scheda giusta
+        // dal nome dell'item), quindi vince su net.if.speed[...].
+        $powershellNetworkSpeedMbps = $number($find('system.run[', 'get-netadapter'));
+        if ($powershellNetworkSpeedMbps !== null) {
+            $networkSpeed = $powershellNetworkSpeedMbps * 1_000_000;
+        }
+
         $hostname = $find('system.hostname');
         $os = $findExact('system.sw.os') ?? $find('system.sw.os[') ?? $find('system.uname');
 
