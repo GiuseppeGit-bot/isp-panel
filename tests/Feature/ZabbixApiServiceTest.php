@@ -149,8 +149,11 @@ class ZabbixApiServiceTest extends TestCase
                 ['name' => 'Interface VMware Virtual Ethernet Adapter: Speed', 'key_' => 'net.if.speed[if1]', 'lastvalue' => '10000000000'],
                 [
                     'name' => 'Velocità link Ethernet',
-                    'key_' => 'system.run[powershell.exe -NoProfile -Command "(Get-NetAdapter | Where-Object {$_.Status -eq \'Up\' -and $_.InterfaceDescription -notmatch \'Tailscale|Virtual|VPN|Hyper-V\'} | Select-Object -First 1).Speed / 1000000"]',
-                    'lastvalue' => '1000',
+                    'key_' => 'system.run[powershell.exe -NoProfile -Command "(Get-NetAdapter | Where-Object {$_.Status -eq \'Up\' -and $_.InterfaceDescription -notmatch \'Tailscale|Virtual|VPN|Hyper-V\'} | Select-Object -First 1).LinkSpeed"]',
+                    // Get-NetAdapter.LinkSpeed è già una stringa formattata
+                    // ("1 Gbps"), non un numero grezzo - bug reale già
+                    // trovato lato bot (ConvertTo-WifireLinkSpeedBps).
+                    'lastvalue' => '1 Gbps',
                 ],
             ], 'id' => 1]),
             default => Http::response(['jsonrpc' => '2.0', 'result' => [], 'id' => 1]),
@@ -159,6 +162,42 @@ class ZabbixApiServiceTest extends TestCase
         $host = $this->service()->findHostForMachine($site, 'RINO');
 
         $this->assertSame('1,0 Gbps', $host['metrics']['network_speed']);
+    }
+
+    /**
+     * Il valore VERO che interessa (richiesto esplicitamente, 16/09/2026:
+     * "non volevo lo speed ma linkspeed... effettivamente lui quando sta
+     * andando"): la velocità di link NEGOZIATA in questo momento, che può
+     * essere più bassa della capacità massima della scheda (es. un cavo
+     * o una porta switch difettosa limita una scheda da 1 Gbps a 100 Mbps).
+     */
+    public function test_powershell_link_speed_item_reports_a_negotiated_speed_lower_than_nic_capacity(): void
+    {
+        $site = CustomerSite::factory()->create([
+            'zabbix_url' => 'http://zabbix.internal/api_jsonrpc.php',
+            'zabbix_host_group' => 'De Vivo s.r.l.',
+        ]);
+
+        Http::fake(fn ($request) => match (true) {
+            str_contains($request->body(), '"hostgroup.get"') => Http::response(['jsonrpc' => '2.0', 'result' => [['groupid' => '31']], 'id' => 1]),
+            str_contains($request->body(), '"host.get"') => Http::response(['jsonrpc' => '2.0', 'result' => [[
+                'hostid' => '101', 'host' => 'PC-CAVO-VECCHIO', 'name' => 'PC-CAVO-VECCHIO', 'status' => '0',
+                'interfaces' => [['ip' => '192.168.1.10']], 'groups' => [['name' => 'De Vivo s.r.l.']],
+            ]], 'id' => 1]),
+            str_contains($request->body(), '"item.get"') => Http::response(['jsonrpc' => '2.0', 'result' => [
+                ['name' => 'Host name of Zabbix agent running', 'key_' => 'system.hostname', 'lastvalue' => 'PC-CAVO-VECCHIO'],
+                [
+                    'name' => 'Velocità link Ethernet',
+                    'key_' => 'system.run[powershell.exe -NoProfile -Command "(Get-NetAdapter | Where-Object {$_.Status -eq \'Up\' -and $_.InterfaceDescription -notmatch \'Tailscale|Virtual|VPN|Hyper-V\'} | Select-Object -First 1).LinkSpeed"]',
+                    'lastvalue' => '100 Mbps',
+                ],
+            ], 'id' => 1]),
+            default => Http::response(['jsonrpc' => '2.0', 'result' => [], 'id' => 1]),
+        });
+
+        $host = $this->service()->findHostForMachine($site, 'PC-CAVO-VECCHIO');
+
+        $this->assertSame('100 Mbps', $host['metrics']['network_speed']);
     }
 
     public function test_find_host_for_machine_returns_null_when_zabbix_is_unreachable(): void

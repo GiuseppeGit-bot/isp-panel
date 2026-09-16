@@ -883,13 +883,15 @@ class ZabbixApiService
         // Item "Velocità link Ethernet" (system.run[], richiesto
         // esplicitamente, 16/09/2026): script PowerShell lato agente che
         // già seleziona lui stesso la scheda fisica attiva (Up, non
-        // Tailscale/Virtual/VPN/Hyper-V) e restituisce la velocità in Mbps
-        // come testo - quando presente è più affidabile del calcolo sopra
+        // Tailscale/Virtual/VPN/Hyper-V) e legge Get-NetAdapter.LinkSpeed -
+        // la velocità di link NEGOZIATA (es. 100 Mbps se un cavo/switch
+        // limita una scheda da 1 Gbps), non la capacità massima dichiarata
+        // della scheda. Quando presente è più affidabile del calcolo sotto
         // (un solo dato pulito, niente bisogno di dedurre la scheda giusta
         // dal nome dell'item), quindi vince su net.if.speed[...].
-        $powershellNetworkSpeedMbps = $number($find('system.run[', 'get-netadapter'));
-        if ($powershellNetworkSpeedMbps !== null) {
-            $networkSpeed = $powershellNetworkSpeedMbps * 1_000_000;
+        $powershellLinkSpeed = $this->parseLinkSpeedString($find('system.run[', 'get-netadapter'));
+        if ($powershellLinkSpeed !== null) {
+            $networkSpeed = $powershellLinkSpeed;
         }
 
         $hostname = $find('system.hostname');
@@ -989,6 +991,35 @@ class ZabbixApiService
     private function formatNetworkSpeed(?float $bitsPerSecond): ?string
     {
         return NetworkSpeedFormatter::format($bitsPerSecond);
+    }
+
+    /**
+     * Get-NetAdapter.LinkSpeed NON è un numero in bit/secondo nonostante la
+     * documentazione - è già una STRINGA formattata ("1 Gbps", "100 Mbps"),
+     * stesso identico bug reale già trovato e documentato lato bot (vedi
+     * ConvertTo-WifireLinkSpeedBps in monitor-local.ps1, 15/09/2026) -
+     * stessa identica logica di parsing qui, per leggere l'item Zabbix
+     * "Velocità link Ethernet" che restituisce questo stesso testo.
+     */
+    private function parseLinkSpeedString(?string $value): ?float
+    {
+        if ($value === null || trim($value) === '') {
+            return null;
+        }
+
+        $normalized = str_replace(',', '.', trim($value));
+        if (! preg_match('/^([0-9]+(?:\.[0-9]+)?)\s*(gbps|mbps|kbps|bps)$/i', $normalized, $matches)) {
+            return null;
+        }
+
+        $multiplier = match (strtolower($matches[2])) {
+            'gbps' => 1_000_000_000,
+            'mbps' => 1_000_000,
+            'kbps' => 1_000,
+            'bps' => 1,
+        };
+
+        return (float) $matches[1] * $multiplier;
     }
 
     /** @param list<array<string, mixed>> $items */
