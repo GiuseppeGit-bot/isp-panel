@@ -704,15 +704,24 @@ class WindowsHostReportRenderer
 
             $hosts[] = (! $reachableByUs && $zabbixHasRealData)
                 ? $this->withMonitoringOnlySourceMark($zabbixHost)
-                // L'inattività (metrics.activity) è un dato SOLO di Zabbix,
-                // indipendente da chi vince per CPU/RAM/disco: un PC
-                // raggiunto via WinRM non deve perdere il dato di
-                // inattività che Zabbix ha per lo stesso host - bug reale,
-                // prima restava sempre N/D per ogni PC raggiunto da noi.
-                // Il CPU di Zabbix (metrics.cpu_used_percent) viene passato
-                // a parte allo stesso modo, SOLO per il controllo incrociato
-                // sotto il 25% - vedi cpuUsedPercentCrossCheckedWithZabbix().
-                : $this->hostFromRemoteMetrics($metrics, $passwordExpiry, data_get($zabbixHost, 'metrics.activity'), data_get($zabbixHost, 'metrics.cpu_used_percent'));
+                // Unione vera bot<->Zabbix campo per campo (richiesto
+                // esplicitamente, 16/09/2026: "deve essere una unione e non
+                // un distacco - il bot manda i dati, se nel report manca un
+                // dato cerca in Zabbix, se non lo trova N/D, idem
+                // viceversa"): quando il bot (fonte primaria, dato più
+                // fresco) non ha un campo per questo PC, si ripiega sullo
+                // stesso campo di Zabbix per lo stesso host invece di
+                // mostrare subito N/D - vedi $zabbixFallback dentro
+                // hostFromRemoteMetrics(). La CPU resta un caso speciale
+                // (soglia 25%, non solo "manca"), vedi
+                // cpuUsedPercentCrossCheckedWithZabbix().
+                : $this->hostFromRemoteMetrics($metrics, $passwordExpiry, [
+                    'activity' => data_get($zabbixHost, 'metrics.activity'),
+                    'cpu_used_percent' => data_get($zabbixHost, 'metrics.cpu_used_percent'),
+                    'ram_used_percent' => data_get($zabbixHost, 'metrics.ram_used_percent'),
+                    'disk_free_percent' => data_get($zabbixHost, 'metrics.disk_free_percent'),
+                    'network_speed' => data_get($zabbixHost, 'metrics.network_speed'),
+                ]);
         }
 
         foreach ($zabbixHosts as $zabbixHost) {
@@ -809,8 +818,11 @@ class WindowsHostReportRenderer
         }));
     }
 
-    /** @param  array<int, array<string, mixed>>  $passwordExpiry */
-    private function hostFromRemoteMetrics(array $metrics, array $passwordExpiry, mixed $zabbixActivity = null, mixed $zabbixCpuUsedPercent = null): array
+    /**
+     * @param  array<int, array<string, mixed>>  $passwordExpiry
+     * @param  array{activity?: mixed, cpu_used_percent?: mixed, ram_used_percent?: mixed, disk_free_percent?: mixed, network_speed?: mixed}  $zabbixFallback
+     */
+    private function hostFromRemoteMetrics(array $metrics, array $passwordExpiry, array $zabbixFallback = []): array
     {
         $reachable = (bool) data_get($metrics, 'Reachable', false);
         $ip = data_get($metrics, 'IPAddress');
@@ -819,6 +831,17 @@ class WindowsHostReportRenderer
         $freeRam = data_get($metrics, 'RamFreeBytes');
         $diskTotal = data_get($metrics, 'DiskTotalBytes');
         $diskFree = data_get($metrics, 'DiskFreeBytes');
+
+        // Unione bot<->Zabbix campo per campo: il bot vince sempre quando
+        // ha il dato, altrimenti si ripiega su Zabbix per lo stesso PC
+        // prima di arrendersi a N/D (richiesto esplicitamente, 16/09/2026).
+        $diskFreePercent = data_get($metrics, 'DiskFreePercent');
+        $diskFreePercent = is_numeric($diskFreePercent) ? $diskFreePercent : ($zabbixFallback['disk_free_percent'] ?? null);
+
+        $ramUsedPercent = data_get($metrics, 'RamUsedPercent');
+        $ramUsedPercent = is_numeric($ramUsedPercent) ? $ramUsedPercent : ($zabbixFallback['ram_used_percent'] ?? null);
+
+        $networkSpeed = NetworkSpeedFormatter::format(data_get($metrics, 'NetworkSpeedBps')) ?? ($zabbixFallback['network_speed'] ?? null);
 
         return [
             'hostid' => (string) data_get($metrics, 'Host'),
@@ -837,11 +860,11 @@ class WindowsHostReportRenderer
                 'process_count' => data_get($metrics, 'ProcessCount'),
                 'disk_free_gb' => is_numeric($diskFree) ? $diskFree / 1073741824 : null,
                 'disk_total_gb' => is_numeric($diskTotal) ? $diskTotal / 1073741824 : null,
-                'disk_free_percent' => data_get($metrics, 'DiskFreePercent'),
+                'disk_free_percent' => $diskFreePercent,
                 'ram_total_gb' => is_numeric($totalRam) ? $totalRam / 1073741824 : null,
                 'ram_used_gb' => (is_numeric($totalRam) && is_numeric($freeRam)) ? ($totalRam - $freeRam) / 1073741824 : null,
                 'ram_free_gb' => is_numeric($freeRam) ? $freeRam / 1073741824 : null,
-                'ram_used_percent' => data_get($metrics, 'RamUsedPercent'),
+                'ram_used_percent' => $ramUsedPercent,
                 'cpu_used_percent' => data_get($metrics, 'CpuUsedPercent'),
                 // Media mensile vera (richiesto esplicitamente, 15/09/2026:
                 // "RAM media"/"CPU media" mostrava sempre solo l'ultima
@@ -856,7 +879,7 @@ class WindowsHostReportRenderer
                 // esplicitamente, 16/09/2026) - vedi monthlyOrInstant()/
                 // cpuUsedPercentCrossCheckedWithZabbix(). Mai mostrato da
                 // solo, mai usato per PC senza dato agente.
-                'zabbix_cpu_used_percent' => $zabbixCpuUsedPercent,
+                'zabbix_cpu_used_percent' => $zabbixFallback['cpu_used_percent'] ?? null,
                 'logged_on_user' => $loggedOnUser,
                 'collection_failed' => ! $reachable,
                 'last_update_id' => data_get($metrics, 'LastUpdateId'),
@@ -864,7 +887,7 @@ class WindowsHostReportRenderer
                 // Inattività (PC spento/irraggiungibile secondo Zabbix) è
                 // un dato SOLO di Zabbix, indipendente da chi vince per
                 // CPU/RAM/disco - vedi il commento in buildHosts().
-                'activity' => is_array($zabbixActivity) ? $zabbixActivity : null,
+                'activity' => is_array($zabbixFallback['activity'] ?? null) ? $zabbixFallback['activity'] : null,
                 // Sblocco schermo di OGGI (giorno della scansione) letto
                 // dal registro di sicurezza DI QUESTO PC (non del Domain
                 // Controller - verificato con dati reali che lì non serve
@@ -884,8 +907,10 @@ class WindowsHostReportRenderer
                 // stessa resa già in uso per gli altri dati mancanti).
                 // La velocità di rete usa lo stesso formattatore già
                 // condiviso con Zabbix (NetworkSpeedFormatter), così le
-                // due fonti mostrano la stessa identica etichetta.
-                'network_speed' => NetworkSpeedFormatter::format(data_get($metrics, 'NetworkSpeedBps')),
+                // due fonti mostrano la stessa identica etichetta. Se il
+                // bot non l'ha raccolta, si ripiega su quella di Zabbix
+                // per lo stesso PC (unione bot<->Zabbix, vedi sopra).
+                'network_speed' => $networkSpeed,
                 'network_adapter_name' => data_get($metrics, 'NetworkAdapterName'),
                 // MAC address (richiesto esplicitamente, 16/09/2026): il bot
                 // lo raccoglie già (NetworkAdapterMac, vedi monitor-local.ps1)
@@ -1001,8 +1026,14 @@ class WindowsHostReportRenderer
     {
         $metrics = data_get($host, 'metrics', []);
         $diskFree = data_get($metrics, 'disk_free_percent');
-        $ramUsed = data_get($metrics, 'ram_used_percent');
-        $cpuUsed = data_get($metrics, 'cpu_used_percent');
+        // Stessa fonte mostrata nella tabella "Salute PC" (media del
+        // periodo, con cross-check Zabbix per la CPU) - non il singolo
+        // dato istantaneo: altrimenti lo Stato può scendere per un picco
+        // di un istante mentre tutte le colonne visibili restano verdi,
+        // rendendo il punteggio incomprensibile (bug reale, segnalato il
+        // 16/09/2026 su un PC con RAM/CPU media sotto soglia ma Stato 4).
+        $ramUsed = $this->monthlyOrInstant($metrics, 'ram_used_percent');
+        $cpuUsed = $this->monthlyOrInstant($metrics, 'cpu_used_percent');
 
         $available = collect([$diskFree, $ramUsed, $cpuUsed])->filter(fn ($value) => $value !== null && $value !== '')->count();
         if ($available === 0) {

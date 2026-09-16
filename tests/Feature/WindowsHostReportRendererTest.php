@@ -205,6 +205,40 @@ class WindowsHostReportRendererTest extends TestCase
         $this->assertSame('5', $pc['score']);
     }
 
+    /**
+     * Bug reale segnalato il 16/09/2026: un PC con RAM media di periodo
+     * 78,4% (verde, sotto soglia) mostrava comunque Stato 4 senza nessuna
+     * colonna gialla/rossa - rating() leggeva l'istantaneo grezzo
+     * (ram_used_percent), non la media mostrata in tabella
+     * (ram_used_percent_avg, vedi monthlyOrInstant()). Ora deve usare la
+     * stessa fonte, altrimenti il punteggio è incomprensibile per chi
+     * legge il report.
+     */
+    public function test_score_uses_the_period_average_shown_in_the_table_not_the_raw_instant_snapshot(): void
+    {
+        $payload = [
+            'hostname' => 'WIN-DC-01',
+            'data' => [
+                'zabbix_hosts' => [
+                    ['hostid' => '1', 'host' => 'PC-MEDIA', 'metrics' => [
+                        'disk_free_percent' => 50,
+                        // Istantaneo alto (avrebbe fatto scendere lo Stato),
+                        // ma la media del periodo, quella mostrata in tabella,
+                        // resta sotto soglia.
+                        'ram_used_percent' => 95,
+                        'ram_used_percent_avg' => 78.4,
+                        'cpu_used_percent' => 10,
+                    ]],
+                ],
+                'zabbix_problems' => [],
+            ],
+        ];
+
+        $pc = $this->renderer()->healthDetails($payload)[0];
+
+        $this->assertSame('5', $pc['score']);
+    }
+
     public function test_zabbix_inactivity_periods_without_a_real_user_do_not_appear_in_presence_by_user(): void
     {
         // presenceByUser() è raggruppata per PERSONA (richiesto
@@ -1887,6 +1921,84 @@ class WindowsHostReportRendererTest extends TestCase
         $pc = $this->renderer()->healthDetails($payload)[0];
 
         $this->assertSame('40.0%', $pc['cpu']);
+    }
+
+    /**
+     * Unione vera bot<->Zabbix campo per campo (richiesto esplicitamente,
+     * 16/09/2026: "il bot manda i dati, se nel report manca un dato cerca
+     * in Zabbix, se non lo trova N/D, idem viceversa") - non solo per la
+     * CPU (che ha già il suo controllo incrociato sotto il 25%): quando il
+     * bot non ha raccolto RAM/disco/velocità rete per un PC ma Zabbix sì
+     * per lo stesso host, si mostra il dato di Zabbix invece di N/D.
+     */
+    public function test_falls_back_to_zabbix_for_ram_disk_and_network_speed_when_the_bot_is_missing_them(): void
+    {
+        $payload = [
+            'hostname' => 'WIN-DC-01',
+            'data' => [
+                'remote_metrics' => [[
+                    'Count' => 1,
+                    'value' => [[
+                        'Host' => 'PC-MARIO', 'Name' => 'PC-MARIO', 'Reachable' => true,
+                        // Bot senza disco/RAM/rete (versione vecchia
+                        // dell'agente, o raccolta fallita solo per quei
+                        // campi) - solo CPU disponibile.
+                        'CpuUsedPercent' => 10, 'CpuUsedPercentAvg' => 10,
+                    ]],
+                ]],
+                'zabbix_hosts' => [[
+                    'hostid' => '1', 'host' => 'PC-MARIO',
+                    'metrics' => [
+                        'disk_free_percent' => 42.5, 'ram_used_percent' => 61.0,
+                        'cpu_used_percent' => 10, 'network_speed' => '1,0 Gbps',
+                    ],
+                ]],
+                'zabbix_problems' => [],
+            ],
+        ];
+
+        $pc = $this->renderer()->healthDetails($payload)[0];
+
+        $this->assertSame('42.5%', $pc['disk']);
+        $this->assertSame('61.0%', $pc['ram']);
+        $this->assertSame('1,0 Gbps', $pc['network_speed']);
+    }
+
+    /**
+     * Il bot resta la fonte primaria: se ha il dato, vince sempre, anche
+     * se Zabbix per lo stesso PC segna un valore diverso (RAM/disco/rete
+     * non hanno la soglia speciale della CPU).
+     */
+    public function test_bot_data_wins_over_zabbix_for_ram_disk_and_network_speed_when_both_have_it(): void
+    {
+        $payload = [
+            'hostname' => 'WIN-DC-01',
+            'data' => [
+                'remote_metrics' => [[
+                    'Count' => 1,
+                    'value' => [[
+                        'Host' => 'PC-MARIO', 'Name' => 'PC-MARIO', 'Reachable' => true,
+                        'DiskFreePercent' => 20.0, 'RamUsedPercent' => 15.0,
+                        'CpuUsedPercent' => 10, 'CpuUsedPercentAvg' => 10,
+                        'NetworkSpeedBps' => 1_000_000_000,
+                    ]],
+                ]],
+                'zabbix_hosts' => [[
+                    'hostid' => '1', 'host' => 'PC-MARIO',
+                    'metrics' => [
+                        'disk_free_percent' => 99.0, 'ram_used_percent' => 5.0,
+                        'cpu_used_percent' => 10, 'network_speed' => '100 Mbps',
+                    ],
+                ]],
+                'zabbix_problems' => [],
+            ],
+        ];
+
+        $pc = $this->renderer()->healthDetails($payload)[0];
+
+        $this->assertSame('20.0%', $pc['disk']);
+        $this->assertSame('15.0%', $pc['ram']);
+        $this->assertSame('1,0 Gbps', $pc['network_speed']);
     }
 
     /**
