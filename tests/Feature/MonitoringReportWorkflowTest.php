@@ -652,6 +652,66 @@ class MonitoringReportWorkflowTest extends TestCase
         $this->assertSame(1, $sessionQueries);
     }
 
+    /**
+     * Bug reale, 16/09/2026: un cliente con 31 PC e 3147 report nel mese
+     * mandava in OOM il worker (Symfony FatalError, memoria esaurita)
+     * perché unlockedSessionsByHost() rileggeva TUTTI i report del
+     * periodo invece del solo ultimo per PC - ridondante al 100% perché
+     * il bot manda le sessioni in forma CUMULATIVA fin dall'inizio del
+     * mese ad ogni giro (verificato con dati reali). Qui un PC con DUE
+     * report: solo le sessioni dell'ULTIMO devono comparire, non quelle
+     * di un report più vecchio dello stesso PC.
+     */
+    public function test_unlocked_sessions_by_host_reads_only_the_latest_report_per_machine(): void
+    {
+        $customer = Customer::factory()->create();
+        $machine = $this->machineFor($customer, 'PC-MARIO');
+
+        $payload = fn (string $sessionStart): array => [
+            'hostname' => 'PC-MARIO',
+            'data' => [
+                'remote_metrics' => [[
+                    'Count' => 1,
+                    'value' => [[
+                        'Host' => 'PC-MARIO', 'Name' => 'PC-MARIO', 'Reachable' => true,
+                        'RamTotalBytes' => 1, 'RamFreeBytes' => 1, 'RamUsedPercent' => 40.0,
+                        'DiskTotalBytes' => 1, 'DiskFreeBytes' => 1, 'CpuUsedPercent' => 10.0,
+                    ]],
+                ]],
+                'zabbix_hosts' => [],
+                'zabbix_problems' => [],
+                'user_activity' => [
+                    'sessions' => [[
+                        'Computer' => 'PC-MARIO',
+                        'Start' => $sessionStart,
+                        'End' => Carbon::parse($sessionStart)->addHour()->toIso8601String(),
+                    ]],
+                ],
+            ],
+        ];
+
+        MachineReport::query()->create([
+            'customer_id' => $customer->id,
+            'machine_id' => $machine->id,
+            'payload' => $payload('2026-09-05T08:00:00+00:00'),
+            'generated_at' => Carbon::parse('2026-09-05 12:00:00'),
+        ]);
+        MachineReport::query()->create([
+            'customer_id' => $customer->id,
+            'machine_id' => $machine->id,
+            'payload' => $payload('2026-09-10 09:00:00'),
+            'generated_at' => Carbon::parse('2026-09-10 12:00:00'),
+        ]);
+
+        $action = app(UpdateMonthlyMonitoringReport::class);
+        $method = new \ReflectionMethod($action, 'unlockedSessionsByHost');
+        $byHost = $method->invoke($action, $customer->id, Carbon::parse('2026-09-01'), Carbon::parse('2026-09-30 23:59:59'));
+
+        $sessions = $byHost['pc-mario'] ?? [];
+        $this->assertCount(1, $sessions);
+        $this->assertTrue($sessions[0]['start']->equalTo(Carbon::parse('2026-09-10 09:00:00')));
+    }
+
     public function test_pc_with_valid_data_is_not_moved_to_unavailable_by_a_newer_empty_source(): void
     {
         $customer = Customer::factory()->create();

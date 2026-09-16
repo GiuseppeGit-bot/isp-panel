@@ -327,21 +327,45 @@ class UpdateMonthlyMonitoringReport
      */
     private function latestMachineReportsForPeriod(Customer $customer, Carbon $periodStart, Carbon $periodEnd): Collection
     {
-        $latestIds = MachineReport::query()
-            ->select(['id', 'machine_id', 'generated_at'])
-            ->where('customer_id', $customer->id)
-            ->whereBetween('generated_at', [$periodStart, $periodEnd->copy()->endOfDay()])
-            ->orderByDesc('generated_at')
-            ->orderByDesc('id')
-            ->get()
-            ->unique('machine_id')
-            ->pluck('id');
+        $latestIds = $this->latestMachineReportIdsForPeriod($customer->id, $periodStart, $periodEnd->copy()->endOfDay());
 
         return MachineReport::query()
             ->whereIn('id', $latestIds)
             ->with(['customer', 'machine'])
             ->orderBy('machine_id')
             ->get();
+    }
+
+    /**
+     * ID dell'ultimo MachineReport per macchina nel periodo - condiviso da
+     * chi ha bisogno solo dell'ultima rilevazione per PC (bug reale,
+     * 16/09/2026: un cliente con 31 PC e 3147 report nel mese mandava in
+     * OOM il worker perché unlockedSessionsByHost()/mergedDeviceEventsPayload()/
+     * mergedUserActivityPayload() scansionavano TUTTI i 3147 report invece
+     * di limitarsi all'ultimo per PC. Sicuro perché il bot manda sessioni
+     * ed eventi in forma CUMULATIVA fin dall'inizio del mese ad ogni giro
+     * (verificato con dati reali: "period_from" è sempre il primo del
+     * mese) - l'ultimo report di un PC contiene già tutto quello che i
+     * report più vecchi dello stesso PC avrebbero aggiunto, leggerli tutti
+     * è ridondante al 100%. NON usare questo helper per dati che sono
+     * un'istantanea del solo momento della rilevazione (RAM/CPU/disco):
+     * quelli richiedono davvero ogni singolo campione per fare una media
+     * vera (vedi withMonthlyHardwareAverages()).
+     *
+     * @return list<int>
+     */
+    private function latestMachineReportIdsForPeriod(int $customerId, Carbon $periodStart, Carbon $periodEnd): array
+    {
+        return MachineReport::query()
+            ->select(['id', 'machine_id', 'generated_at'])
+            ->where('customer_id', $customerId)
+            ->whereBetween('generated_at', [$periodStart, $periodEnd])
+            ->orderByDesc('generated_at')
+            ->orderByDesc('id')
+            ->get()
+            ->unique('machine_id')
+            ->pluck('id')
+            ->all();
     }
 
     /**
@@ -715,8 +739,7 @@ class UpdateMonthlyMonitoringReport
         }
 
         $reports = MachineReport::query()
-            ->where('customer_id', $customerId)
-            ->whereBetween('generated_at', [$periodStart, $periodEnd])
+            ->whereIn('id', $this->latestMachineReportIdsForPeriod($customerId, $periodStart, $periodEnd))
             ->selectRaw("JSON_EXTRACT(payload, '$.data.user_activity.sessions') as user_activity_sessions_json")
             ->cursor();
 
@@ -1046,8 +1069,7 @@ class UpdateMonthlyMonitoringReport
     private function mergedDeviceEventsPayload(int $customerId, Carbon $periodStart, Carbon $periodEnd): array
     {
         $reports = MachineReport::query()
-            ->where('customer_id', $customerId)
-            ->whereBetween('generated_at', [$periodStart, $periodEnd])
+            ->whereIn('id', $this->latestMachineReportIdsForPeriod($customerId, $periodStart, $periodEnd))
             ->orderBy('generated_at')
             ->selectRaw("JSON_EXTRACT(payload, '$.data.user_activity.events') as user_activity_events_json")
             ->cursor();
@@ -1128,8 +1150,7 @@ class UpdateMonthlyMonitoringReport
     private function mergedUserActivityPayload(int $customerId, Carbon $periodStart, Carbon $periodEnd): ?array
     {
         $reports = MachineReport::query()
-            ->where('customer_id', $customerId)
-            ->whereBetween('generated_at', [$periodStart, $periodEnd])
+            ->whereIn('id', $this->latestMachineReportIdsForPeriod($customerId, $periodStart, $periodEnd))
             ->orderBy('generated_at')
             ->selectRaw("JSON_EXTRACT(payload, '$.data.user_activity.sessions') as user_activity_sessions_json")
             ->cursor();
