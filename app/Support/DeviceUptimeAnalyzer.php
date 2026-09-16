@@ -186,10 +186,48 @@ class DeviceUptimeAnalyzer
                     default => 'ok',
                 },
                 'abnormal_shutdown_events' => $device['abnormal_shutdown_events'] ?? [],
-                'shutdown_pattern' => $device['shutdown_pattern'] ?? null,
+                // 'gpo_hibernate' invece del generico 'regular_cycle'
+                // quando la mediana del ciclo trovato combacia (±20%) col
+                // timeout di ibernazione VERO configurato sul PC
+                // (richiesto esplicitamente, 16/09/2026: "un modo per
+                // capire che quella è un'ibernazione dettata da noi" -
+                // vedi monitor-local.ps1::Set-WifireHibernateTimeout()) -
+                // non più solo un'inferenza statistica, una CONFERMA.
+                'shutdown_pattern' => $this->confirmedShutdownPattern($device, $pc),
                 'windows_events' => $device['windows_events'] ?? null,
             ];
         })->values()->all();
+    }
+
+    /**
+     * 'gpo_hibernate' quando la mediana del ciclo trovato (excludeClusteredEvents())
+     * è vicina (±20%) al timeout di ibernazione VERO configurato sul PC
+     * (letto da powercfg, vedi monitor-local.ps1::Set-WifireHibernateTimeout())
+     * - richiesto esplicitamente, 16/09/2026. 'regular_cycle' resta il
+     * ripiego quando un cluster è stato trovato ma non c'è (o non
+     * combacia con) un dato di configurazione per confermarlo - un PC
+     * senza l'agente aggiornato, o con l'ibernazione disattivata mentre
+     * qualcos'altro (un timer esterno) causa comunque il ciclo.
+     *
+     * @param  array<string, mixed>|null  $device
+     * @param  array<string, mixed>  $pc
+     */
+    private function confirmedShutdownPattern(?array $device, array $pc): ?string
+    {
+        $pattern = $device['shutdown_pattern'] ?? null;
+        if ($pattern !== 'regular_cycle') {
+            return $pattern;
+        }
+
+        $clusterMedian = $device['shutdown_cluster_median_minutes'] ?? null;
+        $configuredTimeout = $pc['hibernate_timeout_minutes'] ?? null;
+        if (! is_numeric($clusterMedian) || ! is_numeric($configuredTimeout) || (float) $configuredTimeout <= 0) {
+            return $pattern;
+        }
+
+        $tolerance = (float) $configuredTimeout * 0.2;
+
+        return abs((float) $clusterMedian - (float) $configuredTimeout) <= $tolerance ? 'gpo_hibernate' : $pattern;
     }
 
     public function summarize(array $events, Carbon $periodStart, Carbon $periodEnd): array
@@ -336,9 +374,9 @@ class DeviceUptimeAnalyzer
         // excludeClusteredEvents() ora esclude SOLO gli spegnimenti che
         // fanno parte per davvero del pattern ripetuto, lasciando
         // visibile qualunque spegnimento isolato/fuori pattern.
-        [$abnormalEvents, $hasRegularCluster] = $this->excludeClusteredEvents($abnormalEvents);
+        [$abnormalEvents, $hasRegularCluster, $clusterMedianMinutes] = $this->excludeClusteredEvents($abnormalEvents);
 
-        return $this->buildComputerSummary($computer, $dailyAverageHours, $daysWithData, $abnormalEvents, $anomalyEvents, $stillOn, $hasRegularCluster);
+        return $this->buildComputerSummary($computer, $dailyAverageHours, $daysWithData, $abnormalEvents, $anomalyEvents, $stillOn, $hasRegularCluster, $clusterMedianMinutes);
     }
 
     /**
@@ -360,14 +398,14 @@ class DeviceUptimeAnalyzer
      * insieme al rumore che deve davvero essere filtrato.
      *
      * @param  list<array{occurred_at: string}>  $abnormalEvents
-     * @return array{0: list<array{occurred_at: string}>, 1: bool} eventi rimasti (non nel cluster) + se è stato trovato un cluster regolare
+     * @return array{0: list<array{occurred_at: string}>, 1: bool, 2: float|null} eventi rimasti (non nel cluster) + se è stato trovato un cluster regolare + la sua mediana in minuti (per confermarlo contro il timeout di ibernazione configurato, vedi mergeIntoPcDetails())
      */
     private function excludeClusteredEvents(array $abnormalEvents): array
     {
         // Almeno 3 intervalli misurabili (4 eventi): con meno, 2-3 guasti
         // vicini per puro caso produrrebbero un falso positivo.
         if (count($abnormalEvents) < self::REGULAR_CYCLE_MIN_EVENTS) {
-            return [$abnormalEvents, false];
+            return [$abnormalEvents, false, null];
         }
 
         $timestamps = collect($abnormalEvents)
@@ -391,7 +429,7 @@ class DeviceUptimeAnalyzer
         // senso di un timer - sono eventi rari che vanno trattati come
         // potenziali guasti singoli, non come pattern automatico.
         if ($medianGapMinutes <= 0 || $medianGapMinutes > self::REGULAR_CYCLE_MAX_MEDIAN_MINUTES) {
-            return [$abnormalEvents, false];
+            return [$abnormalEvents, false, null];
         }
 
         $tolerance = $medianGapMinutes * self::REGULAR_CYCLE_GAP_TOLERANCE;
@@ -408,7 +446,7 @@ class DeviceUptimeAnalyzer
         // è un ciclo automatico" (stesso principio di REGULAR_CYCLE_MIN_EVENTS).
         $clusterSize = count(array_filter($inCluster));
         if ($clusterSize < self::REGULAR_CYCLE_MIN_EVENTS) {
-            return [$abnormalEvents, false];
+            return [$abnormalEvents, false, null];
         }
 
         $kept = [];
@@ -418,7 +456,7 @@ class DeviceUptimeAnalyzer
             }
         }
 
-        return [$kept, true];
+        return [$kept, true, $medianGapMinutes];
     }
 
     /**
@@ -479,7 +517,7 @@ class DeviceUptimeAnalyzer
      * @param  list<array{type: string, occurred_at: string}>  $anomalyEvents
      * @return array{computer: string, daily_average_hours: float|null, days_with_data: int, abnormal_shutdowns: int, abnormal_shutdown_events: list<array{occurred_at: string}>, still_on: bool, shutdown_pattern: string, windows_events: array{count: int, severity: string, last_event: array{type: string, label: string, occurred_at: string}|null, description: string, recommended_action: string, events: list<array{type: string, label: string, occurred_at: string}>}}
      */
-    private function buildComputerSummary(string $computer, ?float $dailyAverageHours, int $daysWithData, array $abnormalEvents, array $anomalyEvents, bool $stillOn, bool $hasRegularCluster): array
+    private function buildComputerSummary(string $computer, ?float $dailyAverageHours, int $daysWithData, array $abnormalEvents, array $anomalyEvents, bool $stillOn, bool $hasRegularCluster, ?float $clusterMedianMinutes): array
     {
         return [
             'computer' => $computer,
@@ -506,6 +544,14 @@ class DeviceUptimeAnalyzer
             // informativo/diagnostico, non cambia più la severità: il
             // conteggio sopra è già solo quello reale.
             'shutdown_pattern' => $hasRegularCluster ? 'regular_cycle' : 'irregular',
+            // Mediana (minuti) del cluster trovato - null se nessun
+            // cluster. Usata da mergeIntoPcDetails() per confermare
+            // "questo è davvero il ciclo di ibernazione configurato dalla
+            // GPO" confrontandola col timeout vero letto dal bot
+            // (richiesto esplicitamente, 16/09/2026), invece di lasciare
+            // "regular_cycle" come unica etichetta generica per qualunque
+            // causa automatica.
+            'shutdown_cluster_median_minutes' => $clusterMedianMinutes,
             'windows_events' => $this->windowsEventsSummary($anomalyEvents),
         ];
     }

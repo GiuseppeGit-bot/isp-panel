@@ -386,6 +386,56 @@ class DeviceUptimeAnalyzerTest extends TestCase
      * non solo con una severità più bassa - stesso trattamento riservato
      * ai cicli di ibernazione GPO correlati a un resume.
      */
+    /**
+     * "Un modo per capire che quella è un'ibernazione dettata da noi"
+     * (richiesto esplicitamente, 16/09/2026) - quando il PC riporta il
+     * timeout di ibernazione VERO configurato (letto da powercfg, vedi
+     * monitor-local.ps1::Set-WifireHibernateTimeout()) e combacia con la
+     * mediana del ciclo trovato, il pattern diventa 'gpo_hibernate'
+     * (CONFERMATO), non più il generico 'regular_cycle' (solo dedotto).
+     */
+    public function test_regular_cycle_is_confirmed_as_gpo_hibernate_when_it_matches_the_configured_timeout(): void
+    {
+        $events = [];
+        $start = Carbon::parse('2026-09-01T08:00:00+00:00');
+        for ($cycle = 0; $cycle < 10; $cycle++) {
+            $cycleStart = $start->copy()->addMinutes(30 * $cycle);
+            $events[] = ['Computer' => 'PC-TIMER', 'Type' => 'boot', 'Time' => $cycleStart->toIso8601String()];
+            $events[] = ['Computer' => 'PC-TIMER', 'Type' => 'unexpected_shutdown', 'Time' => $cycleStart->copy()->addMinutes(25)->toIso8601String()];
+        }
+        $deviceDetails = $this->analyzer()->summarize($events, Carbon::parse('2026-09-01'), Carbon::parse('2026-09-30 23:59:59'));
+
+        $pcDetails = [['name' => 'PC-TIMER', 'hibernate_timeout_minutes' => 30.0]];
+
+        $merged = $this->analyzer()->mergeIntoPcDetails($pcDetails, $deviceDetails);
+
+        $this->assertSame('gpo_hibernate', $merged[0]['shutdown_pattern']);
+    }
+
+    /**
+     * Senza un timeout configurato che combaci (o senza il dato affatto,
+     * es. agente non ancora aggiornato), il pattern resta il generico
+     * 'regular_cycle' - non si inventa una conferma che non c'è.
+     */
+    public function test_regular_cycle_stays_unconfirmed_without_a_matching_hibernate_timeout(): void
+    {
+        $events = [];
+        $start = Carbon::parse('2026-09-01T08:00:00+00:00');
+        for ($cycle = 0; $cycle < 10; $cycle++) {
+            $cycleStart = $start->copy()->addMinutes(30 * $cycle);
+            $events[] = ['Computer' => 'PC-TIMER', 'Type' => 'boot', 'Time' => $cycleStart->toIso8601String()];
+            $events[] = ['Computer' => 'PC-TIMER', 'Type' => 'unexpected_shutdown', 'Time' => $cycleStart->copy()->addMinutes(25)->toIso8601String()];
+        }
+        $deviceDetails = $this->analyzer()->summarize($events, Carbon::parse('2026-09-01'), Carbon::parse('2026-09-30 23:59:59'));
+
+        // Nessun dato del bot su questo campo - agente non ancora aggiornato.
+        $pcDetails = [['name' => 'PC-TIMER']];
+
+        $merged = $this->analyzer()->mergeIntoPcDetails($pcDetails, $deviceDetails);
+
+        $this->assertSame('regular_cycle', $merged[0]['shutdown_pattern']);
+    }
+
     public function test_a_regular_automated_shutdown_cycle_is_excluded_from_the_count(): void
     {
         $events = [];

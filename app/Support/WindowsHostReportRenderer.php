@@ -900,6 +900,15 @@ class WindowsHostReportRenderer
                 'cpu_threads' => data_get($metrics, 'CpuLogicalProcessors'),
                 'cpu_frequency_mhz' => data_get($metrics, 'CpuMaxClockMhz'),
                 'disk_type' => data_get($metrics, 'DiskTypeLabel'),
+                // Timeout di ibernazione CONFIGURATO sul PC (richiesto
+                // esplicitamente, 16/09/2026: "un modo per capire che
+                // quella è un'ibernazione dettata da noi" - vedi
+                // monitor-local.ps1::Set-WifireHibernateTimeout()). Usato
+                // da DeviceUptimeAnalyzer::mergeIntoPcDetails() per
+                // CONFERMARE un ciclo di spegnimenti regolari come
+                // ibernazione GPO vera, invece di dedurlo solo dalla
+                // regolarità statistica.
+                'hibernate_timeout_minutes' => data_get($metrics, 'HibernateTimeoutMinutes'),
                 // Iniettato da UpdateMonthlyMonitoringReport::withDeviceUptimeSignals()
                 // - vedi rating(), fattore del punteggio 1-5 al posto dei
                 // problemi Zabbix (rimossi dal calcolo, correzione 16/09/2026).
@@ -1522,6 +1531,10 @@ class WindowsHostReportRenderer
             // bot non viene esteso (vedi roadmap, Fase C punto 3).
             'network_speed' => $networkSpeed ?? 'Dato non disponibile',
             'network_speed_tier' => $this->networkSpeedTier($networkSpeed),
+            // Solo per il confronto con il pattern di spegnimento in
+            // DeviceUptimeAnalyzer::mergeIntoPcDetails() (richiesto
+            // esplicitamente, 16/09/2026) - mai mostrato da solo.
+            'hibernate_timeout_minutes' => data_get($metrics, 'hibernate_timeout_minutes'),
             'problems' => $problems === [] ? 'Non rilevati' : (string) count($problems),
             'problems_detail' => $this->problemsDetail($problems),
             'problems_tier' => $this->problemsTier($problems),

@@ -106,6 +106,13 @@ function Get-WifireLocalMetrics {
         # fiducia.
         CpuMeasurementMethod = $null
         DiskModel = $null; DiskMediaType = $null; DiskBusType = $null; DiskIsSsd = $null; DiskTypeLabel = $null
+        # Timeout di ibernazione CONFIGURATO sul PC (richiesto
+        # esplicitamente, 16/09/2026: "un modo per capire che quella e'
+        # un'ibernazione dettata da noi" - non piu' solo una deduzione
+        # statistica sulla regolarita' degli spegnimenti, un dato VERO
+        # letto dalla configurazione di alimentazione di Windows). $null
+        # se l'ibernazione e' disattivata o non leggibile.
+        HibernateTimeoutMinutes = $null
         Error = $null
     }
     try {
@@ -255,6 +262,7 @@ function Get-WifireLocalMetrics {
         try { Set-WifireNetworkAdapterMetrics -Row $row } catch { Write-Warning "Raccolta scheda di rete fallita: $($_.Exception.Message)" }
         try { Set-WifireCpuMetrics -Row $row -CpuInstances $cpu } catch { Write-Warning "Raccolta dettaglio CPU fallita: $($_.Exception.Message)" }
         try { Set-WifireDiskTypeMetrics -Row $row } catch { Write-Warning "Raccolta tipo disco fallita: $($_.Exception.Message)" }
+        try { Set-WifireHibernateTimeout -Row $row } catch { Write-Warning "Raccolta timeout ibernazione fallita: $($_.Exception.Message)" }
     } catch {
         $row.Reachable = $false
         $row.Error = $_.Exception.Message
@@ -486,6 +494,55 @@ function Set-WifireDiskTypeMetrics {
     # "Sconosciuto" resta distinguibile da "Dato non disponibile" lato
     # Laravel: qui vuol dire "disco letto, ma il tipo non e' determinabile
     # con certezza da questo hardware", non "nessun dato raccolto".
+}
+
+function Set-WifireHibernateTimeout {
+    param([Parameter(Mandatory)][pscustomobject]$Row)
+
+    # Timeout di ibernazione CONFIGURATO sul piano di alimentazione attivo
+    # (richiesto esplicitamente, 16/09/2026: "un modo per capire che quella
+    # e' un'ibernazione dettata da noi" - vedi configure-wef-client.ps1,
+    # -HibernateAfterMinutes). 'powercfg /q' sul sottogruppo SUB_SLEEP
+    # elenca anche il timeout di ibernazione (GUID alias HIBERNATEIDLE,
+    # valore in SECONDI) per lo schema ATTIVO - stessa fonte che
+    # 'powercfg /change hibernate-timeout-*' scrive, quindi e' il dato
+    # VERO configurato sul PC, non un'inferenza sui log.
+    $output = powercfg.exe /q SCHEME_CURRENT SUB_SLEEP 2>$null
+    if (-not $output) { return }
+
+    # Le ETICHETTE di powercfg sono tradotte (verificato per davvero su
+    # Windows in italiano: "Alias GUID" invece di "GUID Alias", ordine
+    # delle parole diverso) - solo l'alias tecnico HIBERNATEIDLE stesso
+    # non si traduce mai, e' quello l'unico ancoraggio affidabile.
+    #
+    # NON si puo' distinguere "valore vero 0 (ibernazione disattivata)"
+    # da "riga di metadati Minima=0x00000000" guardando solo il valore
+    # (verificato per davvero: sono lo stesso identico numero) - serve la
+    # POSIZIONE. Massima impostazione possibile e' sempre 0xffffffff,
+    # praticamente unico (un vero timeout di 4 miliardi di secondi non
+    # esiste) - da li' si contano esattamente due righe esadecimali dopo
+    # (Incremento, poi l'indice CA attuale VERO, quale che sia il suo
+    # valore, incluso 0).
+    $hibernateLineIndex = ($output | Select-String -Pattern 'HIBERNATEIDLE' -SimpleMatch).LineNumber | Select-Object -First 1
+    if (-not $hibernateLineIndex) { return }
+
+    $afterHibernate = $output | Select-Object -Skip $hibernateLineIndex
+    $maxLineIndex = ($afterHibernate | Select-String -Pattern '0xffffffff' -SimpleMatch).LineNumber | Select-Object -First 1
+    if (-not $maxLineIndex) { return }
+
+    $hexValues = $afterHibernate | Select-Object -Skip $maxLineIndex | ForEach-Object {
+        if ($_ -match '0x([0-9A-Fa-f]+)\s*$') { [Convert]::ToInt64($Matches[1], 16) }
+    } | Where-Object { $null -ne $_ }
+    # Prima riga esadecimale dopo Massima = Incremento (scartata), seconda
+    # = l'indice CA attuale vero.
+    if (@($hexValues).Count -lt 2) { return }
+
+    $seconds = @($hexValues)[1]
+    # 0 = ibernazione disattivata su questo schema - resta $null, non 0
+    # (0 minuti suggerirebbe erroneamente "iberna istantaneamente").
+    if ($seconds -gt 0) {
+        $Row.HibernateTimeoutMinutes = [math]::Round($seconds / 60, 1)
+    }
 }
 
 function Get-WifireLocalSecurityScanStatus {
