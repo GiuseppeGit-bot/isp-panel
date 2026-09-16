@@ -194,8 +194,20 @@
         document.querySelectorAll('.v2-tutorial-selected').forEach(function (item) { item.classList.remove('v2-tutorial-selected'); });
         target.classList.add('v2-tutorial-selected');
         var rect = target.getBoundingClientRect();
-        popover.style.left = Math.max(12, Math.min(rect.left, window.innerWidth - 340)) + 'px';
-        popover.style.top = Math.min(window.innerHeight - 230, Math.max(12, rect.bottom + 10)) + 'px';
+        var margin = 12;
+        var popoverWidth = popover.offsetWidth || 320;
+        var popoverHeight = popover.offsetHeight || 230;
+        var left = Math.max(margin, Math.min(rect.left, window.innerWidth - popoverWidth - margin));
+        var below = rect.bottom + 10;
+        var above = rect.top - popoverHeight - 10;
+        var top = below + popoverHeight + margin <= window.innerHeight
+            ? below
+            : Math.max(margin, above);
+        if (top + popoverHeight + margin > window.innerHeight) {
+            top = Math.max(margin, window.innerHeight - popoverHeight - margin);
+        }
+        popover.style.left = left + 'px';
+        popover.style.top = top + 'px';
     }
 
     // Pulsante Tutorial: apre SOLO la guida generale, breve - non è più un

@@ -357,9 +357,9 @@ function Set-WifireNetworkAdapterMetrics {
 
     # Scheda fisica, attiva, esclusa quelle virtuali/di servizio - stesso
     # criterio richiesto esplicitamente (15/09/2026): niente Loopback/
-    # Bluetooth/TAP/VPN/VirtualBox/VMware/Hyper-V, per non scambiare una
-    # scheda virtuale a 10 Gbps per quella fisica realmente in uso.
-    $excludePattern = 'Loopback|Bluetooth|TAP|VPN|VirtualBox|VMware|Hyper-V|Virtual'
+    # Bluetooth/TAP/VPN/VirtualBox/VMware/Hyper-V, e niente Wi-Fi/WLAN,
+    # per non scambiare una scheda virtuale o wireless per la LAN cablata.
+    $excludePattern = 'Loopback|Bluetooth|TAP|VPN|VirtualBox|VMware|Hyper-V|Virtual|Wi-?Fi|Wireless|WLAN|802\.11'
     # $chosen: la scheda scelta come "quella giusta" (nome/MAC), valida
     # anche se non riusciamo a scoprirne la velocita' numerica - un nome
     # scheda noto resta comunque un dato utile da solo. $chosenBps: la sua

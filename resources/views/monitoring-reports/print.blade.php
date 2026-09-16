@@ -442,7 +442,7 @@
             14/09/2026) - risultava nascosto dietro la modale invece che
             sopra. Deve stare sempre sopra qualunque modale aperta.
         --}}
-        .v2-insight-popover { position: fixed; z-index: 60; width: min(320px, calc(100vw - 24px)); padding: 14px 16px 13px; border: 1px solid #dbe4f0; border-radius: 12px; background: #fff; color: #334155; box-shadow: 0 14px 36px rgba(15,42,94,.2); }
+        .v2-insight-popover { position: fixed; z-index: 60; width: min(320px, calc(100vw - 24px)); max-height: calc(100vh - 24px); overflow-y: auto; padding: 14px 16px 13px; border: 1px solid #dbe4f0; border-radius: 12px; background: #fff; color: #334155; box-shadow: 0 14px 36px rgba(15,42,94,.2); }
         .v2-insight-popover.v2-insight-guide { position: fixed; left: 50%; top: 50%; transform: translate(-50%, -50%); width: min(360px, calc(100vw - 32px)); }
         .v2-insight-popover h3 { margin: 0 24px 6px 0; color: #171a2b; font-size: 11pt; }
         .v2-insight-popover p { margin: 5px 0; font-size: 8.8pt; line-height: 1.4; }

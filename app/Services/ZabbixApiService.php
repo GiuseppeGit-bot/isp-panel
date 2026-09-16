@@ -867,7 +867,7 @@ class ZabbixApiService
         // hostFromRemoteMetrics() - stesso elenco di parole escluse). Il
         // NOME dell'item (non la sua chiave, che di solito è solo un
         // indice numerico) è dove compare il nome vero dell'interfaccia.
-        $excludePattern = '/virtual|vpn|bluetooth|hyper-v|vmware|tap|loopback/i';
+        $excludePattern = '/virtual|vpn|bluetooth|hyper-v|vmware|tap|loopback|wi-?fi|wireless|wlan|802\.11/i';
         $networkSpeeds = [];
         foreach ($values as $key => $value) {
             if (! str_starts_with(strtolower($key), 'net.if.speed[') || ! is_numeric($value)) {

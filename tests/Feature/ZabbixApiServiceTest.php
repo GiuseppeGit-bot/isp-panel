@@ -96,6 +96,32 @@ class ZabbixApiServiceTest extends TestCase
         $this->assertSame('1,0 Gbps', $host['metrics']['network_speed']);
     }
 
+    public function test_network_speed_ignores_wireless_adapters(): void
+    {
+        $site = CustomerSite::factory()->create([
+            'zabbix_url' => 'http://zabbix.internal/api_jsonrpc.php',
+            'zabbix_host_group' => 'De Vivo s.r.l.',
+        ]);
+
+        Http::fake(fn ($request) => match (true) {
+            str_contains($request->body(), '"hostgroup.get"') => Http::response(['jsonrpc' => '2.0', 'result' => [['groupid' => '31']], 'id' => 1]),
+            str_contains($request->body(), '"host.get"') => Http::response(['jsonrpc' => '2.0', 'result' => [[
+                'hostid' => '101', 'host' => 'PC-LAN', 'name' => 'PC-LAN', 'status' => '0',
+                'interfaces' => [['ip' => '192.168.1.10']], 'groups' => [['name' => 'De Vivo s.r.l.']],
+            ]], 'id' => 1]),
+            str_contains($request->body(), '"item.get"') => Http::response(['jsonrpc' => '2.0', 'result' => [
+                ['name' => 'Windows: Host name', 'key_' => 'system.hostname', 'lastvalue' => 'PC-LAN'],
+                ['name' => 'Interface Intel(R) Ethernet Connection: Speed', 'key_' => 'net.if.speed[if1]', 'lastvalue' => '1000000000'],
+                ['name' => 'Interface Intel(R) Wi-Fi 6 AX201: Speed', 'key_' => 'net.if.speed[if2]', 'lastvalue' => '300000000'],
+            ], 'id' => 1]),
+            default => Http::response(['jsonrpc' => '2.0', 'result' => [], 'id' => 1]),
+        });
+
+        $host = $this->service()->findHostForMachine($site, 'PC-LAN');
+
+        $this->assertSame('1,0 Gbps', $host['metrics']['network_speed']);
+    }
+
     public function test_find_host_for_machine_returns_null_when_zabbix_is_unreachable(): void
     {
         $site = CustomerSite::factory()->create([
