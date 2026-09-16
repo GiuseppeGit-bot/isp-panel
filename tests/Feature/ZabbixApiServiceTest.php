@@ -60,6 +60,42 @@ class ZabbixApiServiceTest extends TestCase
         Http::assertSent(fn ($request): bool => $request->hasHeader('Authorization', 'Bearer secret-token'));
     }
 
+    /**
+     * Corretto il 16/09/2026 (caso reale, richiesto esplicitamente: "deve
+     * prendere solo questo dato" mostrando la scheda fisica vera) - prima
+     * si prendeva il valore PIÙ ALTO tra TUTTI gli item net.if.speed[...]
+     * dell'host, comprese eventuali schede virtuali/VPN discoperte con una
+     * velocità dichiarata più alta e fuorviante. Il nome dell'item (non la
+     * sua chiave, che è solo un indice numerico) è l'unico posto dove
+     * compare il nome vero dell'interfaccia.
+     */
+    public function test_network_speed_ignores_virtual_adapters_and_keeps_the_physical_nic(): void
+    {
+        $site = CustomerSite::factory()->create([
+            'zabbix_url' => 'http://zabbix.internal/api_jsonrpc.php',
+            'zabbix_host_group' => 'De Vivo s.r.l.',
+        ]);
+
+        Http::fake(fn ($request) => match (true) {
+            str_contains($request->body(), '"hostgroup.get"') => Http::response(['jsonrpc' => '2.0', 'result' => [['groupid' => '31']], 'id' => 1]),
+            str_contains($request->body(), '"host.get"') => Http::response(['jsonrpc' => '2.0', 'result' => [[
+                'hostid' => '101', 'host' => 'DESKTOP-B1PUOTS', 'name' => 'DESKTOP-B1PUOTS', 'status' => '0',
+                'interfaces' => [['ip' => '192.168.1.10']], 'groups' => [['name' => 'De Vivo s.r.l.']],
+            ]], 'id' => 1]),
+            str_contains($request->body(), '"item.get"') => Http::response(['jsonrpc' => '2.0', 'result' => [
+                ['name' => 'Host name of Zabbix agent running', 'key_' => 'system.hostname', 'lastvalue' => 'DESKTOP-B1PUOTS'],
+                ['name' => 'Interface Intel(R) Ethernet Connection (7) I219-LM(Ethernet): Speed', 'key_' => 'net.if.speed[if1]', 'lastvalue' => '1000000000'],
+                ['name' => 'Interface VMware Virtual Ethernet Adapter: Speed', 'key_' => 'net.if.speed[if2]', 'lastvalue' => '10000000000'],
+                ['name' => 'Interface TAP-Windows Adapter V9: Speed', 'key_' => 'net.if.speed[if3]', 'lastvalue' => '100000000'],
+            ], 'id' => 1]),
+            default => Http::response(['jsonrpc' => '2.0', 'result' => [], 'id' => 1]),
+        });
+
+        $host = $this->service()->findHostForMachine($site, 'DESKTOP-B1PUOTS');
+
+        $this->assertSame('1,0 Gbps', $host['metrics']['network_speed']);
+    }
+
     public function test_find_host_for_machine_returns_null_when_zabbix_is_unreachable(): void
     {
         $site = CustomerSite::factory()->create([

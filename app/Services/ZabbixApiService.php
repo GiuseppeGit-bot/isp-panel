@@ -662,9 +662,11 @@ class ZabbixApiService
         }
 
         $values = [];
+        $namesByKey = [];
         foreach ($items as $item) {
             if (filled($item['key_'] ?? null)) {
                 $values[$item['key_']] = $item['lastvalue'] ?? null;
+                $namesByKey[$item['key_']] = (string) ($item['name'] ?? '');
             }
         }
 
@@ -745,11 +747,26 @@ class ZabbixApiService
             $cpuUsed = $idleCpu !== null ? 100 - $idleCpu : $number($find('system.cpu.util['));
         }
 
+        // Solo la scheda fisica (richiesto esplicitamente, 16/09/2026,
+        // "deve prendere solo questo dato" - item Zabbix "Interface ...:
+        // Speed" della NIC vera): prima si prendeva il valore PIÙ ALTO tra
+        // TUTTI gli item net.if.speed[...] dell'host, comprese eventuali
+        // schede virtuali/VPN discoperte con una velocità dichiarata più
+        // alta e fuorviante (stesso identico principio già usato per
+        // scegliere il MAC giusto in WindowsHostReportRenderer::
+        // hostFromRemoteMetrics() - stesso elenco di parole escluse). Il
+        // NOME dell'item (non la sua chiave, che di solito è solo un
+        // indice numerico) è dove compare il nome vero dell'interfaccia.
+        $excludePattern = '/virtual|vpn|bluetooth|hyper-v|vmware|tap|loopback/i';
         $networkSpeeds = [];
         foreach ($values as $key => $value) {
-            if (str_starts_with(strtolower($key), 'net.if.speed[') && is_numeric($value)) {
-                $networkSpeeds[] = (float) $value;
+            if (! str_starts_with(strtolower($key), 'net.if.speed[') || ! is_numeric($value)) {
+                continue;
             }
+            if (preg_match($excludePattern, $namesByKey[$key] ?? '')) {
+                continue;
+            }
+            $networkSpeeds[] = (float) $value;
         }
         $networkSpeed = $networkSpeeds === [] ? null : max($networkSpeeds);
 
