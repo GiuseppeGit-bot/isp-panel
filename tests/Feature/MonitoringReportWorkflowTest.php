@@ -17,6 +17,7 @@ use App\Support\CustomerFolderManager;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Mail\Message;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Mail;
@@ -581,6 +582,74 @@ class MonitoringReportWorkflowTest extends TestCase
 
         $this->assertStringContainsString('60.0%', $documentHtml);
         $this->assertStringContainsString('25.0%', $documentHtml);
+    }
+
+    public function test_unlocked_sessions_are_cached_for_the_same_customer_period(): void
+    {
+        $customer = Customer::factory()->create();
+        $firstMachine = Machine::query()->create([
+            'customer_id' => $customer->id,
+            'machine_id' => 'first-pc',
+            'hostname' => 'FIRST-PC',
+            'platform' => 'windows',
+        ]);
+        $secondMachine = Machine::query()->create([
+            'customer_id' => $customer->id,
+            'machine_id' => 'second-pc',
+            'hostname' => 'SECOND-PC',
+            'platform' => 'windows',
+        ]);
+
+        $payload = fn (string $host): array => [
+            'hostname' => $host,
+            'data' => [
+                'remote_metrics' => [[
+                    'Count' => 1,
+                    'value' => [[
+                        'Host' => $host, 'Name' => $host, 'Reachable' => true,
+                        'RamTotalBytes' => 1, 'RamFreeBytes' => 1, 'RamUsedPercent' => 40.0,
+                        'DiskTotalBytes' => 1, 'DiskFreeBytes' => 1, 'CpuUsedPercent' => 10.0,
+                    ]],
+                ]],
+                'zabbix_hosts' => [],
+                'zabbix_problems' => [],
+                'user_activity' => [
+                    'sessions' => [[
+                        'Computer' => $host,
+                        'Start' => '2026-09-10T08:00:00+00:00',
+                        'End' => '2026-09-10T17:00:00+00:00',
+                    ]],
+                ],
+            ],
+        ];
+
+        MachineReport::query()->create([
+            'customer_id' => $customer->id,
+            'machine_id' => $firstMachine->id,
+            'payload' => $payload('FIRST-PC'),
+            'generated_at' => Carbon::parse('2026-09-10 12:00:00'),
+        ]);
+        MachineReport::query()->create([
+            'customer_id' => $customer->id,
+            'machine_id' => $secondMachine->id,
+            'payload' => $payload('SECOND-PC'),
+            'generated_at' => Carbon::parse('2026-09-10 12:05:00'),
+        ]);
+
+        $sessionQueries = 0;
+        DB::listen(function ($query) use (&$sessionQueries): void {
+            if (str_contains(strtolower($query->sql), 'user_activity.sessions')) {
+                $sessionQueries++;
+            }
+        });
+
+        $action = app(UpdateMonthlyMonitoringReport::class);
+        $method = new \ReflectionMethod($action, 'unlockedSessionsByHost');
+
+        $method->invoke($action, $customer->id, Carbon::parse('2026-09-01'), Carbon::parse('2026-09-30 23:59:59'));
+        $method->invoke($action, $customer->id, Carbon::parse('2026-09-01'), Carbon::parse('2026-09-30 23:59:59'));
+
+        $this->assertSame(1, $sessionQueries);
     }
 
     public function test_regenerate_merges_pc_status_details_from_multiple_per_pc_machine_reports(): void

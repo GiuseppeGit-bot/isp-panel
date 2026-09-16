@@ -29,7 +29,7 @@
             <p class="text-xs font-semibold uppercase tracking-[0.16em] text-brand-600">Sistema</p>
             <h1 class="mt-1 text-2xl font-bold text-ink-900">Log di sistema</h1>
             <p class="mt-1 max-w-2xl text-sm text-ink-500">
-                Ultime righe di <code class="rounded bg-ink-100 px-1 py-0.5 text-xs">storage/logs/laravel.log</code>,
+                Ultime righe di <code class="rounded bg-ink-100 px-1 py-0.5 text-xs">storage/logs/{{ $selectedLog }}</code>,
                 le più recenti in cima. Sola lettura - utile per un primo controllo senza dover aprire un terminale.
             </p>
         </div>
@@ -44,6 +44,15 @@
     </div>
 
     <form method="GET" class="flex flex-wrap items-end gap-3 rounded-2xl bg-white p-4 shadow-sm ring-1 ring-black/5">
+        <label class="flex min-w-[220px] flex-col gap-1 text-sm text-ink-700">
+            File log
+            <select name="log" class="rounded-xl border border-ink-200 px-3 py-2 text-sm">
+                @foreach ($logFiles as $key => $file)
+                    <option value="{{ $key }}" @selected($selectedLog === $key)>{{ $file['label'] }}</option>
+                @endforeach
+            </select>
+        </label>
+
         <label class="flex flex-col gap-1 text-sm text-ink-700">
             Livello
             <select name="level" class="rounded-xl border border-ink-200 px-3 py-2 text-sm">
@@ -65,7 +74,7 @@
             Filtra
         </button>
 
-        @if ($level || $search !== '')
+        @if ($selectedLog !== 'laravel.log' || $level || $search !== '')
             <a href="{{ route('system.logs.index') }}" class="text-sm font-medium text-ink-500 hover:text-ink-700">
                 Azzera filtri
             </a>

@@ -6,6 +6,8 @@ use App\Http\Controllers\Controller;
 use Carbon\Carbon;
 use Illuminate\Http\Request;
 use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\File;
+use Illuminate\Validation\Rule;
 use Illuminate\View\View;
 
 class SystemLogController extends Controller
@@ -21,20 +23,30 @@ class SystemLogController extends Controller
 
     public function index(Request $request): View
     {
+        $logFiles = $this->availableLogFiles();
+
         $validated = $request->validate([
+            'log' => ['nullable', 'string', Rule::in(array_keys($logFiles))],
             'level' => ['nullable', 'string', 'in:emergency,alert,critical,error,warning,notice,info,debug'],
             'q' => ['nullable', 'string', 'max:200'],
         ]);
+        $selectedLog = $validated['log'] ?? array_key_first($logFiles);
         $level = $validated['level'] ?? null;
         $search = trim((string) ($validated['q'] ?? ''));
 
-        $path = storage_path('logs/laravel.log');
+        $path = $logFiles[$selectedLog]['path'];
         $entries = collect();
         $fileSizeBytes = 0;
 
         if (is_file($path)) {
             $fileSizeBytes = filesize($path) ?: 0;
-            $entries = $this->parseEntries($this->readTail($path))
+            $content = $this->readTail($path);
+            $entries = $this->parseEntries($content);
+            if ($entries->isEmpty() && trim($content) !== '') {
+                $entries = $this->parsePlainEntries($content);
+            }
+
+            $entries = $entries
                 ->when($level !== null, fn ($entries) => $entries->where('level', $level))
                 ->when($search !== '', fn ($entries) => $entries->filter(
                     fn (array $entry): bool => str_contains(strtolower($entry['message']), strtolower($search))
@@ -46,11 +58,40 @@ class SystemLogController extends Controller
 
         return view('admin.system-logs.index', [
             'entries' => $entries,
+            'logFiles' => $logFiles,
+            'selectedLog' => $selectedLog,
             'level' => $level,
             'search' => $search,
             'fileSizeBytes' => $fileSizeBytes,
             'truncated' => $fileSizeBytes > self::TAIL_BYTES,
         ]);
+    }
+
+    /**
+     * Espone solo file .log dentro storage/logs: il menu deve aiutare nel
+     * troubleshooting, non diventare un lettore arbitrario del filesystem.
+     *
+     * @return array<string, array{label: string, path: string}>
+     */
+    private function availableLogFiles(): array
+    {
+        $directory = storage_path('logs');
+        $files = collect(File::glob($directory.DIRECTORY_SEPARATOR.'*.log') ?: [])
+            ->mapWithKeys(function (string $path): array {
+                $name = basename($path);
+
+                return [$name => [
+                    'label' => $name,
+                    'path' => $path,
+                ]];
+            })
+            ->sortKeys()
+            ->all();
+
+        return ['laravel.log' => [
+            'label' => 'laravel.log',
+            'path' => $directory.DIRECTORY_SEPARATOR.'laravel.log',
+        ]] + $files;
     }
 
     private function readTail(string $path): string
@@ -120,5 +161,23 @@ class SystemLogController extends Controller
         }
 
         return $entries;
+    }
+
+    /**
+     * Alcuni file di supporto non hanno il formato logger di Laravel: li
+     * mostriamo comunque come righe informative, newest-first a valle.
+     *
+     * @return Collection<int, array{timestamp: string, level: string, message: string}>
+     */
+    private function parsePlainEntries(string $content): Collection
+    {
+        return collect(preg_split('/\R/', trim($content)) ?: [])
+            ->filter(fn (string $line): bool => $line !== '')
+            ->map(fn (string $line): array => [
+                'timestamp' => '-',
+                'level' => 'info',
+                'message' => $line,
+            ])
+            ->values();
     }
 }

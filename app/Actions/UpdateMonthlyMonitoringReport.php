@@ -50,6 +50,17 @@ class UpdateMonthlyMonitoringReport
 
     private ?string $deviceUptimeCacheKey = null;
 
+    /**
+     * Cache delle sessioni sbloccate per (cliente, periodo) durante un
+     * singolo execute()/regenerate(): withMonthlyHardwareAverages() viene
+     * chiamato per più sorgenti dello stesso report mensile, ma le sessioni
+     * customer-wide sono identiche. Ricalcolarle ogni volta ha causato
+     * timeout del worker mentre riparsava migliaia di Start/End con Carbon.
+     *
+     * @var array<string, array<string, list<array{start: Carbon, end: Carbon}>>>
+     */
+    private array $unlockedSessionsCache = [];
+
     public function __construct(
         private readonly WindowsHostReportRenderer $hostReportRenderer,
         private readonly ZabbixApiService $zabbix,
@@ -693,6 +704,15 @@ class UpdateMonthlyMonitoringReport
      */
     private function unlockedSessionsByHost(int $customerId, Carbon $periodStart, Carbon $periodEnd): array
     {
+        $cacheKey = implode('|', [
+            $customerId,
+            $periodStart->copy()->startOfSecond()->toIso8601String(),
+            $periodEnd->copy()->endOfDay()->toIso8601String(),
+        ]);
+        if (array_key_exists($cacheKey, $this->unlockedSessionsCache)) {
+            return $this->unlockedSessionsCache[$cacheKey];
+        }
+
         $reports = MachineReport::query()
             ->where('customer_id', $customerId)
             ->whereBetween('generated_at', [$periodStart, $periodEnd])
@@ -714,7 +734,7 @@ class UpdateMonthlyMonitoringReport
             }
         }
 
-        return $byHost;
+        return $this->unlockedSessionsCache[$cacheKey] = $byHost;
     }
 
     /**
@@ -745,7 +765,13 @@ class UpdateMonthlyMonitoringReport
             }
             $time = Carbon::parse($generatedAt);
 
-            return collect($sessions)->contains(fn (array $s): bool => $s['start']->lte($time) && $s['end']->gte($time));
+            foreach ($sessions as $session) {
+                if ($session['start']->lte($time) && $session['end']->gte($time)) {
+                    return true;
+                }
+            }
+
+            return false;
         });
 
         return $filtered->isEmpty() ? $samples : $filtered;
