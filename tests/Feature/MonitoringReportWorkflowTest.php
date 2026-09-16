@@ -872,7 +872,18 @@ class MonitoringReportWorkflowTest extends TestCase
         $this->assertSame('1,0 Gbps', $details->firstWhere('name', 'PC-A')['network_speed']);
     }
 
-    public function test_execute_moves_a_pc_between_details_and_unavailable_when_newer_reports_change_state(): void
+    /**
+     * Un PC con dati validi non deve sparire dalla tabella "Salute PC" solo
+     * perché un report più recente lo trova irraggiungibile (Reachable:
+     * false) - potrebbe essere un problema di rete transitorio, mai un
+     * PC visto bene fino a ieri (richiesto esplicitamente, 16/09/2026:
+     * "meglio non far sparire un PC per un singolo controllo fallito").
+     * Resta con i dati dell'ultima rilevazione valida finché una fonte
+     * diversa non lo mette davvero in "Non disponibile" (vedi
+     * test_pc_with_valid_data_is_not_moved_to_unavailable_by_a_newer_empty_source
+     * per il caso di una fonte diversa/senza alcun dato).
+     */
+    public function test_a_pc_with_valid_data_keeps_showing_it_when_a_newer_report_finds_it_unreachable(): void
     {
         $customer = Customer::factory()->create();
         $pcA = $this->machineFor($customer, 'PC-A');
@@ -891,9 +902,31 @@ class MonitoringReportWorkflowTest extends TestCase
         ]);
 
         $report = MonitoringReport::query()->where('customer_id', $customer->id)->sole();
-        $this->assertFalse(collect($report->pc_status_summary['details'])->pluck('name')->contains('PC-A'));
-        $this->assertTrue(collect($report->pc_status_summary['unavailable'])->pluck('name')->contains('PC-A'));
+        $details = collect($report->pc_status_summary['details']);
+        $this->assertTrue($details->pluck('name')->contains('PC-A'));
+        $this->assertSame('35.0%', $details->firstWhere('name', 'PC-A')['ram']);
+        $this->assertFalse(collect($report->pc_status_summary['unavailable'])->pluck('name')->contains('PC-A'));
+    }
 
+    /**
+     * Un report più recente della STESSA macchina, ma con dati validi,
+     * resta comunque la fonte più fresca: deve continuare ad apparire in
+     * dettagli (non in "Non disponibile") - la RAM mostrata è la media
+     * del periodo (35.0% e 25.0% -> 30.0%, vedi
+     * UpdateMonthlyMonitoringReport::withMonthlyHardwareAverages()), non
+     * il singolo ultimo valore.
+     */
+    public function test_a_pc_with_valid_data_updates_to_the_newest_valid_report(): void
+    {
+        $customer = Customer::factory()->create();
+        $pcA = $this->machineFor($customer, 'PC-A');
+
+        MachineReport::query()->create([
+            'customer_id' => $customer->id,
+            'machine_id' => $pcA->id,
+            'payload' => $this->perPcPayload('PC-A', ram: 35.0, cpu: 10.0),
+            'generated_at' => '2026-09-15 08:00:00',
+        ]);
         MachineReport::query()->create([
             'customer_id' => $customer->id,
             'machine_id' => $pcA->id,
@@ -901,8 +934,9 @@ class MonitoringReportWorkflowTest extends TestCase
             'generated_at' => '2026-09-15 08:10:00',
         ]);
 
-        $report->refresh();
-        $this->assertTrue(collect($report->pc_status_summary['details'])->pluck('name')->contains('PC-A'));
+        $report = MonitoringReport::query()->where('customer_id', $customer->id)->sole();
+        $details = collect($report->pc_status_summary['details']);
+        $this->assertSame('30.0%', $details->firstWhere('name', 'PC-A')['ram']);
         $this->assertFalse(collect($report->pc_status_summary['unavailable'])->pluck('name')->contains('PC-A'));
     }
 
