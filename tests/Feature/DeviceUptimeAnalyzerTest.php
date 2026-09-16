@@ -137,6 +137,30 @@ class DeviceUptimeAnalyzerTest extends TestCase
         $this->assertSame('unexpected_reboot', $result[0]['windows_events']['events'][0]['type']);
     }
 
+    /**
+     * "Eventi Windows deve avere anche schermo blu crash" (richiesto
+     * esplicitamente, 16/09/2026) - Event ID 1001 (BugCheck), diverso sia
+     * dallo spegnimento anomalo (6008, resta SOLO in "Spegnimenti
+     * anomali") sia dal riavvio inatteso inferito: qui c'è la CERTEZZA
+     * della causa, non un'inferenza.
+     */
+    public function test_windows_events_includes_bsod_crashes(): void
+    {
+        $events = [
+            ['Computer' => 'PC-MARIO', 'Type' => 'boot', 'Time' => '2026-09-01T08:00:00+00:00'],
+            ['Computer' => 'PC-MARIO', 'Type' => 'bsod_crash', 'Time' => '2026-09-01T08:05:00+00:00'],
+        ];
+
+        $result = $this->analyzer()->summarize($events, Carbon::parse('2026-09-01'), Carbon::parse('2026-09-30 23:59:59'));
+
+        $this->assertSame(0, $result[0]['abnormal_shutdowns']);
+        $this->assertSame(1, $result[0]['windows_events']['count']);
+        $this->assertSame('bsod_crash', $result[0]['windows_events']['events'][0]['type']);
+        // Non deve essere scambiato per uno spegnimento che chiude
+        // l'intervallo "acceso" - il PC risulta ancora acceso dopo.
+        $this->assertTrue($result[0]['still_on']);
+    }
+
     public function test_no_windows_events_means_ok_severity_and_no_last_event(): void
     {
         $events = [
@@ -365,6 +389,38 @@ class DeviceUptimeAnalyzerTest extends TestCase
         $this->assertSame(0, $result[0]['abnormal_shutdowns']);
         $this->assertSame([], $result[0]['abnormal_shutdown_events']);
         $this->assertSame('ok', $result[0]['windows_events']['severity']);
+    }
+
+    /**
+     * Corretto ancora il 16/09/2026 (richiesto esplicitamente, dopo aver
+     * visto il limite della versione precedente: "se il PC si spegne e
+     * poi non lo riaccendono più, quello è un guasto vero, non va
+     * nascosto solo perché nello stesso mese c'era anche un ciclo
+     * regolare") - un vero guasto isolato, capitato lo stesso mese di un
+     * ciclo automatico regolare, deve restare visibile: solo gli
+     * spegnimenti che fanno DAVVERO parte del cluster ripetuto spariscono
+     * dal conteggio, non l'intero PC.
+     */
+    public function test_a_genuine_isolated_failure_stays_visible_even_with_a_regular_cycle_the_same_month(): void
+    {
+        $events = [];
+        $start = Carbon::parse('2026-09-01T08:00:00+00:00');
+        for ($cycle = 0; $cycle < 10; $cycle++) {
+            $cycleStart = $start->copy()->addMinutes(30 * $cycle);
+            $events[] = ['Computer' => 'PC-TIMER', 'Type' => 'boot', 'Time' => $cycleStart->toIso8601String()];
+            $events[] = ['Computer' => 'PC-TIMER', 'Type' => 'unexpected_shutdown', 'Time' => $cycleStart->copy()->addMinutes(25)->toIso8601String()];
+        }
+        // Un guasto vero, isolato, molti giorni dopo la fine del ciclo
+        // regolare - nessun vicino a distanza compatibile con la mediana
+        // del ciclo sopra (~30 minuti), quindi resta "fuori cluster".
+        $events[] = ['Computer' => 'PC-TIMER', 'Type' => 'boot', 'Time' => '2026-09-20T09:00:00+00:00'];
+        $events[] = ['Computer' => 'PC-TIMER', 'Type' => 'unexpected_shutdown', 'Time' => '2026-09-20T14:37:00+00:00'];
+
+        $result = $this->analyzer()->summarize($events, Carbon::parse('2026-09-01'), Carbon::parse('2026-09-30 23:59:59'));
+
+        $this->assertSame('regular_cycle', $result[0]['shutdown_pattern']);
+        $this->assertSame(1, $result[0]['abnormal_shutdowns']);
+        $this->assertSame('2026-09-20T14:37:00+00:00', $result[0]['abnormal_shutdown_events'][0]['occurred_at']);
     }
 
     /**

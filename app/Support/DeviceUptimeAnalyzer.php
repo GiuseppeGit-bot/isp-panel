@@ -44,6 +44,18 @@ class DeviceUptimeAnalyzer
      */
     private const UNEXPECTED_REBOOT = 'unexpected_reboot';
 
+    /**
+     * Stesso Type che windows_activity.ps1 assegna all'Event ID 1001
+     * (componente BugCheck) - richiesto esplicitamente, 16/09/2026:
+     * "Eventi Windows deve avere anche schermo blu crash". A differenza
+     * di UNEXPECTED_REBOOT (inferito), questo è un Event ID diretto con
+     * la CERTEZZA della causa - un vero crash del kernel, non
+     * un'inferenza. Resta comunque SOLO in "Eventi Windows", mai in
+     * "Spegnimenti anomali" (quella colonna è riservata al solo 6008,
+     * vedi il commento in summarizeComputer()).
+     */
+    private const BSOD_CRASH = 'bsod_crash';
+
     /** Stessi Type che windows_activity.ps1 assegna agli Event ID 42/1 (Kernel-Power). */
     private const SLEEP = 'sleep';
 
@@ -162,22 +174,17 @@ class DeviceUptimeAnalyzer
                 'uptime_still_on' => $device['still_on'] ?? false,
                 'uptime_tier' => ($usage['daily_average_hours'] ?? null) === null ? 'nd' : 'ok',
                 'abnormal_shutdowns' => $abnormalShutdowns,
-                // Correzione 16/09/2026 (caso reale segnalato dall'utente:
-                // 55 "spegnimenti anomali" nel mese, tutti a ~30 minuti di
-                // distanza l'uno dall'altro - un timer/presa smart di
-                // risparmio energetico, non un guasto): un ciclo
-                // riconosciuto come regolare (vedi isRegularAutomatedCycle())
-                // non risulta mai "critical", anche con un conteggio alto -
-                // il NUMERO resta vero e visibile, solo la gravità non
-                // allarma per quello che è quasi certamente intenzionale.
-                'abnormal_shutdowns_tier' => $device === null ? 'nd' : $this->cappedSeverityTier(
-                    match (true) {
-                        $abnormalShutdowns >= self::SEVERITY_CRITICAL_FROM => 'critical',
-                        $abnormalShutdowns >= self::SEVERITY_MEDIUM_FROM => 'medium',
-                        default => 'ok',
-                    },
-                    ($device['shutdown_pattern'] ?? 'irregular') === 'regular_cycle',
-                ),
+                // Corretto 16/09/2026: il conteggio qui è già SOLO gli
+                // spegnimenti isolati/fuori da un eventuale ciclo regolare
+                // (vedi DeviceUptimeAnalyzer::excludeClusteredEvents()) -
+                // nessun bisogno di "abbassare" la severità per un ciclo
+                // riconosciuto, quel rumore è già stato tolto dal conteggio
+                // stesso, non solo dalla severità.
+                'abnormal_shutdowns_tier' => $device === null ? 'nd' : match (true) {
+                    $abnormalShutdowns >= self::SEVERITY_CRITICAL_FROM => 'critical',
+                    $abnormalShutdowns >= self::SEVERITY_MEDIUM_FROM => 'medium',
+                    default => 'ok',
+                },
                 'abnormal_shutdown_events' => $device['abnormal_shutdown_events'] ?? [],
                 'shutdown_pattern' => $device['shutdown_pattern'] ?? null,
                 'windows_events' => $device['windows_events'] ?? null,
@@ -185,22 +192,11 @@ class DeviceUptimeAnalyzer
         })->values()->all();
     }
 
-    /**
-     * Un ciclo automatico regolare non deve mai risultare "critical" (vedi
-     * sopra) - resta comunque "medium" ("da monitorare", mai "ok"
-     * silenzioso: il dato va comunque verificato almeno una volta per
-     * confermare che sia davvero intenzionale).
-     */
-    private function cappedSeverityTier(string $tier, bool $isRegularCycle): string
-    {
-        return ($isRegularCycle && $tier === 'critical') ? 'medium' : $tier;
-    }
-
     public function summarize(array $events, Carbon $periodStart, Carbon $periodEnd): array
     {
         $byComputer = collect($events)
             ->filter(fn ($event): bool => is_array($event)
-                && in_array($event['Type'] ?? null, [self::BOOT, self::SHUTDOWN, self::UNEXPECTED_SHUTDOWN, self::SLEEP, self::RESUME], true)
+                && in_array($event['Type'] ?? null, [self::BOOT, self::SHUTDOWN, self::UNEXPECTED_SHUTDOWN, self::SLEEP, self::RESUME, self::BSOD_CRASH], true)
                 && filled($event['Time'] ?? null)
                 && filled($event['Computer'] ?? null))
             ->groupBy('Computer');
@@ -275,6 +271,18 @@ class DeviceUptimeAnalyzer
                 $abnormalEvents[] = ['occurred_at' => $time->toIso8601String()];
             }
 
+            // Il BugCheck (1001) viene scritto DOPO il riavvio successivo
+            // al crash, non è un vero "spegnimento" da chiudere - stesso
+            // trattamento di sospensione/ripresa sopra: solo registrato in
+            // "Eventi Windows", non deve toccare l'intervallo "acceso" in
+            // corso né essere scambiato per uno spegnimento che chiude
+            // l'intervallo (sarebbe un dato di uptime sbagliato).
+            if ($type === self::BSOD_CRASH) {
+                $anomalyEvents[] = ['type' => self::BSOD_CRASH, 'occurred_at' => $time->toIso8601String()];
+
+                continue;
+            }
+
             if ($type === self::BOOT) {
                 // Un secondo avvio senza uno spegnimento registrato in
                 // mezzo (evento perso, o il PC è stato spento a forza
@@ -311,54 +319,50 @@ class DeviceUptimeAnalyzer
         }
 
         [$dailyAverageHours, $daysWithData] = $this->averageHoursPerDay($intervals);
-        $isRegularCycle = $this->isRegularAutomatedCycle($abnormalEvents);
 
-        // Correzione (16/09/2026, richiesto esplicitamente): un pattern
-        // riconosciuto come ciclo automatico regolare (timer/presa di
-        // risparmio energetico) non deve più comparire nel conteggio
-        // spegnimenti anomali - stesso trattamento già riservato ai cicli
-        // di ibernazione GPO sopra, non solo una severità più bassa.
-        // $anomalyEvents (riavvii inattesi, "Eventi Windows") non è
-        // toccato qui: la regolarità del pattern di SPEGNIMENTO non ha
-        // niente a che vedere con i riavvii, sono due segnali indipendenti
-        // da quando "Eventi Windows" non contiene più spegnimenti (vedi
-        // sopra).
-        if ($isRegularCycle) {
-            $abnormalEvents = [];
-        }
+        // Correzione (16/09/2026, richiesto esplicitamente dopo un caso
+        // reale: "se il PC si spegne e poi non lo riaccendono più, quello
+        // è un guasto vero, non va nascosto solo perché nello stesso mese
+        // c'era anche un ciclo regolare") - la versione precedente
+        // classificava l'INTERO PC come "ciclo regolare" o no, nascondendo
+        // TUTTI i suoi spegnimenti anomali del mese in un colpo solo:
+        // un guasto vero avvenuto lo stesso mese di un timer/GPO regolare
+        // spariva insieme al rumore che doveva davvero essere filtrato.
+        // excludeClusteredEvents() ora esclude SOLO gli spegnimenti che
+        // fanno parte per davvero del pattern ripetuto, lasciando
+        // visibile qualunque spegnimento isolato/fuori pattern.
+        [$abnormalEvents, $hasRegularCluster] = $this->excludeClusteredEvents($abnormalEvents);
 
-        return $this->buildComputerSummary($computer, $dailyAverageHours, $daysWithData, $abnormalEvents, $anomalyEvents, $stillOn, $isRegularCycle);
+        return $this->buildComputerSummary($computer, $dailyAverageHours, $daysWithData, $abnormalEvents, $anomalyEvents, $stillOn, $hasRegularCluster);
     }
 
     /**
-     * Distingue un guasto hardware/elettrico VERO (eventi irregolari nel
-     * tempo) da un ciclo di spegnimento AUTOMATICO e regolare - es. una
-     * presa/timer di risparmio energetico che spegne il PC ogni 30 minuti
-     * (caso reale segnalato dall'utente il 16/09/2026: 55 "spegnimenti
-     * anomali" nel mese). Nessuna assunzione sulla CAUSA: la sola
-     * regolarità statistica della MAGGIORANZA degli intervalli è il
-     * segnale.
+     * Distingue gli spegnimenti che fanno parte di un ciclo AUTOMATICO
+     * regolare (timer/presa di risparmio energetico, GPO di spegnimento
+     * pianificato) da quelli genuinamente isolati/irregolari - es. un vero
+     * guasto elettrico capitato lo stesso mese di un timer che spegne il
+     * PC ogni 30 minuti (caso reale segnalato dall'utente il 16/09/2026).
+     * Nessuna assunzione sulla CAUSA: la sola regolarità statistica tra un
+     * evento e i suoi vicini è il segnale.
      *
-     * Corretta il 16/09/2026 (primo tentativo, media + deviazione
-     * standard su TUTTO il periodo, falliva su dati veri): un utente che
-     * lavora normalmente inserisce sempre qualche pausa/giornata con un
-     * intervallo molto più lungo tra un ciclo notturno e l'altro (weekend,
-     * giorno di ferie, uso diurno del PC) - anche un solo giorno così
-     * fuori pattern alza la deviazione standard sull'intero mese abbastanza
-     * da far fallire sempre il riconoscimento. La MEDIANA (robusta agli
-     * outlier, a differenza della media) più una soglia di MAGGIORANZA
-     * (la maggior parte degli intervalli vicini alla mediana, non tutti)
-     * riconosce il pattern dominante anche con alcune eccezioni dentro lo
-     * stesso mese.
+     * A differenza della prima versione (16/09/2026, poi corretta lo
+     * stesso giorno): non classifica più l'INTERO PC come "un blocco
+     * unico" - un evento resta "nel cluster" (quindi escluso) SOLO se ha
+     * almeno un vicino (prima o dopo) a una distanza vicina alla MEDIANA
+     * di tutti gli intervalli del PC; un evento isolato, anche in un mese
+     * pieno di eventi regolari, resta visibile. Così un guasto vero
+     * capitato lo stesso mese di un ciclo automatico non sparisce più
+     * insieme al rumore che deve davvero essere filtrato.
      *
      * @param  list<array{occurred_at: string}>  $abnormalEvents
+     * @return array{0: list<array{occurred_at: string}>, 1: bool} eventi rimasti (non nel cluster) + se è stato trovato un cluster regolare
      */
-    private function isRegularAutomatedCycle(array $abnormalEvents): bool
+    private function excludeClusteredEvents(array $abnormalEvents): array
     {
         // Almeno 3 intervalli misurabili (4 eventi): con meno, 2-3 guasti
         // vicini per puro caso produrrebbero un falso positivo.
         if (count($abnormalEvents) < self::REGULAR_CYCLE_MIN_EVENTS) {
-            return false;
+            return [$abnormalEvents, false];
         }
 
         $timestamps = collect($abnormalEvents)
@@ -371,24 +375,45 @@ class DeviceUptimeAnalyzer
             $gapsInMinutes[] = $timestamps[$i - 1]->diffInMinutes($timestamps[$i]);
         }
 
-        sort($gapsInMinutes);
-        $middle = (int) floor(count($gapsInMinutes) / 2);
-        $medianGapMinutes = count($gapsInMinutes) % 2 === 0
-            ? ($gapsInMinutes[$middle - 1] + $gapsInMinutes[$middle]) / 2
-            : $gapsInMinutes[$middle];
+        $sortedGaps = $gapsInMinutes;
+        sort($sortedGaps);
+        $middle = (int) floor(count($sortedGaps) / 2);
+        $medianGapMinutes = count($sortedGaps) % 2 === 0
+            ? ($sortedGaps[$middle - 1] + $sortedGaps[$middle]) / 2
+            : $sortedGaps[$middle];
 
         // Oltre alcune ore di distanza mediana, non è più un "ciclo" nel
         // senso di un timer - sono eventi rari che vanno trattati come
         // potenziali guasti singoli, non come pattern automatico.
         if ($medianGapMinutes <= 0 || $medianGapMinutes > self::REGULAR_CYCLE_MAX_MEDIAN_MINUTES) {
-            return false;
+            return [$abnormalEvents, false];
         }
 
-        $regularGaps = collect($gapsInMinutes)->filter(
-            fn (int $gap): bool => abs($gap - $medianGapMinutes) <= $medianGapMinutes * self::REGULAR_CYCLE_GAP_TOLERANCE
-        )->count();
+        $tolerance = $medianGapMinutes * self::REGULAR_CYCLE_GAP_TOLERANCE;
+        $inCluster = array_fill(0, $timestamps->count(), false);
+        for ($i = 1; $i < $timestamps->count(); $i++) {
+            if (abs($gapsInMinutes[$i - 1] - $medianGapMinutes) <= $tolerance) {
+                $inCluster[$i - 1] = true;
+                $inCluster[$i] = true;
+            }
+        }
 
-        return ($regularGaps / count($gapsInMinutes)) >= self::REGULAR_CYCLE_MAJORITY_FRACTION;
+        // Un cluster "vero" richiede comunque una massa minima di eventi -
+        // due soli eventi vicini per puro caso non bastano a dire "questo
+        // è un ciclo automatico" (stesso principio di REGULAR_CYCLE_MIN_EVENTS).
+        $clusterSize = count(array_filter($inCluster));
+        if ($clusterSize < self::REGULAR_CYCLE_MIN_EVENTS) {
+            return [$abnormalEvents, false];
+        }
+
+        $kept = [];
+        foreach ($timestamps as $index => $timestamp) {
+            if (! $inCluster[$index]) {
+                $kept[] = ['occurred_at' => $timestamp->toIso8601String()];
+            }
+        }
+
+        return [$kept, true];
     }
 
     /**
@@ -449,12 +474,16 @@ class DeviceUptimeAnalyzer
      * @param  list<array{type: string, occurred_at: string}>  $anomalyEvents
      * @return array{computer: string, daily_average_hours: float|null, days_with_data: int, abnormal_shutdowns: int, abnormal_shutdown_events: list<array{occurred_at: string}>, still_on: bool, shutdown_pattern: string, windows_events: array{count: int, severity: string, last_event: array{type: string, label: string, occurred_at: string}|null, description: string, recommended_action: string, events: list<array{type: string, label: string, occurred_at: string}>}}
      */
-    private function buildComputerSummary(string $computer, ?float $dailyAverageHours, int $daysWithData, array $abnormalEvents, array $anomalyEvents, bool $stillOn, bool $isRegularCycle): array
+    private function buildComputerSummary(string $computer, ?float $dailyAverageHours, int $daysWithData, array $abnormalEvents, array $anomalyEvents, bool $stillOn, bool $hasRegularCluster): array
     {
         return [
             'computer' => $computer,
             'daily_average_hours' => $dailyAverageHours,
             'days_with_data' => $daysWithData,
+            // $abnormalEvents qui è già SOLO gli eventi fuori dal cluster
+            // regolare (vedi excludeClusteredEvents()) - il conteggio resta
+            // vero e visibile per gli spegnimenti genuinamente isolati,
+            // anche in un mese che ha anche un ciclo automatico.
             'abnormal_shutdowns' => count($abnormalEvents),
             // I più recenti prima, limitati a 20 - stesso principio già
             // usato per gli "intervals" di ZabbixApiService::activityFromEvents():
@@ -467,11 +496,11 @@ class DeviceUptimeAnalyzer
                 ->values()
                 ->all(),
             'still_on' => $stillOn,
-            // 'regular_cycle' (correzione 16/09/2026, vedi isRegularAutomatedCycle()):
-            // il conteggio resta vero e visibile, ma non risulta mai
-            // "critical" - quasi certamente un timer/presa di risparmio
-            // energetico, non un guasto che peggiora nel tempo.
-            'shutdown_pattern' => $isRegularCycle ? 'regular_cycle' : 'irregular',
+            // 'regular_cycle' = è stato trovato ED escluso un cluster
+            // regolare per questo PC (vedi excludeClusteredEvents()) - solo
+            // informativo/diagnostico, non cambia più la severità: il
+            // conteggio sopra è già solo quello reale.
+            'shutdown_pattern' => $hasRegularCluster ? 'regular_cycle' : 'irregular',
             'windows_events' => $this->windowsEventsSummary($anomalyEvents),
         ];
     }

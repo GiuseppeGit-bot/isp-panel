@@ -169,18 +169,20 @@ class ReportMessageDefaults
             // DeviceUptimeAnalyzer::windowsEventsSummary()) ---
             // Ristretta il 16/09/2026 (richiesto esplicitamente, MAIUSCOLO
             // nella richiesta originale: "lo spegnimento anomalo deve
-            // essere SOLO un crash del sistema, no altro") a SOLO riavvii
-            // inattesi - non contiene più spegnimenti anomali, che restano
+            // essere SOLO un crash del sistema, no altro") a riavvii
+            // inattesi + blocchi di sistema (schermo blu, Event ID 1001) -
+            // non contiene più spegnimenti anomali, che restano
             // esclusivamente nella colonna "Spegnimenti anomali". Nessun
             // testo qui deve più nominare "spegnimenti".
             'windows_events.title' => 'Eventi Windows da verificare',
-            'windows_events.caption' => 'Riavvii inattesi rilevati dal sistema operativo delle postazioni nel periodo.',
+            'windows_events.caption' => 'Riavvii inattesi e blocchi di sistema rilevati dal sistema operativo delle postazioni nel periodo.',
             'windows_events.type.unexpected_reboot' => 'Riavvio inatteso',
-            'windows_events.ok.description' => 'Nessun riavvio inatteso rilevato negli eventi di sistema Windows nel periodo.',
+            'windows_events.type.bsod_crash' => 'Blocco di sistema (schermo blu)',
+            'windows_events.ok.description' => 'Nessun riavvio inatteso o blocco di sistema rilevato negli eventi di sistema Windows nel periodo.',
             'windows_events.ok.action' => 'Nessuna azione necessaria.',
-            'windows_events.medium.description' => 'Rilevati {count} riavvii inattesi nel periodo: da monitorare.',
+            'windows_events.medium.description' => 'Rilevati {count} eventi (riavvii inattesi e/o blocchi di sistema) nel periodo: da monitorare.',
             'windows_events.medium.action' => 'Verificare alimentazione, stabilità del sistema e log Windows locali.',
-            'windows_events.critical.description' => 'Rilevati {count} riavvii inattesi nel periodo, un numero che richiede verifica prioritaria.',
+            'windows_events.critical.description' => 'Rilevati {count} eventi (riavvii inattesi e/o blocchi di sistema) nel periodo, un numero che richiede verifica prioritaria.',
             'windows_events.critical.action' => 'Verificare alimentazione, UPS, driver, aggiornamenti e log Windows locali.',
             // Assistente Wi-Fire (Tutorial contestuale) - stessa idea di
             // spiegazione neutra già usata per gli altri dati tecnici.

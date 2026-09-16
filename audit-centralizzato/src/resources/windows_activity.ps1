@@ -145,8 +145,16 @@ function Get-WifireWindowsActivity {
     # non ha invece questo problema: quel registro riceve gia' entrambe le
     # sorgenti insieme via Windows Event Forwarding, quindi resta una sola
     # interrogazione, invariata.
+    # 1001 (richiesto esplicitamente, 16/09/2026: "Eventi Windows deve
+    # avere anche schermo blu crash") - il vero "schermo blu" (BSOD),
+    # scritto dal componente BugCheck nel registro System quando Windows
+    # si riavvia dopo un crash del kernel. Diverso sia da 6008 (spegnimento
+    # anomalo generico, qualunque causa - resta SOLO lì, vedi
+    # DeviceUptimeAnalyzer) sia dal riavvio inatteso inferito: qui
+    # abbiamo la CERTEZZA della causa (un vero crash del sistema), non
+    # un'inferenza.
     $securityIds = 4624, 4625, 4634, 4647, 4778, 4779, 4800, 4801
-    $systemIds = 1, 42, 6005, 6006, 6008
+    $systemIds = 1, 42, 1001, 6005, 6006, 6008
     $wantedIds = $securityIds + $systemIds
     $queries = if ($LogName -eq 'ForwardedEvents') {
         @(@{ LogName = $LogName; Id = $wantedIds })
@@ -231,6 +239,15 @@ function Get-WifireWindowsActivity {
             6005 { $type = 'boot'; $label = 'Avvio Windows' }
             6006 { $type = 'shutdown'; $label = 'Spegnimento regolare'; $isStop = $true }
             6008 { $type = 'unexpected_shutdown'; $label = 'Spegnimento anomalo'; $isStop = $true }
+            1001 {
+                # ProviderName check come per l'Event ID 1 sopra - il
+                # componente BugCheck e' l'unico che scrive un vero crash
+                # del kernel (schermo blu) con questo ID; altri provider
+                # riusano lo stesso numero per tutt'altro (es. Windows
+                # Error Reporting su un crash applicativo, non di sistema).
+                if ($event.ProviderName -notmatch 'BugCheck') { continue }
+                $type = 'bsod_crash'; $label = 'Blocco di sistema (schermo blu)'
+            }
         }
 
         if (-not $type) { continue }
