@@ -679,7 +679,7 @@ class WindowsHostReportRenderer
         // motivo (non è un guasto, semplicemente non sono macchine Windows).
         $zabbixHosts = collect(data_get($payload, 'data.zabbix_hosts', []))
             ->filter(fn (array $host): bool => ($host['is_network_device'] ?? false) !== true)
-            ->unique(fn (array $host): string => (string) (data_get($host, 'hostid') ?: $this->normalizeHostKey((string) (data_get($host, 'host') ?: data_get($host, 'name')))))
+            ->unique(fn (array $host): string => (string) (data_get($host, 'hostid') ?: $this->normalizeHostKey((string) (data_get($host, 'name') ?: data_get($host, 'host')))))
             ->values()
             ->all();
 
@@ -689,7 +689,7 @@ class WindowsHostReportRenderer
 
         $passwordExpiry = data_get($payload, 'data.password_expiry.0.value', []);
         $zabbixByKey = collect($zabbixHosts)->keyBy(
-            fn (array $host) => $this->normalizeHostKey((string) (data_get($host, 'host') ?: data_get($host, 'name') ?: ''))
+            fn (array $host) => $this->normalizeHostKey((string) (data_get($host, 'name') ?: data_get($host, 'host') ?: ''))
         );
 
         $hosts = [];
@@ -716,7 +716,7 @@ class WindowsHostReportRenderer
         }
 
         foreach ($zabbixHosts as $zabbixHost) {
-            $key = $this->normalizeHostKey((string) (data_get($zabbixHost, 'host') ?: data_get($zabbixHost, 'name') ?: ''));
+            $key = $this->normalizeHostKey((string) (data_get($zabbixHost, 'name') ?: data_get($zabbixHost, 'host') ?: ''));
             if (! in_array($key, $handledKeys, true)) {
                 $hosts[] = $this->withMonitoringOnlySourceMark($zabbixHost);
             }
@@ -748,6 +748,17 @@ class WindowsHostReportRenderer
      * Confronta i nomi macchina tra le due fonti (raccolta WinRM e Zabbix)
      * ignorando maiuscole/minuscole e un eventuale suffisso di dominio DNS
      * (pc.devivo.lan -> pc), che una delle due fonti può avere e l'altra no.
+     *
+     * Per i valori Zabbix, PREFERISCE 'name' a 'host' (16/09/2026, richiesto
+     * esplicitamente: "diciamo a Zabbix di prendere il nome corretto"): il
+     * campo 'host' è l'identificativo TECNICO usato dagli item/trigger
+     * dell'agente Zabbix attivo per il proprio host - rinominarlo per farlo
+     * combaciare con l'hostname reale rompe la corrispondenza con l'agente
+     * (verificato per davvero: gli host diventavano tutti "non disponibili"
+     * appena rinominato 'host'). 'name' invece è solo l'etichetta
+     * visualizzata, libera da rinominare senza alcun effetto sul
+     * monitoraggio - è lì che va scritto l'hostname reale (via un item WMI
+     * dedicato, "Windows: Real computer name"), non in 'host'.
      */
     private function normalizeHostKey(string $value): string
     {
@@ -1290,7 +1301,7 @@ class WindowsHostReportRenderer
             fn (array $host): bool => ($host['is_network_device'] ?? false) === true,
         ));
         $devices = collect($devices)
-            ->unique(fn (array $host): string => (string) (data_get($host, 'hostid') ?: $this->normalizeHostKey((string) (data_get($host, 'host') ?: data_get($host, 'name')))))
+            ->unique(fn (array $host): string => (string) (data_get($host, 'hostid') ?: $this->normalizeHostKey((string) (data_get($host, 'name') ?: data_get($host, 'host')))))
             ->values()
             ->all();
 
