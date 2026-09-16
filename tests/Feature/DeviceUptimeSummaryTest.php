@@ -87,6 +87,30 @@ class DeviceUptimeSummaryTest extends TestCase
         $this->assertSame(1, $device['abnormal_shutdowns']);
     }
 
+    public function test_a_bsod_event_from_machine_reports_populates_windows_events(): void
+    {
+        $customer = Customer::factory()->create();
+        $machine = Machine::query()->create([
+            'customer_id' => $customer->id, 'machine_id' => 'win-bsod', 'hostname' => 'WIN-BSOD', 'platform' => 'windows',
+        ]);
+
+        MachineReport::query()->create([
+            'customer_id' => $customer->id,
+            'machine_id' => $machine->id,
+            'payload' => $this->machineReportPayload([
+                ['Computer' => 'WIN-BSOD', 'Type' => 'bsod_crash', 'Time' => now()->startOfMonth()->addHours(9)->toIso8601String()],
+            ]),
+            'generated_at' => now(),
+        ]);
+
+        $report = MonitoringReport::query()->where('customer_id', $customer->id)->sole();
+
+        $device = collect($report->device_uptime_summary['details'])->firstWhere('computer', 'WIN-BSOD');
+        $this->assertSame(1, $device['windows_events']['count']);
+        $this->assertSame('medium', $device['windows_events']['severity']);
+        $this->assertSame('bsod_crash', $device['windows_events']['last_event']['type']);
+    }
+
     /**
      * Stesso bug già risolto per presence_summary/activity_summary: gli
      * eventi arrivano da UN SOLO MachineReport alla volta (l'agente è

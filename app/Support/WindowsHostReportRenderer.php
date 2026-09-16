@@ -1531,6 +1531,11 @@ class WindowsHostReportRenderer
             // bot non viene esteso (vedi roadmap, Fase C punto 3).
             'network_speed' => $networkSpeed ?? 'Dato non disponibile',
             'network_speed_tier' => $this->networkSpeedTier($networkSpeed),
+            // Fallback per "Ore accensione" dei PC presenti solo da
+            // monitoraggio rete: quando non arrivano sessioni Windows dal
+            // bot, DeviceUptimeAnalyzer può usare le ore di attività
+            // stimate da Zabbix (host raggiungibile/acceso).
+            'zabbix_activity' => data_get($metrics, 'activity'),
             // Solo per il confronto con il pattern di spegnimento in
             // DeviceUptimeAnalyzer::mergeIntoPcDetails() (richiesto
             // esplicitamente, 16/09/2026) - mai mostrato da solo.

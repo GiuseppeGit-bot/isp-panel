@@ -105,10 +105,13 @@
                         $uptimeValue = $uptimeTotalHours !== null
                             ? number_format($uptimeTotalHours, 1, ',', '').' h (media '.number_format($uptimeDailyAverage, 1, ',', '').' h/g)'
                             : 'Dato non disponibile';
-                        $uptimeDetail = $uptimeTotalHours !== null
-                            ? 'Totale '.number_format($uptimeTotalHours, 1, ',', '').' ore di utilizzo effettivo nel periodo (sessione sbloccata, esclude sospensione/blocco), media di '.number_format($uptimeDailyAverage, 1, ',', '').' ore nei '.($pc['uptime_days_with_data'] ?? 0).' giorni in cui la postazione risulta usata.'
-                                .' Dato tecnico sul dispositivo: non misura produttività, presenza o prestazione lavorativa.'
-                            : 'Non sono disponibili sessioni utente sufficienti per stimare le ore di utilizzo in questo periodo.';
+                        $uptimeSource = $pc['uptime_source'] ?? 'windows_sessions';
+                        $uptimeDetail = match (true) {
+                            $uptimeTotalHours === null => 'Non sono disponibili sessioni utente sufficienti per stimare le ore di utilizzo in questo periodo.',
+                            $uptimeSource === 'zabbix_activity' => 'Totale '.number_format($uptimeTotalHours, 1, ',', '').' ore in cui il PC risulta raggiungibile/acceso dal monitoraggio di rete nel periodo, media di '.number_format($uptimeDailyAverage, 1, ',', '').' ore/giorno. Dato tecnico sul dispositivo: non misura produttività, presenza o prestazione lavorativa.',
+                            default => 'Totale '.number_format($uptimeTotalHours, 1, ',', '').' ore di utilizzo effettivo nel periodo (sessione sbloccata, esclude sospensione/blocco), media di '.number_format($uptimeDailyAverage, 1, ',', '').' ore nei '.($pc['uptime_days_with_data'] ?? 0).' giorni in cui la postazione risulta usata.'
+                                .' Dato tecnico sul dispositivo: non misura produttività, presenza o prestazione lavorativa.',
+                        };
 
                         // "Non rilevato al momento della scansione" al posto
                         // sia di "Dato non disponibile" sia di uno "0" nudo
@@ -147,6 +150,15 @@
                         // --- Velocità rete ---
                         $networkSpeed = $pc['network_speed'] ?? 'Dato non disponibile';
                         $networkTier = $pc['network_speed_tier'] ?? 'nd';
+                        $networkSpeedSort = '';
+                        if (preg_match('/([\d.,]+)\s*([kmg])bps/i', (string) $networkSpeed, $matches) === 1) {
+                            $speedNumber = (float) str_replace(',', '.', $matches[1]);
+                            $networkSpeedSort = match (strtolower($matches[2])) {
+                                'g' => $speedNumber * 1000,
+                                'm' => $speedNumber,
+                                'k' => $speedNumber / 1000,
+                            };
+                        }
                         $networkDetail = match ($networkTier) {
                             'ok' => "Velocità rilevata: {$networkSpeed}. Stato: regolare per una connessione via cavo moderna.",
                             'medium' => "Velocità rilevata: {$networkSpeed} invece di 1 Gbps. Il PC funziona comunque, ma la velocità può essere inferiore al previsto. Possibili cause: cavo di rete non idoneo, presa LAN, porta dello switch o negoziazione della scheda di rete. Azione: controllare cablaggio e porta switch.",
@@ -191,9 +203,10 @@
                         data-pc-disk-low="{{ in_array($pc['disk_tier'], ['medium', 'critical'], true) ? '1' : '0' }}"
                         data-pc-ram-high="{{ $pc['ram_tier'] === 'critical' ? '1' : '0' }}"
                         data-pc-cpu-high="{{ $pc['cpu_tier'] === 'critical' ? '1' : '0' }}"
-                        data-pc-uptime="{{ $uptimeHours ?? '' }}"
+                        data-pc-uptime="{{ $uptimeTotalHours ?? '' }}"
                         data-pc-shutdowns="{{ $abnormalCount ?? '' }}"
                         data-pc-windows="{{ $windowsEvents['count'] ?? '' }}"
+                        data-pc-network="{{ $networkSpeedSort }}"
                         data-pc-network-tier="{{ $networkTier }}"
                         data-pc-notes="{{ $pc['problems'] === 'Non rilevati' ? 0 : $pc['problems'] }}"
                         data-search-text="{{ $searchText }}"
@@ -303,8 +316,7 @@
                     uptime: function (row) { return row.dataset.pcUptime === '' ? -1 : parseFloat(row.dataset.pcUptime); },
                     shutdowns: function (row) { return row.dataset.pcShutdowns === '' ? -1 : parseFloat(row.dataset.pcShutdowns); },
                     windows: function (row) { return row.dataset.pcWindows === '' ? -1 : parseFloat(row.dataset.pcWindows); },
-                    // "Regolare" (1 Gbps) > "Da verificare" (sotto 1 Gbps) > dato non disponibile.
-                    network: function (row) { return row.dataset.pcNetworkTier === 'ok' ? 2 : (row.dataset.pcNetworkTier === 'medium' ? 1 : 0); },
+                    network: function (row) { return row.dataset.pcNetwork === '' ? -1 : parseFloat(row.dataset.pcNetwork); },
                     notes: function (row) { return parseFloat(row.dataset.pcNotes || '0'); }
                 };
 

@@ -329,6 +329,7 @@ class ZabbixApiServiceTest extends TestCase
         $this->assertArrayHasKey('101', $result);
         $this->assertSame(2, $result['101']['cycles']);
         $this->assertFalse($result['101']['anomalous']);
+        $this->assertSame(30, $result['101']['days']);
         // 30 giorni = 720h, meno 11h di downtime = 709h.
         $this->assertEqualsWithDelta(709.0, $result['101']['hours'], 1.0);
         // Ogni singolo periodo di inattività (non solo il totale), più
@@ -389,6 +390,41 @@ class ZabbixApiServiceTest extends TestCase
 
         $this->assertSame([], $result);
         Http::assertNothingSent();
+    }
+
+    public function test_find_windows_system_events_for_group_reads_eventlog_history(): void
+    {
+        $site = CustomerSite::factory()->create([
+            'zabbix_url' => 'http://zabbix.internal/api_jsonrpc.php',
+            'zabbix_host_group' => 'De Vivo s.r.l.',
+        ]);
+
+        Http::fake(fn ($request) => match (true) {
+            str_contains($request->body(), '"hostgroup.get"') => Http::response(['jsonrpc' => '2.0', 'result' => [['groupid' => '22']], 'id' => 1]),
+            str_contains($request->body(), '"host.get"') => Http::response(['jsonrpc' => '2.0', 'result' => [
+                ['hostid' => '101', 'host' => 'PC-01', 'name' => 'PC-01'],
+            ], 'id' => 1]),
+            str_contains($request->body(), '"item.get"') => Http::response(['jsonrpc' => '2.0', 'result' => [
+                ['itemid' => '9001', 'hostid' => '101', 'key_' => 'eventlog[System,,,,skip]'],
+            ], 'id' => 1]),
+            str_contains($request->body(), '"history.get"') => Http::response(['jsonrpc' => '2.0', 'result' => [
+                ['itemid' => '9001', 'clock' => (string) Carbon::parse('2026-09-16 08:00:00')->timestamp, 'logeventid' => '6008', 'source' => 'EventLog'],
+                ['itemid' => '9001', 'clock' => (string) Carbon::parse('2026-09-16 09:00:00')->timestamp, 'logeventid' => '1001', 'source' => 'Microsoft-Windows-WER-SystemErrorReporting'],
+                ['itemid' => '9001', 'clock' => (string) Carbon::parse('2026-09-16 10:00:00')->timestamp, 'logeventid' => '1001', 'source' => 'BugCheck'],
+            ], 'id' => 1]),
+            default => Http::response(['jsonrpc' => '2.0', 'result' => [], 'id' => 1]),
+        });
+
+        $events = $this->service()->findWindowsSystemEventsForGroup(
+            $site,
+            Carbon::parse('2026-09-01'),
+            Carbon::parse('2026-09-30'),
+        );
+
+        $this->assertCount(2, $events);
+        $this->assertSame('unexpected_shutdown', $events[0]['Type']);
+        $this->assertSame('bsod_crash', $events[1]['Type']);
+        $this->assertSame('PC-01', $events[1]['Computer']);
     }
 
     public function test_find_idle_intervals_computes_real_inactivity_from_the_idle_trigger(): void

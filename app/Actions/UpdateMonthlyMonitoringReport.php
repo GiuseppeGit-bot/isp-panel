@@ -1025,7 +1025,7 @@ class UpdateMonthlyMonitoringReport
             ->selectRaw("JSON_EXTRACT(payload, '$.data.user_activity.events') as user_activity_events_json")
             ->cursor();
 
-        $wantedTypes = ['boot', 'shutdown', 'unexpected_shutdown', 'sleep', 'resume'];
+        $wantedTypes = ['boot', 'shutdown', 'unexpected_shutdown', 'sleep', 'resume', 'bsod_crash'];
         $eventsByKey = [];
         foreach ($reports as $report) {
             $events = json_decode((string) $report->user_activity_events_json, true) ?? [];
@@ -1036,6 +1036,17 @@ class UpdateMonthlyMonitoringReport
                 if (! is_array($event) || ! in_array($event['Type'] ?? null, $wantedTypes, true)) {
                     continue;
                 }
+                $key = ($event['Computer'] ?? '').'|'.$event['Type'].'|'.($event['Time'] ?? '');
+                $eventsByKey[$key] = $event;
+            }
+        }
+
+        $customer = Customer::query()
+            ->with(['sites' => fn ($query) => $query->whereNotNull('zabbix_url')->whereNotNull('zabbix_host_group')])
+            ->find($customerId);
+
+        foreach ($customer?->sites ?? [] as $site) {
+            foreach ($this->zabbix->findWindowsSystemEventsForGroup($site, $periodStart, $periodEnd) as $event) {
                 $key = ($event['Computer'] ?? '').'|'.$event['Type'].'|'.($event['Time'] ?? '');
                 $eventsByKey[$key] = $event;
             }

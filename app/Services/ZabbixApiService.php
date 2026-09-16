@@ -451,6 +451,7 @@ class ZabbixApiService
         return [
             'hours' => $hours,
             'daily_average' => $dailyAverage,
+            'days' => $days,
             'cycles' => $cycles,
             // Totale minuti di inattività nel periodo, per la colonna
             // "Inattività" della tabella - preciso, a differenza della
@@ -648,6 +649,115 @@ class ZabbixApiService
 
             return [];
         }
+    }
+
+    /**
+     * Eventi Windows System letti da Zabbix per i PC del gruppo, nello
+     * stesso formato prodotto dal bot in data.user_activity.events. Funziona
+     * solo dove sul template/host esiste un item eventlog[System...]; se
+     * non c'e', non blocca il report e restituisce semplicemente [].
+     *
+     * @return list<array{Computer: string, Type: string, Time: string, EventId: int, Source: string|null}>
+     */
+    public function findWindowsSystemEventsForGroup(CustomerSite $site, CarbonInterface $from, CarbonInterface $to): array
+    {
+        if (! $site->zabbix_url || ! $site->zabbix_host_group) {
+            return [];
+        }
+
+        try {
+            $groupId = $this->findGroupId($site, $site->zabbix_host_group);
+            if ($groupId === null) {
+                return [];
+            }
+
+            $hosts = $this->call($site, 'host.get', [
+                'output' => ['hostid', 'host', 'name'],
+                'groupids' => [$groupId],
+            ]) ?? [];
+            if ($hosts === []) {
+                return [];
+            }
+
+            $hostNameById = collect($hosts)
+                ->mapWithKeys(fn (array $host): array => [
+                    (string) $host['hostid'] => (string) ($host['name'] ?: $host['host']),
+                ])
+                ->all();
+
+            $items = $this->call($site, 'item.get', [
+                'output' => ['itemid', 'hostid', 'key_'],
+                'hostids' => array_keys($hostNameById),
+                'search' => ['key_' => 'eventlog[System'],
+                'searchWildcardsEnabled' => true,
+                'filter' => ['status' => 0, 'value_type' => 2],
+            ]) ?? [];
+            if ($items === []) {
+                return [];
+            }
+
+            $hostIdByItemId = collect($items)
+                ->mapWithKeys(fn (array $item): array => [(string) $item['itemid'] => (string) $item['hostid']])
+                ->all();
+
+            $history = $this->call($site, 'history.get', [
+                'output' => 'extend',
+                'itemids' => array_keys($hostIdByItemId),
+                'history' => 2,
+                'time_from' => $from->clone()->startOfDay()->timestamp,
+                'time_till' => $to->clone()->endOfDay()->timestamp,
+                'sortfield' => 'clock',
+                'sortorder' => 'ASC',
+                'limit' => 5000,
+            ]) ?? [];
+
+            return collect($history)
+                ->map(function (array $entry) use ($hostIdByItemId, $hostNameById): ?array {
+                    $eventId = (int) ($entry['logeventid'] ?? 0);
+                    $source = (string) ($entry['source'] ?? '');
+                    $type = $this->windowsSystemEventType($eventId, $source);
+                    if ($type === null) {
+                        return null;
+                    }
+
+                    $hostId = $hostIdByItemId[(string) ($entry['itemid'] ?? '')] ?? null;
+                    $computer = $hostId !== null ? ($hostNameById[$hostId] ?? null) : null;
+                    if ($computer === null || $computer === '') {
+                        return null;
+                    }
+
+                    return [
+                        'Computer' => $computer,
+                        'Type' => $type,
+                        'Time' => Carbon::createFromTimestamp((int) $entry['clock'])->toIso8601String(),
+                        'EventId' => $eventId,
+                        'Source' => $source !== '' ? $source : null,
+                    ];
+                })
+                ->filter()
+                ->values()
+                ->all();
+        } catch (Throwable $exception) {
+            Log::warning('Zabbix non raggiungibile per gli eventi Windows System.', [
+                'customer_site_id' => $site->id,
+                'error' => $exception->getMessage(),
+            ]);
+
+            return [];
+        }
+    }
+
+    private function windowsSystemEventType(int $eventId, string $source): ?string
+    {
+        return match ($eventId) {
+            1 => str_contains(strtolower($source), 'power-troubleshooter') ? 'resume' : null,
+            42 => 'sleep',
+            1001 => str_contains(strtolower($source), 'bugcheck') ? 'bsod_crash' : null,
+            6005 => 'boot',
+            6006 => 'shutdown',
+            6008 => 'unexpected_shutdown',
+            default => null,
+        };
     }
 
     private function findMetricsForHostId(CustomerSite $site, string $hostId, array $inventory = [], array $macros = []): ?array

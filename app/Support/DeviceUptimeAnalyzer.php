@@ -144,12 +144,19 @@ class DeviceUptimeAnalyzer
         return collect($pcDetails)->map(function (array $pc) use ($byComputer, $usageByComputer): array {
             $device = $byComputer->get(strtolower($pc['name'] ?? ''));
             $usage = $usageByComputer->get(strtolower($pc['name'] ?? ''));
+            $usageSource = 'windows_sessions';
+
+            if ($usage === null) {
+                $usage = $this->usageFromZabbixActivity($pc);
+                $usageSource = $usage === null ? 'none' : 'zabbix_activity';
+            }
 
             if ($device === null && $usage === null) {
                 return $pc + [
                     'uptime_daily_average_hours' => null,
                     'uptime_total_hours' => null,
                     'uptime_days_with_data' => 0,
+                    'uptime_source' => 'none',
                     'uptime_still_on' => false,
                     'uptime_tier' => 'nd',
                     'abnormal_shutdowns' => null,
@@ -171,6 +178,7 @@ class DeviceUptimeAnalyzer
                 'uptime_daily_average_hours' => $usage['daily_average_hours'] ?? null,
                 'uptime_total_hours' => $usage['total_hours'] ?? null,
                 'uptime_days_with_data' => $usage['days_with_data'] ?? 0,
+                'uptime_source' => $usageSource,
                 'uptime_still_on' => $device['still_on'] ?? false,
                 'uptime_tier' => ($usage['daily_average_hours'] ?? null) === null ? 'nd' : 'ok',
                 'abnormal_shutdowns' => $abnormalShutdowns,
@@ -197,6 +205,29 @@ class DeviceUptimeAnalyzer
                 'windows_events' => $device['windows_events'] ?? null,
             ];
         })->values()->all();
+    }
+
+    /**
+     * Fallback per PC senza sessioni Windows nel periodo ma con attività
+     * stimata da Zabbix: sono ore di host raggiungibile/acceso, non ore di
+     * sessione sbloccata. Serve soprattutto per i PC che nel report
+     * arrivano solo da Zabbix.
+     *
+     * @param  array<string, mixed>  $pc
+     * @return array{total_hours: float|null, daily_average_hours: float|null, days_with_data: int}|null
+     */
+    private function usageFromZabbixActivity(array $pc): ?array
+    {
+        $activity = $pc['zabbix_activity'] ?? null;
+        if (! is_array($activity) || ! is_numeric($activity['hours'] ?? null) || ! is_numeric($activity['daily_average'] ?? null)) {
+            return null;
+        }
+
+        return [
+            'total_hours' => (float) $activity['hours'],
+            'daily_average_hours' => (float) $activity['daily_average'],
+            'days_with_data' => (int) ($activity['days'] ?? 0),
+        ];
     }
 
     /**
