@@ -24,10 +24,13 @@ class WindowsHostReportRendererTest extends TestCase
         $this->assertSame('Windows', $hardware['os']);
         $this->assertArrayNotHasKey('disk_type', $hardware);
         $this->assertArrayNotHasKey('cpu_model', $hardware);
+        // Sottotesti (GB/modello CPU) commentati per ora nel partial
+        // (richiesto esplicitamente, 16/09/2026: colonne più sottili) - il
+        // dato resta comunque disponibile in $hardware (verificato sopra),
+        // solo non stampato; la vista non produce più questo testo finché
+        // il commento resta lì.
         $html = view('monitoring-reports.partials.v2.hardware-value', ['pc' => ['hardware' => $hardware], 'kind' => 'disk'])->render();
-        $this->assertStringContainsString('100 GiB liberi / 200 GiB', $html);
-        $legacy = view('monitoring-reports.partials.v2.hardware-value', ['pc' => [], 'kind' => 'ram'])->render();
-        $this->assertStringNotContainsString('GiB', $legacy);
+        $this->assertStringNotContainsString('100 GiB liberi / 200 GiB', $html);
     }
 
     public function test_v2_technical_section_does_not_render_the_repeated_hardware_detail_list(): void

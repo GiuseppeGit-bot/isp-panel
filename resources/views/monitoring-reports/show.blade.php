@@ -159,11 +159,23 @@
         @endcan
 
         @can('monitoring_reports.delete')
+            {{--
+                Banner "in corso" (16/09/2026, vedi RegenerateMonitoringReportJob):
+                la rigenerazione ora gira in coda, non più in una richiesta
+                HTTP sincrona - questo avviso è l'unico modo per il cliente
+                di sapere che il pulsante ha fatto qualcosa mentre aspetta,
+                dato che la pagina torna subito allo stato PRECEDENTE.
+            --}}
+            @if ($isRegenerating)
+                <div class="mt-5 flex items-center gap-2 rounded-xl border border-warning-300 bg-warning-50 px-4 py-3 text-sm text-warning-700">
+                    <span>Rigenerazione in corso - può richiedere qualche minuto su clienti con molto storico. Aggiorna la pagina tra poco per vedere i dati aggiornati.</span>
+                </div>
+            @endif
             @if (! in_array($report->status, ['sending', 'sent'], true))
                 <div class="mt-5 flex flex-wrap gap-2 border-t border-ink-100 pt-4">
                     <form method="POST" action="{{ route('monitoring-reports.regenerate', $report) }}" onsubmit="return confirm('Riscrivere il report con gli ultimi dati disponibili? Il testo scritto a mano finora andrà perso.')">
                         @csrf
-                        <button class="rounded-xl border border-ink-200 px-4 py-2 text-sm font-medium text-ink-700 transition hover:bg-ink-50">Rigenera dai dati più recenti</button>
+                        <button class="rounded-xl border border-ink-200 px-4 py-2 text-sm font-medium text-ink-700 transition hover:bg-ink-50" @disabled($isRegenerating)>{{ $isRegenerating ? 'Rigenerazione in corso…' : 'Rigenera dai dati più recenti' }}</button>
                     </form>
                     <form method="POST" action="{{ route('monitoring-reports.destroy', $report) }}" onsubmit="return confirm('Eliminare definitivamente questo report mensile?')">
                         @csrf

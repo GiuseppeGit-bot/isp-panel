@@ -3,8 +3,8 @@
 namespace App\Http\Controllers;
 
 use App\Actions\ArchiveMonitoringReportRawData;
-use App\Actions\UpdateMonthlyMonitoringReport;
 use App\Http\Requests\UpdateReportCustomerSettingsRequest;
+use App\Jobs\RegenerateMonitoringReportJob;
 use App\Models\AnalyticsSectionConfiguration;
 use App\Models\MonitoringReport;
 use App\Support\Analytics\AnalyticsConfigurationResolver;
@@ -12,6 +12,7 @@ use App\Support\BrandingManager;
 use App\Support\BusinessInsightArchiver;
 use App\Support\BusinessInsightDocumentRenderer;
 use Illuminate\Http\RedirectResponse;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\View\View;
 use RuntimeException;
@@ -43,6 +44,12 @@ class MonitoringReportsController extends Controller
             // corrente della sezione per precompilare il checkbox in
             // customer-settings.blade.php.
             'sectionsConfig' => $sectionsConfig->resolve($monitoringReport->customer),
+            // Banner "rigenerazione in corso" (16/09/2026, vedi
+            // RegenerateMonitoringReportJob) - la chiave resta in cache al
+            // massimo 20 minuti anche se il job dovesse sparire senza
+            // eseguire il proprio finally (worker ucciso a forza, mai
+            // "in corso" per sempre).
+            'isRegenerating' => Cache::has(RegenerateMonitoringReportJob::cacheKey($monitoringReport->id)),
         ]);
     }
 
@@ -142,38 +149,24 @@ class MonitoringReportsController extends Controller
         return redirect()->route('clients.show', $customer)->with('status', 'Report eliminato.');
     }
 
-    public function regenerate(MonitoringReport $monitoringReport, UpdateMonthlyMonitoringReport $regenerateReport): RedirectResponse
+    public function regenerate(MonitoringReport $monitoringReport): RedirectResponse
     {
-        // BUG REALE trovato il 14/09/2026: "Allowed memory size of
-        // 134217728 bytes exhausted" (i 128MB di default PHP-FPM) su
-        // questa azione con macchine dal payload molto grande (es. log
-        // attività Windows con migliaia di eventi). Stesso identico
-        // problema già risolto per relay:pull-reports (vedi
-        // ini_set() lì) ma quella fix copre solo il comando CLI, non le
-        // richieste web - il limite di memoria di PHP-FPM è separato.
-        // Alzato solo qui, dove sappiamo che la rigenerazione può
-        // servirne parecchia (UpdateMonthlyMonitoringReport::regenerate()
-        // ricalcola tutto da capo, incluso l'arricchimento Zabbix).
-        ini_set('memory_limit', '1G');
-
-        // BUG REALE trovato il 14/09/2026, subito dopo la fix sopra:
-        // risolto l'errore di memoria, la stessa rigenerazione sbatteva
-        // subito dopo contro "Maximum execution time of 30 seconds
-        // exceeded" dentro il cast JSON di Eloquent - decodificare da solo
-        // il payload di un MachineReport con migliaia di eventi di
-        // attività Windows ci mette più di 30 secondi. Nessuna
-        // configurazione PHP-FPM personalizzata in questo progetto (vedi
-        // Dockerfile, immagine base senza pool custom) - è il classico
-        // max_execution_time di php.ini, non un limite duro di PHP-FPM:
-        // set_time_limit(0) qui lo disattiva solo per questa richiesta.
-        set_time_limit(0);
-
         abort_if(in_array($monitoringReport->status, ['sending', 'sent'], true), 409, 'Un report già inviato non può essere rigenerato.');
 
-        $regenerateReport->regenerate($monitoringReport);
+        // Spostato in coda (16/09/2026, richiesto esplicitamente): con
+        // clienti dallo storico pesante la rigenerazione supera i 10
+        // minuti (504 anche a 600s di timeout su entrambi i layer nginx,
+        // verificato per davvero) - niente più richiesta HTTP sincrona da
+        // far aspettare al browser, vedi RegenerateMonitoringReportJob.
+        // La chiave di cache va impostata PRIMA di accodare, non dentro il
+        // job: altrimenti una pagina aperta nella finestra tra
+        // "accodato" e "il worker lo prende in carico" non vedrebbe
+        // ancora il banner "in corso".
+        Cache::put(RegenerateMonitoringReportJob::cacheKey($monitoringReport->id), true, now()->addMinutes(20));
+        RegenerateMonitoringReportJob::dispatch($monitoringReport->id);
 
         return redirect()->route('monitoring-reports.show', $monitoringReport)
-            ->with('status', 'Report rigenerato con gli ultimi dati disponibili.');
+            ->with('status', 'Rigenerazione avviata: può richiedere qualche minuto su clienti con molto storico. Questa pagina mostrerà un avviso finché non è completata.');
     }
 
     /**

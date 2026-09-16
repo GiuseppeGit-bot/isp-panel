@@ -127,12 +127,17 @@
                                 .($abnormalEvents !== [] ? ', ultimo il '.\Illuminate\Support\Carbon::parse($abnormalEvents[0]['occurred_at'])->format('d/m/Y \a\l\l\e H:i') : '')
                                 .'. Possibili cause: perdita di alimentazione, spegnimento forzato, blocco di sistema, UPS assente o instabile. Azione consigliata: verificare alimentazione, UPS, stabilità Windows e log locali.',
                         };
-                        $abnormalTier = $pc['abnormal_shutdowns_tier'] ?? 'nd';
+                        // Tier forzato a "ok" (verde) quando mostriamo "Non
+                        // rilevato al momento della scansione" - richiesto
+                        // esplicitamente, 16/09/2026: l'assenza di un dato
+                        // negativo non deve leggersi come "attenzione"
+                        // (grigio/nd), ma come "nessun problema osservato".
+                        $abnormalTier = ($abnormalCount === null || $abnormalCount === 0) ? 'ok' : ($pc['abnormal_shutdowns_tier'] ?? 'nd');
 
                         // --- Eventi Windows da verificare ---
                         $windowsEvents = $pc['windows_events'] ?? null;
                         $windowsValue = ($windowsEvents === null || $windowsEvents['count'] === 0) ? 'Non rilevato al momento della scansione' : (string) $windowsEvents['count'];
-                        $windowsTier = $windowsEvents['severity'] ?? 'nd';
+                        $windowsTier = ($windowsEvents === null || $windowsEvents['count'] === 0) ? 'ok' : ($windowsEvents['severity'] ?? 'nd');
                         $windowsDetail = $windowsEvents === null
                             ? 'Non sono disponibili dati sufficienti per rilevare eventi Windows su questa postazione nel periodo.'
                             : $windowsEvents['description']

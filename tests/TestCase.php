@@ -2,6 +2,7 @@
 
 namespace Tests;
 
+use App\Jobs\RegenerateMonitoringReportJob;
 use App\Jobs\UpdateMonthlyMonitoringReportJob;
 use Database\Seeders\PermissionSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -36,7 +37,14 @@ abstract class TestCase extends BaseTestCase
         // decine di test che verificano il contenuto del Business Insight
         // (creato proprio da questo job) smettono di funzionare, perché
         // Queue::fake() intercetta il job senza mai eseguirlo davvero.
-        Queue::fake()->except([UpdateMonthlyMonitoringReportJob::class]);
+        //
+        // RegenerateMonitoringReportJob (16/09/2026, "Rigenera dai dati più
+        // recenti" spostato in coda per il timeout 504) - stesso identico
+        // motivo: nessuna chiamata esterna rischiosa (usa la stessa
+        // UpdateMonthlyMonitoringReport::regenerate() già escluso sopra,
+        // Zabbix già mockato), e i test che verificano il pulsante manuale
+        // si aspettano il risultato SUBITO dopo la richiesta HTTP.
+        Queue::fake()->except([UpdateMonthlyMonitoringReportJob::class, RegenerateMonitoringReportJob::class]);
 
         // I permessi (clients.view, work_orders.create, ecc. - vedi
         // App\Support\PermissionCatalog) devono esistere nel DB di test
