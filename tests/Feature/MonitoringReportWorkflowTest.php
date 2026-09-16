@@ -652,6 +652,63 @@ class MonitoringReportWorkflowTest extends TestCase
         $this->assertSame(1, $sessionQueries);
     }
 
+    public function test_pc_with_valid_data_is_not_moved_to_unavailable_by_a_newer_empty_source(): void
+    {
+        $customer = Customer::factory()->create();
+        $machine = Machine::query()->create([
+            'customer_id' => $customer->id,
+            'machine_id' => 'desktop-3co4hg5',
+            'hostname' => 'DESKTOP-3CO4HG5',
+            'platform' => 'windows',
+        ]);
+        $olderSource = MachineReport::query()->create([
+            'customer_id' => $customer->id,
+            'machine_id' => $machine->id,
+            'payload' => [],
+            'generated_at' => Carbon::parse('2026-09-16 08:00:00'),
+        ]);
+        $newerSource = MachineReport::query()->create([
+            'customer_id' => $customer->id,
+            'machine_id' => $machine->id,
+            'payload' => [],
+            'generated_at' => Carbon::parse('2026-09-16 12:00:00'),
+        ]);
+
+        $detailsByKey = [];
+        $unavailableByKey = [];
+        $action = app(UpdateMonthlyMonitoringReport::class);
+        $method = new \ReflectionMethod($action, 'mergePcStatusRows');
+
+        $method->invokeArgs($action, [
+            &$detailsByKey,
+            &$unavailableByKey,
+            [[
+                'name' => 'DESKTOP-3CO4HG5',
+                'score' => '5',
+                'description' => 'Stato regolare',
+            ]],
+            [],
+            $olderSource,
+        ]);
+        $method->invokeArgs($action, [
+            &$detailsByKey,
+            &$unavailableByKey,
+            [],
+            [[
+                'name' => 'DESKTOP-3CO4HG5',
+                'description' => 'I dati della postazione non sono sufficienti per una valutazione completa nel periodo.',
+                'last_access' => 'N/D',
+            ]],
+            $newerSource,
+        ]);
+
+        $summaryMethod = new \ReflectionMethod($action, 'mergedPcStatusSummary');
+        $summary = $summaryMethod->invoke($action, $detailsByKey, $unavailableByKey);
+
+        $this->assertSame(['DESKTOP-3CO4HG5'], collect($summary['details'])->pluck('name')->all());
+        $this->assertSame([], collect($summary['unavailable'])->pluck('name')->all());
+    }
+
     public function test_regenerate_merges_pc_status_details_from_multiple_per_pc_machine_reports(): void
     {
         $customer = Customer::factory()->create();

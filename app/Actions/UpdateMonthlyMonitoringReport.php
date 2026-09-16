@@ -376,11 +376,12 @@ class UpdateMonthlyMonitoringReport
 
             $existingDetail = $detailsByKey[$key] ?? null;
             if ($existingDetail !== null) {
-                if (! $this->pcStatusSourceIsNewer($sourceTime, $source->id, $existingDetail)) {
-                    continue;
-                }
-
-                unset($detailsByKey[$key]);
+                // Regola OR tra fonti (bot/Zabbix/AD): se almeno una fonte
+                // ha dati tecnici validi per il PC, la postazione deve
+                // restare nella tabella Salute PC. Una fonte più recente che
+                // vede solo "senza dati" non deve cancellare dati validi già
+                // trovati da un'altra fonte nello stesso periodo.
+                continue;
             }
 
             $existing = $unavailableByKey[$key] ?? null;
