@@ -1615,18 +1615,45 @@ class MonitoringReportWorkflowTest extends TestCase
      */
     public function test_the_print_document_header_shows_the_effective_period_without_generation_date(): void
     {
+        // Mese già concluso e report già inviato: il periodo effettivo
+        // resta fermo alla fine del mese, non a oggi.
         $report = MonitoringReport::factory()->create([
-            'period_start' => '2026-09-01',
-            'period_end' => '2026-09-30',
+            'period_start' => '2026-08-01',
+            'period_end' => '2026-08-31',
+            'sent_at' => '2026-09-02 10:00:00',
         ]);
 
         $html = view('monitoring-reports.print', ['report' => $report])->render();
 
-        $this->assertStringContainsString('Periodo effettivo: dal 01/09/2026 al 30/09/2026', $html);
+        $this->assertStringContainsString('Periodo effettivo: dal 01/08/2026 al 31/08/2026', $html);
         $this->assertStringContainsString('Wi-Fire Business Insight', $html);
         $this->assertStringContainsString('Report Direzionale', $html);
         $this->assertStringNotContainsString('Generato il', $html);
         $this->assertStringNotContainsString('v1.0', $html);
+    }
+
+    /**
+     * Caso reale segnalato dall'utente (16/09/2026): "se lo invio il 16
+     * non puoi mettermi che ho visto tutto settembre se oggi è settembre"
+     * - un report ancora in bozza, per il mese in corso, deve mostrare il
+     * periodo effettivo fermo a OGGI, non alla fine del mese (che non è
+     * ancora successa).
+     */
+    public function test_the_effective_period_stops_at_today_for_a_draft_report_of_the_current_month(): void
+    {
+        Carbon::setTestNow(Carbon::parse('2026-09-16 14:00:00'));
+
+        $report = MonitoringReport::factory()->create([
+            'period_start' => '2026-09-01',
+            'period_end' => '2026-09-30',
+            'sent_at' => null,
+        ]);
+
+        $html = view('monitoring-reports.print', ['report' => $report])->render();
+
+        $this->assertStringContainsString('Periodo effettivo: dal 01/09/2026 al 16/09/2026', $html);
+
+        Carbon::setTestNow();
     }
 
     public function test_status_cells_keep_their_color_on_even_table_rows(): void
