@@ -1263,9 +1263,12 @@ class ZabbixApiService
      * Parsing del JSON restituito dall'item "Aggiornamenti Windows in
      * sospeso" - `[]` (nessun aggiornamento, PC aggiornato) è un valore
      * VERO, diverso da null (dato mai arrivato/script non ancora
-     * eseguito): mai confondere i due casi. Un JSON malformato o una
-     * stringa vuota tornano null, mai un'eccezione che blocca l'intero
-     * report per un solo PC con un dato sporco.
+     * eseguito): mai confondere i due casi. Nella pratica Zabbix/PowerShell
+     * puo' salvare stringa vuota quando la ricerca Windows Update non ha
+     * risultati (item supportato, lastvalue=""): anche quello significa
+     * "nessun aggiornamento", non dato mancante. Un JSON malformato torna
+     * null, mai un'eccezione che blocca l'intero report per un solo PC con
+     * un dato sporco.
      *
      * PowerShell serializza UN SOLO aggiornamento come oggetto singolo
      * `{...}`, non array `[{...}]` (comportamento di ConvertTo-Json) - lo
@@ -1277,8 +1280,12 @@ class ZabbixApiService
      */
     private function parseWindowsUpdatesPending(?string $json): ?array
     {
-        if ($json === null || trim($json) === '') {
+        if ($json === null) {
             return null;
+        }
+
+        if (trim($json) === '') {
+            return [];
         }
 
         $decoded = json_decode($json, true);
