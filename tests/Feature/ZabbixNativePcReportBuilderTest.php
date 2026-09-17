@@ -242,6 +242,45 @@ class ZabbixNativePcReportBuilderTest extends TestCase
     }
 
     /**
+     * Richiesto esplicitamente (17/09/2026: "da quando accede al pc... fino
+     * a quando non succede qualcosa") - un logout riporta alla schermata
+     * di accesso, diverso da un blocco schermo, ma significa comunque che
+     * nessuno sta usando il PC: quel tempo non deve contare come attivo
+     * anche se lo schermo non risulta "bloccato".
+     */
+    public function test_active_unlocked_hours_excludes_time_with_no_session_logged_in_even_without_a_lock(): void
+    {
+        $customer = Customer::factory()->create();
+        $site = CustomerSite::factory()->for($customer)->create([
+            'zabbix_url' => 'http://zabbix.internal/api_jsonrpc.php',
+            'zabbix_host_group' => 'Cliente',
+        ]);
+
+        $zabbix = Mockery::mock(ZabbixApiService::class);
+        $zabbix->shouldReceive('findAllHostsInGroup')->once()->andReturn([
+            ['hostid' => '101', 'host' => 'PC-LOGOUT', 'name' => 'PC-LOGOUT', 'is_network_device' => false, 'metrics' => []],
+        ]);
+        $zabbix->shouldReceive('findWindowsSessionEventsForGroup')->once()->andReturn([
+            // Logout alle 18:00, nessuno rientra fino alle 22:00 (4h senza sessione, mai bloccato).
+            ['Computer' => 'PC-LOGOUT', 'Type' => 'logout', 'Time' => '2026-09-16T18:00:00+00:00', 'EventId' => 4647, 'Source' => 'Security', 'Channel' => 'security', 'User' => 'mario'],
+            ['Computer' => 'PC-LOGOUT', 'Type' => 'login', 'Time' => '2026-09-16T22:00:00+00:00', 'EventId' => 4624, 'Source' => 'Security', 'Channel' => 'security', 'User' => 'anna'],
+        ]);
+        $zabbix->shouldReceive('findWindowsSystemEventsForGroup')->once()->andReturn([
+            ['Computer' => 'PC-LOGOUT', 'Type' => 'boot', 'Time' => '2026-09-16T00:00:00+00:00', 'EventId' => 6005, 'Source' => 'EventLog'],
+        ]);
+        $zabbix->shouldReceive('findActivityHoursForGroup')->once()->andReturn([]);
+
+        $report = (new ZabbixNativePcReportBuilder($zabbix))->build(
+            $customer->fresh('sites'),
+            Carbon::parse('2026-09-16'),
+            Carbon::parse('2026-09-16'),
+        );
+
+        // 24h accese - 4h senza nessuno collegato (18:00-22:00) = 20h.
+        $this->assertSame(20.0, $report['pcs'][0]['active_unlocked_hours']);
+    }
+
+    /**
      * Bug reale corretto il 17/09/2026 (richiesto esplicitamente, con lo
      * script GPO reale wifire-idle-logoff.ps1 mostrato dall'utente): un
      * vero logoff forzato da GPO genera SEMPRE una coppia di eventi

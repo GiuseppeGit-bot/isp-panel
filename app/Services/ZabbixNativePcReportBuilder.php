@@ -281,13 +281,16 @@ class ZabbixNativePcReportBuilder
     }
 
     /**
-     * Ore attive REALI nel periodo: durata del periodo meno gli
-     * spegnimenti/sospensioni (eventi 6005/6006/6008/1074/41/42/1, System
-     * log) meno il tempo bloccato (eventi 4800/4801, Security log) - non
-     * più il trigger Zabbix "not available" come proxy, richiesto
-     * esplicitamente (17/09/2026: "anche le ore deve leggere gli ID, non
-     * creare una stima"). Nessun evento di accensione/spegnimento arrivato
-     * per questo PC nel periodo => null, mai inventare un dato.
+     * Ore attive REALI nel periodo: durata del periodo meno ogni
+     * intervallo in cui il PC non era davvero "sul desktop e in uso" -
+     * spento/sospeso (6005/6006/6008/1074/41/42/1, System log), bloccato
+     * (4800/4801) o senza nessuno collegato dopo un logout (4647/4624,
+     * Security log) - non più il trigger Zabbix "not available" come
+     * proxy, richiesto esplicitamente (17/09/2026: "anche le ore deve
+     * leggere gli ID, non creare una stima" / "da quando accede al pc...
+     * fino a quando non succede qualcosa"). Nessun evento di
+     * accensione/spegnimento arrivato per questo PC nel periodo => null,
+     * mai inventare un dato.
      *
      * @param  iterable<array<string, mixed>>  $events
      */
@@ -303,10 +306,9 @@ class ZabbixNativePcReportBuilder
         $periodEnd = Carbon::parse($to)->addDay()->startOfDay()->min(Carbon::now());
         $periodMinutes = max(0, $periodStart->diffInMinutes($periodEnd));
 
-        $downtimeMinutes = $this->minutesOverlapping($this->downtimeIntervals($events), $periodStart, $periodEnd);
-        $lockedMinutes = $this->minutesOverlapping($this->lockedIntervals($events), $periodStart, $periodEnd);
+        $awayMinutes = $this->minutesOverlapping($this->awayIntervals($events), $periodStart, $periodEnd);
 
-        return round(max(0, ($periodMinutes - $downtimeMinutes - $lockedMinutes) / 60), 1);
+        return round(max(0, ($periodMinutes - $awayMinutes) / 60), 1);
     }
 
     /**
@@ -315,6 +317,93 @@ class ZabbixNativePcReportBuilder
     private function hasPowerEvents(array $events): bool
     {
         return collect($events)->contains(fn (array $event): bool => in_array($event['Type'], ['boot', 'resume', 'shutdown', 'unexpected_shutdown', 'sleep'], true));
+    }
+
+    /**
+     * Unione di tutti gli intervalli in cui il PC non era realmente "sul
+     * desktop e in uso": spento/sospeso, bloccato, o senza sessione
+     * (logout -> prossimo login). Uniti (non sommati separatamente) per
+     * non sottrarre due volte lo stesso minuto quando, ad esempio, uno
+     * spegnimento e l'assenza di sessione si sovrappongono.
+     *
+     * @param  list<array<string, mixed>>  $events
+     * @return list<array{start: Carbon, end: Carbon}>
+     */
+    private function awayIntervals(array $events): array
+    {
+        return $this->mergeIntervals([
+            ...$this->downtimeIntervals($events),
+            ...$this->lockedIntervals($events),
+            ...$this->loggedOutIntervals($events),
+        ]);
+    }
+
+    /**
+     * Intervalli REALI senza nessuna sessione utente attiva (logout 4647
+     * -> login 4624 successivo dello stesso PC) - un logout riporta alla
+     * schermata di accesso, diverso da un blocco schermo (4800/4801), ma
+     * significa comunque "nessuno sta usando il PC".
+     *
+     * @param  list<array<string, mixed>>  $events
+     * @return list<array{start: Carbon, end: Carbon}>
+     */
+    private function loggedOutIntervals(array $events): array
+    {
+        $sorted = collect($events)
+            ->filter(fn (array $event): bool => in_array($event['Type'], ['login', 'logout'], true))
+            ->sortBy('Time')
+            ->values();
+
+        $intervals = [];
+        $loggedOutSince = null;
+
+        foreach ($sorted as $event) {
+            $time = Carbon::parse($event['Time']);
+
+            if ($event['Type'] === 'logout') {
+                $loggedOutSince ??= $time;
+
+                continue;
+            }
+
+            if ($loggedOutSince !== null && $time->greaterThan($loggedOutSince)) {
+                $intervals[] = ['start' => $loggedOutSince, 'end' => $time];
+                $loggedOutSince = null;
+            }
+        }
+
+        return $intervals;
+    }
+
+    /**
+     * Fonde intervalli sovrapposti o adiacenti in una lista senza
+     * sovrapposizioni, cosi' minutesOverlapping() non conta due volte lo
+     * stesso minuto quando due fonti (es. spegnimento e logout) coprono
+     * lo stesso momento.
+     *
+     * @param  list<array{start: Carbon, end: Carbon}>  $intervals
+     * @return list<array{start: Carbon, end: Carbon}>
+     */
+    private function mergeIntervals(array $intervals): array
+    {
+        $sorted = collect($intervals)->sortBy(fn (array $interval): int => $interval['start']->timestamp)->values();
+
+        $merged = [];
+        foreach ($sorted as $interval) {
+            $last = $merged === [] ? null : $merged[count($merged) - 1];
+
+            if ($last !== null && $interval['start']->lessThanOrEqualTo($last['end'])) {
+                if ($interval['end']->greaterThan($last['end'])) {
+                    $merged[count($merged) - 1]['end'] = $interval['end'];
+                }
+
+                continue;
+            }
+
+            $merged[] = $interval;
+        }
+
+        return $merged;
     }
 
     /**
@@ -433,8 +522,7 @@ class ZabbixNativePcReportBuilder
             return [];
         }
 
-        $downtimeIntervals = $this->downtimeIntervals($events);
-        $lockIntervals = $this->lockedIntervals($events);
+        $awayIntervals = $this->awayIntervals($events);
 
         $days = [];
         $cursor = Carbon::parse($from)->startOfDay();
@@ -450,9 +538,8 @@ class ZabbixNativePcReportBuilder
             $dayStart = $cursor->copy();
             $dayEnd = $cursor->copy()->addDay();
 
-            $downMinutes = $this->minutesOverlapping($downtimeIntervals, $dayStart, $dayEnd);
-            $lockedMinutes = $this->minutesOverlapping($lockIntervals, $dayStart, $dayEnd);
-            $hours = round(max(0, 24 - ($downMinutes / 60) - ($lockedMinutes / 60)), 1);
+            $awayMinutes = $this->minutesOverlapping($awayIntervals, $dayStart, $dayEnd);
+            $hours = round(max(0, 24 - ($awayMinutes / 60)), 1);
 
             $days[] = ['date' => $dayStart->toDateString(), 'hours' => $hours];
             $cursor->addDay();
