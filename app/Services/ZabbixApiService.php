@@ -1067,6 +1067,17 @@ class ZabbixApiService
                 ?? $find('nic max speed'),
         );
 
+        // Item "Aggiornamenti Windows in sospeso" (system.run[], richiesto
+        // esplicitamente, 17/09/2026): script PowerShell lato agente che
+        // interroga l'API nativa di Windows Update (Microsoft.Update.
+        // Session, nessun software da installare) e restituisce un JSON
+        // con titolo/gravità/KB di ogni aggiornamento non installato. `[]`
+        // (array vuoto, non stringa vuota) è un valore vero - PC senza
+        // aggiornamenti in sospeso -, non lo stesso di "dato non arrivato".
+        $windowsUpdatesPending = $this->parseWindowsUpdatesPending(
+            $find('system.run[', 'microsoft.update.session'),
+        );
+
         $hostname = $find('system.hostname');
         $os = $findExact('system.sw.os') ?? $find('system.sw.os[') ?? $find('system.uname');
 
@@ -1093,6 +1104,7 @@ class ZabbixApiService
                 'network_link_speed' => null,
                 'network_adapter_max_speed' => null,
                 'network_is_wifi' => false,
+                'windows_updates_pending' => null,
                 'network_errors' => null,
                 'disk_free_gb' => null,
                 'disk_total_gb' => null,
@@ -1132,6 +1144,7 @@ class ZabbixApiService
             'network_link_speed' => $this->formatNetworkSpeed($networkSpeed),
             'network_adapter_max_speed' => $this->formatNetworkSpeed($networkAdapterMaxSpeed),
             'network_is_wifi' => $isWifi,
+            'windows_updates_pending' => $windowsUpdatesPending,
             'network_errors' => 0,
             'disk_free_gb' => $diskFree !== null ? $diskFree / 1073741824 : null,
             'disk_total_gb' => $diskTotal !== null ? $diskTotal / 1073741824 : null,
@@ -1203,6 +1216,50 @@ class ZabbixApiService
         };
 
         return (float) $matches[1] * $multiplier;
+    }
+
+    /**
+     * Parsing del JSON restituito dall'item "Aggiornamenti Windows in
+     * sospeso" - `[]` (nessun aggiornamento, PC aggiornato) è un valore
+     * VERO, diverso da null (dato mai arrivato/script non ancora
+     * eseguito): mai confondere i due casi. Un JSON malformato o una
+     * stringa vuota tornano null, mai un'eccezione che blocca l'intero
+     * report per un solo PC con un dato sporco.
+     *
+     * PowerShell serializza UN SOLO aggiornamento come oggetto singolo
+     * `{...}`, non array `[{...}]` (comportamento di ConvertTo-Json) - lo
+     * script Zabbix lo previene già con `@(...)`, ma qui viene comunque
+     * normalizzato in caso l'item non fosse ancora stato aggiornato con
+     * quella correzione.
+     *
+     * @return list<array{title: string, severity: string|null, kb: string|null}>|null
+     */
+    private function parseWindowsUpdatesPending(?string $json): ?array
+    {
+        if ($json === null || trim($json) === '') {
+            return null;
+        }
+
+        $decoded = json_decode($json, true);
+        if (! is_array($decoded)) {
+            return null;
+        }
+
+        // Un solo aggiornamento -> oggetto associativo con 'Title', non
+        // una lista di oggetti: lo wrappiamo per trattarlo allo stesso modo.
+        if (array_key_exists('Title', $decoded)) {
+            $decoded = [$decoded];
+        }
+
+        return collect($decoded)
+            ->filter(fn ($item): bool => is_array($item) && filled($item['Title'] ?? null))
+            ->map(fn (array $item): array => [
+                'title' => (string) $item['Title'],
+                'severity' => filled($item['Severity'] ?? null) ? (string) $item['Severity'] : null,
+                'kb' => filled($item['KB'] ?? null) ? (string) $item['KB'] : null,
+            ])
+            ->values()
+            ->all();
     }
 
     /** @param list<array<string, mixed>> $items */

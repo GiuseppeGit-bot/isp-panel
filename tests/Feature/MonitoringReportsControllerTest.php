@@ -98,7 +98,7 @@ class MonitoringReportsControllerTest extends TestCase
             ->assertOk()
             ->assertSee('Anteprima report')
             ->assertSee('PC-01')
-            ->assertSee('Dato non configurato')
+            ->assertSee('Dati non disponibili al momento della scansione')
             ->assertSee('Dato parziale')
             ->assertSee('1 forzati')
             ->assertDontSee('Anteprima HTML');

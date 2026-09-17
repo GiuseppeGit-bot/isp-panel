@@ -288,6 +288,71 @@ class ZabbixApiServiceTest extends TestCase
         $this->assertFalse($host['metrics']['network_is_wifi']);
     }
 
+    /**
+     * Item "Aggiornamenti Windows in sospeso" (system.run[], richiesto
+     * esplicitamente, 17/09/2026): `[]` (nessun aggiornamento) è un
+     * valore vero e va distinto da "dato mai arrivato" (null) - mai
+     * confonderli.
+     */
+    public function test_windows_updates_pending_item_is_parsed_from_json(): void
+    {
+        $site = CustomerSite::factory()->create([
+            'zabbix_url' => 'http://zabbix.internal/api_jsonrpc.php',
+            'zabbix_host_group' => 'De Vivo s.r.l.',
+        ]);
+
+        Http::fake(fn ($request) => match (true) {
+            str_contains($request->body(), '"hostgroup.get"') => Http::response(['jsonrpc' => '2.0', 'result' => [['groupid' => '31']], 'id' => 1]),
+            str_contains($request->body(), '"host.get"') => Http::response(['jsonrpc' => '2.0', 'result' => [[
+                'hostid' => '101', 'host' => 'DESKTOP-TRAMONTANO', 'name' => 'DESKTOP-TRAMONTANO', 'status' => '0',
+                'interfaces' => [['ip' => '192.168.1.10']], 'groups' => [['name' => 'De Vivo s.r.l.']],
+            ]], 'id' => 1]),
+            str_contains($request->body(), '"item.get"') => Http::response(['jsonrpc' => '2.0', 'result' => [
+                ['name' => 'Host name of Zabbix agent running', 'key_' => 'system.hostname', 'lastvalue' => 'DESKTOP-TRAMONTANO'],
+                [
+                    'name' => 'Aggiornamenti Windows in sospeso',
+                    'key_' => 'system.run[powershell.exe -NoProfile -Command "$s=New-Object -ComObject Microsoft.Update.Session;..."]',
+                    'lastvalue' => '[{"Title":"Aggiornamento cumulativo KB5040001","Severity":"Critical","KB":"5040001"},{"Title":"Driver Update","Severity":"","KB":""}]',
+                ],
+            ], 'id' => 1]),
+            default => Http::response(['jsonrpc' => '2.0', 'result' => [], 'id' => 1]),
+        });
+
+        $host = $this->service()->findHostForMachine($site, 'DESKTOP-TRAMONTANO');
+
+        $pending = $host['metrics']['windows_updates_pending'];
+        $this->assertCount(2, $pending);
+        $this->assertSame('Aggiornamento cumulativo KB5040001', $pending[0]['title']);
+        $this->assertSame('Critical', $pending[0]['severity']);
+        $this->assertSame('5040001', $pending[0]['kb']);
+        $this->assertNull($pending[1]['severity']);
+    }
+
+    public function test_windows_updates_pending_item_with_an_empty_array_means_no_updates_not_missing_data(): void
+    {
+        $site = CustomerSite::factory()->create([
+            'zabbix_url' => 'http://zabbix.internal/api_jsonrpc.php',
+            'zabbix_host_group' => 'De Vivo s.r.l.',
+        ]);
+
+        Http::fake(fn ($request) => match (true) {
+            str_contains($request->body(), '"hostgroup.get"') => Http::response(['jsonrpc' => '2.0', 'result' => [['groupid' => '31']], 'id' => 1]),
+            str_contains($request->body(), '"host.get"') => Http::response(['jsonrpc' => '2.0', 'result' => [[
+                'hostid' => '101', 'host' => 'PC-AGGIORNATO', 'name' => 'PC-AGGIORNATO', 'status' => '0',
+                'interfaces' => [['ip' => '192.168.1.10']], 'groups' => [['name' => 'De Vivo s.r.l.']],
+            ]], 'id' => 1]),
+            str_contains($request->body(), '"item.get"') => Http::response(['jsonrpc' => '2.0', 'result' => [
+                ['name' => 'Host name of Zabbix agent running', 'key_' => 'system.hostname', 'lastvalue' => 'PC-AGGIORNATO'],
+                ['name' => 'Aggiornamenti Windows in sospeso', 'key_' => 'system.run[get microsoft.update.session]', 'lastvalue' => '[]'],
+            ], 'id' => 1]),
+            default => Http::response(['jsonrpc' => '2.0', 'result' => [], 'id' => 1]),
+        });
+
+        $host = $this->service()->findHostForMachine($site, 'PC-AGGIORNATO');
+
+        $this->assertSame([], $host['metrics']['windows_updates_pending']);
+    }
+
     public function test_find_host_for_machine_returns_null_when_zabbix_is_unreachable(): void
     {
         $site = CustomerSite::factory()->create([

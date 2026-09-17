@@ -289,4 +289,59 @@ class ZabbixNativePcReportBuilderTest extends TestCase
         $hostnames = collect($report['pcs'])->pluck('technical_hostname')->all();
         $this->assertSame(['PC-MARIO'], $hostnames);
     }
+
+    /**
+     * Colonna "Aggiornamenti" (richiesto esplicitamente, 17/09/2026):
+     * rosso se almeno un aggiornamento e' Critical/Important, arancione
+     * se sono tutti facoltativi (Moderate/Low/senza gravita'), verde se
+     * la lista e' vuota (PC aggiornato) - 'unknown' solo quando il dato
+     * non e' mai arrivato (null), diverso da lista vuota.
+     */
+    public function test_updates_status_is_red_only_when_a_pending_update_is_critical_or_important(): void
+    {
+        $customer = Customer::factory()->create();
+        $site = CustomerSite::factory()->for($customer)->create([
+            'zabbix_url' => 'http://zabbix.internal/api_jsonrpc.php',
+            'zabbix_host_group' => 'Cliente',
+        ]);
+
+        $zabbix = Mockery::mock(ZabbixApiService::class);
+        $zabbix->shouldReceive('findAllHostsInGroup')->once()->with(Mockery::on(fn (CustomerSite $argument): bool => $argument->is($site)))->andReturn([
+            [
+                'hostid' => '101', 'host' => 'PC-CRITICO', 'name' => 'PC-CRITICO', 'is_network_device' => false,
+                'metrics' => ['windows_updates_pending' => [
+                    ['title' => 'Security Update', 'severity' => 'Critical', 'kb' => '5040001'],
+                ]],
+            ],
+            [
+                'hostid' => '102', 'host' => 'PC-FACOLTATIVO', 'name' => 'PC-FACOLTATIVO', 'is_network_device' => false,
+                'metrics' => ['windows_updates_pending' => [
+                    ['title' => 'Driver Update', 'severity' => null, 'kb' => null],
+                ]],
+            ],
+            [
+                'hostid' => '103', 'host' => 'PC-AGGIORNATO', 'name' => 'PC-AGGIORNATO', 'is_network_device' => false,
+                'metrics' => ['windows_updates_pending' => []],
+            ],
+            [
+                'hostid' => '104', 'host' => 'PC-SENZA-DATO', 'name' => 'PC-SENZA-DATO', 'is_network_device' => false,
+                'metrics' => [],
+            ],
+        ]);
+        $zabbix->shouldReceive('findWindowsSessionEventsForGroup')->once()->andReturn([]);
+        $zabbix->shouldReceive('findActivityHoursForGroup')->once()->andReturn([]);
+
+        $report = (new ZabbixNativePcReportBuilder($zabbix))->build(
+            $customer->fresh('sites'),
+            Carbon::parse('2026-09-01'),
+            Carbon::parse('2026-09-30'),
+        );
+
+        $pcs = collect($report['pcs'])->keyBy('technical_hostname');
+
+        $this->assertSame('red', $pcs['PC-CRITICO']['updates']['status']);
+        $this->assertSame('orange', $pcs['PC-FACOLTATIVO']['updates']['status']);
+        $this->assertSame('green', $pcs['PC-AGGIORNATO']['updates']['status']);
+        $this->assertSame('unknown', $pcs['PC-SENZA-DATO']['updates']['status']);
+    }
 }

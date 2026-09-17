@@ -55,10 +55,7 @@ class ZabbixNativePcReportBuilder
                     'ip_dns' => $this->hostAddress($host),
                     'habitual_user' => $this->habitualUser($events),
                     'score' => $this->score($metrics, $events, $activityHours[$hostId] ?? null),
-                    'updates' => [
-                        'status' => 'unknown',
-                        'detail' => 'Nessun item Zabbix Windows Update configurato per questo snapshot.',
-                    ],
+                    'updates' => $this->updatesSummary($metrics),
                     'network' => $this->networkSummary($metrics),
                     'active_unlocked_hours' => $this->activeUnlockedHours($activityHours[$hostId] ?? null, $events),
                     'logouts' => $this->logoutSummary($events),
@@ -169,6 +166,56 @@ class ZabbixNativePcReportBuilder
         }
 
         return 'Velocita effettiva sotto 1 Gbps; capacita massima della scheda non rilevata da Zabbix.';
+    }
+
+    /**
+     * Colonna "Aggiornamenti" (richiesto esplicitamente, 17/09/2026):
+     * rosso se c'e' almeno un aggiornamento Critical/Important (gravita'
+     * Microsoft), arancione per tutto il resto in sospeso (Moderate/Low/
+     * senza gravita' - di norma driver e componenti facoltativi), verde
+     * se la lista e' vuota (PC aggiornato). 'unknown' solo quando il dato
+     * non e' mai arrivato (null, diverso da lista vuota) - non lo stesso
+     * di "nessun aggiornamento in sospeso".
+     *
+     * @param  array<string, mixed>  $metrics
+     * @return array{status: string, pending_count: int, detail: string, items: list<array{title: string, severity: string|null, kb: string|null}>}
+     */
+    private function updatesSummary(array $metrics): array
+    {
+        $pending = $metrics['windows_updates_pending'] ?? null;
+
+        if ($pending === null) {
+            return [
+                'status' => 'unknown',
+                'pending_count' => 0,
+                'detail' => 'Nessun dato ricevuto dall\'item Windows Update di Zabbix per questo PC.',
+                'items' => [],
+            ];
+        }
+
+        $criticalSeverities = ['critical', 'important'];
+        $hasCritical = collect($pending)->contains(
+            fn (array $item): bool => in_array(strtolower((string) ($item['severity'] ?? '')), $criticalSeverities, true),
+        );
+
+        $status = match (true) {
+            $pending === [] => 'green',
+            $hasCritical => 'red',
+            default => 'orange',
+        };
+
+        $detail = match (true) {
+            $pending === [] => 'Nessun aggiornamento Windows in sospeso.',
+            $hasCritical => count($pending).' aggiornamento/i in sospeso, almeno uno critico/importante.',
+            default => count($pending).' aggiornamento/i facoltativo/i in sospeso (nessuno critico).',
+        };
+
+        return [
+            'status' => $status,
+            'pending_count' => count($pending),
+            'detail' => $detail,
+            'items' => $pending,
+        ];
     }
 
     /**
