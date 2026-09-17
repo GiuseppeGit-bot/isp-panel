@@ -58,6 +58,7 @@ class ZabbixNativePcReportBuilder
                     'updates' => $this->updatesSummary($metrics),
                     'network' => $this->networkSummary($metrics),
                     'active_unlocked_hours' => $this->activeUnlockedHours($activityHours[$hostId] ?? null, $events),
+                    'active_unlocked_hours_daily' => $this->dailyActiveUnlockedHours($activityHours[$hostId] ?? null, $events, $from, $to),
                     'logouts' => $this->logoutSummary($events),
                     'raw' => [
                         'metrics' => $metrics,
@@ -249,12 +250,28 @@ class ZabbixNativePcReportBuilder
      */
     private function totalLockedMinutes(iterable $events): int
     {
+        return (int) collect($this->lockedIntervals($events))
+            ->sum(fn (array $interval): int => $interval['start']->diffInMinutes($interval['end']));
+    }
+
+    /**
+     * Stessa logica di accoppiamento di totalLockedMinutes(), ma
+     * restituisce gli intervalli veri (non solo il totale) - serve al
+     * dettaglio giorno per giorno (vedi dailyActiveUnlockedHours()), che
+     * deve sapere QUANDO è avvenuto ogni blocco, non solo quanto è durato
+     * in tutto il periodo.
+     *
+     * @param  iterable<array<string, mixed>>  $events
+     * @return list<array{start: Carbon, end: Carbon}>
+     */
+    private function lockedIntervals(iterable $events): array
+    {
         $sorted = collect($events)
             ->filter(fn (array $event): bool => in_array($event['Type'], ['lock', 'unlock'], true))
             ->sortBy('Time')
             ->values();
 
-        $totalMinutes = 0;
+        $intervals = [];
         $lockedAt = null;
 
         foreach ($sorted as $event) {
@@ -266,13 +283,82 @@ class ZabbixNativePcReportBuilder
                 continue;
             }
 
-            if ($lockedAt !== null) {
-                $totalMinutes += max(0, $lockedAt->diffInMinutes($time));
+            if ($lockedAt !== null && $time->greaterThan($lockedAt)) {
+                $intervals[] = ['start' => $lockedAt, 'end' => $time];
                 $lockedAt = null;
             }
         }
 
-        return $totalMinutes;
+        return $intervals;
+    }
+
+    /**
+     * Dettaglio "un giorno, quante ore" per il click sulla colonna "Ore
+     * attive" (richiesto esplicitamente, 17/09/2026: "mi deve uscire per
+     * giorni e quante ore ha fatto quel giorno") - per ogni giorno del
+     * periodo: 24h meno il tempo spento/sospeso (dagli intervalli di
+     * fermo di Zabbix) meno il tempo con schermo bloccato in QUEL giorno
+     * specifico, non solo il totale del mese.
+     *
+     * @param  array<string, mixed>|null  $activity
+     * @param  iterable<array<string, mixed>>  $events
+     * @return list<array{date: string, hours: float}>
+     */
+    private function dailyActiveUnlockedHours(?array $activity, iterable $events, CarbonInterface $from, CarbonInterface $to): array
+    {
+        if ($activity === null) {
+            return [];
+        }
+
+        $downtimeIntervals = collect($activity['intervals'] ?? [])
+            ->map(fn (array $interval): array => [
+                'start' => Carbon::parse($interval['started_at']),
+                'end' => Carbon::parse($interval['started_at'])->addMinutes((int) $interval['minutes']),
+            ])
+            ->all();
+        $lockIntervals = $this->lockedIntervals($events);
+
+        $days = [];
+        $cursor = Carbon::parse($from)->startOfDay();
+        $end = Carbon::parse($to)->startOfDay();
+
+        while ($cursor->lessThanOrEqualTo($end)) {
+            $dayStart = $cursor->copy();
+            $dayEnd = $cursor->copy()->addDay();
+
+            $downMinutes = $this->minutesOverlapping($downtimeIntervals, $dayStart, $dayEnd);
+            $lockedMinutes = $this->minutesOverlapping($lockIntervals, $dayStart, $dayEnd);
+            $hours = round(max(0, 24 - ($downMinutes / 60) - ($lockedMinutes / 60)), 1);
+
+            $days[] = ['date' => $dayStart->toDateString(), 'hours' => $hours];
+            $cursor->addDay();
+        }
+
+        return $days;
+    }
+
+    /**
+     * Minuti di sovrapposizione tra una lista di intervalli e una
+     * finestra [$windowStart, $windowEnd) - stesso principio già usato
+     * altrove nel gestionale per "quanto di questo intervallo ricade
+     * dentro questo giorno".
+     *
+     * @param  list<array{start: Carbon, end: Carbon}>  $intervals
+     */
+    private function minutesOverlapping(array $intervals, Carbon $windowStart, Carbon $windowEnd): int
+    {
+        $total = 0;
+
+        foreach ($intervals as $interval) {
+            $overlapStart = $interval['start']->greaterThan($windowStart) ? $interval['start'] : $windowStart;
+            $overlapEnd = $interval['end']->lessThan($windowEnd) ? $interval['end'] : $windowEnd;
+
+            if ($overlapEnd->greaterThan($overlapStart)) {
+                $total += $overlapStart->diffInMinutes($overlapEnd);
+            }
+        }
+
+        return $total;
     }
 
     /**

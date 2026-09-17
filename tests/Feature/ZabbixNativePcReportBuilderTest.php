@@ -344,4 +344,57 @@ class ZabbixNativePcReportBuilderTest extends TestCase
         $this->assertSame('green', $pcs['PC-AGGIORNATO']['updates']['status']);
         $this->assertSame('unknown', $pcs['PC-SENZA-DATO']['updates']['status']);
     }
+
+    /**
+     * Dettaglio "un giorno, quante ore" per il click sulla colonna "Ore
+     * attive" (richiesto esplicitamente, 17/09/2026: "mi deve uscire per
+     * giorni e quante ore ha fatto quel giorno") - per ogni giorno del
+     * periodo, 24h meno spegnimento/sospensione (intervalli Zabbix) meno
+     * schermo bloccato IN QUEL giorno, non solo il totale del mese.
+     */
+    public function test_active_unlocked_hours_daily_breaks_down_hours_per_day(): void
+    {
+        $customer = Customer::factory()->create();
+        $site = CustomerSite::factory()->for($customer)->create([
+            'zabbix_url' => 'http://zabbix.internal/api_jsonrpc.php',
+            'zabbix_host_group' => 'Cliente',
+        ]);
+
+        $zabbix = Mockery::mock(ZabbixApiService::class);
+        $zabbix->shouldReceive('findAllHostsInGroup')->once()->with(Mockery::on(fn (CustomerSite $argument): bool => $argument->is($site)))->andReturn([
+            [
+                'hostid' => '101',
+                'host' => 'PC-GIORNI',
+                'name' => 'PC-GIORNI',
+                'is_network_device' => false,
+                'metrics' => [],
+            ],
+        ]);
+        $zabbix->shouldReceive('findWindowsSessionEventsForGroup')->once()->andReturn([
+            // Blocco di 8h nella notte tra il 1 e il 2 settembre.
+            ['Computer' => 'PC-GIORNI', 'Type' => 'lock', 'Time' => '2026-09-01T22:00:00+00:00', 'EventId' => 4800, 'Source' => 'Security', 'Channel' => 'security', 'User' => 'mario'],
+            ['Computer' => 'PC-GIORNI', 'Type' => 'unlock', 'Time' => '2026-09-02T06:00:00+00:00', 'EventId' => 4801, 'Source' => 'Security', 'Channel' => 'security', 'User' => 'mario'],
+        ]);
+        $zabbix->shouldReceive('findActivityHoursForGroup')->once()->andReturn([
+            // Il 3 settembre il PC è stato spento 5h (12:00-17:00).
+            '101' => ['hours' => 67.0, 'intervals' => [
+                ['started_at' => '2026-09-03T12:00:00+00:00', 'minutes' => 300],
+            ]],
+        ]);
+
+        $report = (new ZabbixNativePcReportBuilder($zabbix))->build(
+            $customer->fresh('sites'),
+            Carbon::parse('2026-09-01'),
+            Carbon::parse('2026-09-03'),
+        );
+
+        $daily = collect($report['pcs'][0]['active_unlocked_hours_daily'])->keyBy('date');
+
+        // 1 settembre: 24h - 2h bloccate (22:00-24:00) = 22h.
+        $this->assertSame(22.0, $daily['2026-09-01']['hours']);
+        // 2 settembre: 24h - 6h bloccate (00:00-06:00) = 18h.
+        $this->assertSame(18.0, $daily['2026-09-02']['hours']);
+        // 3 settembre: 24h - 5h spente = 19h.
+        $this->assertSame(19.0, $daily['2026-09-03']['hours']);
+    }
 }
