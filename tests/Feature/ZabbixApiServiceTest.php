@@ -200,6 +200,33 @@ class ZabbixApiServiceTest extends TestCase
         $this->assertSame('100 Mbps', $host['metrics']['network_speed']);
     }
 
+    public function test_zabbix_metrics_keep_link_speed_and_adapter_max_speed_separate(): void
+    {
+        $site = CustomerSite::factory()->create([
+            'zabbix_url' => 'http://zabbix.internal/api_jsonrpc.php',
+            'zabbix_host_group' => 'De Vivo s.r.l.',
+        ]);
+
+        Http::fake(fn ($request) => match (true) {
+            str_contains($request->body(), '"hostgroup.get"') => Http::response(['jsonrpc' => '2.0', 'result' => [['groupid' => '31']], 'id' => 1]),
+            str_contains($request->body(), '"host.get"') => Http::response(['jsonrpc' => '2.0', 'result' => [[
+                'hostid' => '101', 'host' => 'PC-CAVO-VECCHIO', 'name' => 'PC-CAVO-VECCHIO', 'status' => '0',
+                'interfaces' => [['ip' => '192.168.1.10']], 'groups' => [['name' => 'De Vivo s.r.l.']],
+            ]], 'id' => 1]),
+            str_contains($request->body(), '"item.get"') => Http::response(['jsonrpc' => '2.0', 'result' => [
+                ['name' => 'Host name of Zabbix agent running', 'key_' => 'system.hostname', 'lastvalue' => 'PC-CAVO-VECCHIO'],
+                ['name' => 'Velocità link Ethernet', 'key_' => 'system.run[get-netadapter linkspeed]', 'lastvalue' => '100 Mbps'],
+                ['name' => 'Velocità massima scheda Ethernet', 'key_' => 'network.adapter.max.speed', 'lastvalue' => '1 Gbps'],
+            ], 'id' => 1]),
+            default => Http::response(['jsonrpc' => '2.0', 'result' => [], 'id' => 1]),
+        });
+
+        $host = $this->service()->findHostForMachine($site, 'PC-CAVO-VECCHIO');
+
+        $this->assertSame('100 Mbps', $host['metrics']['network_link_speed']);
+        $this->assertSame('1,0 Gbps', $host['metrics']['network_adapter_max_speed']);
+    }
+
     public function test_find_host_for_machine_returns_null_when_zabbix_is_unreachable(): void
     {
         $site = CustomerSite::factory()->create([

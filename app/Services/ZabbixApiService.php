@@ -1052,6 +1052,12 @@ class ZabbixApiService
         if ($powershellLinkSpeed !== null) {
             $networkSpeed = $powershellLinkSpeed;
         }
+        $networkAdapterMaxSpeed = $this->parseLinkSpeedString(
+            $find('network.adapter.max.speed')
+                ?? $find('velocita massima scheda')
+                ?? $find('velocità massima scheda')
+                ?? $find('nic max speed'),
+        );
 
         $hostname = $find('system.hostname');
         $os = $findExact('system.sw.os') ?? $find('system.sw.os[') ?? $find('system.uname');
@@ -1076,6 +1082,8 @@ class ZabbixApiService
                 'cpu_cores' => null,
                 'process_count' => null,
                 'network_speed' => null,
+                'network_link_speed' => null,
+                'network_adapter_max_speed' => null,
                 'network_errors' => null,
                 'disk_free_gb' => null,
                 'disk_total_gb' => null,
@@ -1112,6 +1120,8 @@ class ZabbixApiService
             // 100 Mbps sarebbe apparso come "0.1 Gbps", illeggibile) - ora
             // distingue davvero 1 Gbps da 100 Mbps, come richiesto.
             'network_speed' => $this->formatNetworkSpeed($networkSpeed),
+            'network_link_speed' => $this->formatNetworkSpeed($networkSpeed),
+            'network_adapter_max_speed' => $this->formatNetworkSpeed($networkAdapterMaxSpeed),
             'network_errors' => 0,
             'disk_free_gb' => $diskFree !== null ? $diskFree / 1073741824 : null,
             'disk_total_gb' => $diskTotal !== null ? $diskTotal / 1073741824 : null,

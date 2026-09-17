@@ -60,4 +60,51 @@ class ZabbixNativePcReportBuilderTest extends TestCase
         $this->assertSame(0, $report['pcs'][0]['logouts']['voluntary_count']);
         $this->assertLessThan(5, $report['pcs'][0]['score']);
     }
+
+    public function test_network_detail_distinguishes_cable_limit_from_adapter_limit(): void
+    {
+        $customer = Customer::factory()->create();
+        $site = CustomerSite::factory()->for($customer)->create([
+            'zabbix_url' => 'http://zabbix.internal/api_jsonrpc.php',
+            'zabbix_host_group' => 'Cliente',
+        ]);
+
+        $zabbix = Mockery::mock(ZabbixApiService::class);
+        $zabbix->shouldReceive('findAllHostsInGroup')->once()->with(Mockery::on(fn (CustomerSite $argument): bool => $argument->is($site)))->andReturn([
+            [
+                'hostid' => '101',
+                'host' => 'PC-CAVO',
+                'name' => 'PC-CAVO',
+                'is_network_device' => false,
+                'metrics' => [
+                    'network_link_speed' => '100 Mbps',
+                    'network_adapter_max_speed' => '1,0 Gbps',
+                ],
+            ],
+            [
+                'hostid' => '102',
+                'host' => 'PC-SCHEDA-100',
+                'name' => 'PC-SCHEDA-100',
+                'is_network_device' => false,
+                'metrics' => [
+                    'network_link_speed' => '100 Mbps',
+                    'network_adapter_max_speed' => '100 Mbps',
+                ],
+            ],
+        ]);
+        $zabbix->shouldReceive('findWindowsSessionEventsForGroup')->once()->andReturn([]);
+        $zabbix->shouldReceive('findActivityHoursForGroup')->once()->andReturn([]);
+
+        $report = (new ZabbixNativePcReportBuilder($zabbix))->build(
+            $customer->fresh('sites'),
+            Carbon::parse('2026-09-01'),
+            Carbon::parse('2026-09-30'),
+        );
+
+        $pcs = collect($report['pcs'])->keyBy('technical_hostname');
+
+        $this->assertSame('100 Mbps', $pcs['PC-CAVO']['network']['negotiated_speed']);
+        $this->assertStringContainsString('verificare cavo', $pcs['PC-CAVO']['network']['detail']);
+        $this->assertStringContainsString('limite della scheda', $pcs['PC-SCHEDA-100']['network']['detail']);
+    }
 }

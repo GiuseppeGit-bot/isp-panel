@@ -90,12 +90,14 @@ class ZabbixNativePcReportBuilder
 
     /**
      * @param  array<string, mixed>  $metrics
-     * @return array{status: string, negotiated_speed: string|null, connection_type: string, detail: string|null}
+     * @return array{status: string, negotiated_speed: string|null, adapter_max_speed: string|null, connection_type: string, detail: string|null}
      */
     private function networkSummary(array $metrics): array
     {
-        $speed = $metrics['network_speed'] ?? null;
+        $speed = $metrics['network_link_speed'] ?? $metrics['network_speed'] ?? null;
+        $adapterMaxSpeed = $metrics['network_adapter_max_speed'] ?? null;
         $mbps = $this->speedToMbps(is_string($speed) ? $speed : null);
+        $adapterMaxMbps = $this->speedToMbps(is_string($adapterMaxSpeed) ? $adapterMaxSpeed : null);
         $status = match (true) {
             $mbps === null => 'unknown',
             $mbps >= 1000 => 'green',
@@ -106,11 +108,27 @@ class ZabbixNativePcReportBuilder
         return [
             'status' => $status,
             'negotiated_speed' => is_string($speed) ? $speed : null,
+            'adapter_max_speed' => is_string($adapterMaxSpeed) ? $adapterMaxSpeed : null,
             'connection_type' => 'unknown',
-            'detail' => $mbps !== null && $mbps < 1000
-                ? 'Velocita negoziata sotto 1 Gbps; verificare cavo, porta o switch se la scheda supporta velocita superiori.'
-                : null,
+            'detail' => $this->networkDetail($mbps, $adapterMaxMbps),
         ];
+    }
+
+    private function networkDetail(?float $linkMbps, ?float $adapterMaxMbps): ?string
+    {
+        if ($linkMbps === null || $linkMbps >= 1000) {
+            return null;
+        }
+
+        if ($adapterMaxMbps !== null && $adapterMaxMbps > $linkMbps) {
+            return 'La scheda supporta velocita superiori, ma il link effettivo e piu basso: verificare cavo, porta o switch.';
+        }
+
+        if ($adapterMaxMbps !== null && $adapterMaxMbps <= $linkMbps) {
+            return 'Il link e coerente con il limite della scheda di rete installata.';
+        }
+
+        return 'Velocita effettiva sotto 1 Gbps; capacita massima della scheda non rilevata da Zabbix.';
     }
 
     /**
