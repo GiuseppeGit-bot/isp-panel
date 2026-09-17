@@ -64,23 +64,38 @@ class UpdateZabbixMonitoringReport
     {
         $rows = collect($snapshot['pcs'])
             ->map(function (array $pc): string {
-                $logout = "{$pc['logouts']['forced_count']} forzati / {$pc['logouts']['voluntary_count']} volontari";
+                $user = filled($pc['habitual_user'] ?? null) ? (string) $pc['habitual_user'] : (string) $pc['technical_hostname'];
+                $hostname = filled($pc['habitual_user'] ?? null) ? '<br><small>'.e($pc['technical_hostname']).'</small>' : '';
+                $updates = ($pc['updates']['status'] ?? 'unknown') === 'unknown' ? 'Dato non configurato' : (string) $pc['updates']['status'];
+                $hours = $pc['active_unlocked_hours'] !== null ? ((string) $pc['active_unlocked_hours']).' h stimate' : 'Dato non disponibile';
+                $networkStatus = (string) ($pc['network']['status'] ?? 'unknown');
+                $networkClass = match ($networkStatus) {
+                    'green' => 'status-ok',
+                    'yellow' => 'status-warning',
+                    'red' => 'status-critical',
+                    default => 'status-muted',
+                };
+                $forced = (int) ($pc['logouts']['forced_count'] ?? 0);
+                $voluntary = (int) ($pc['logouts']['voluntary_count'] ?? 0);
 
                 return '<tr>'
-                    .'<td>'.e($pc['habitual_user'] ?? 'N/D').'<br><small>'.e($pc['technical_hostname']).'</small></td>'
-                    .'<td>'.e((string) $pc['score']).'</td>'
-                    .'<td>'.e($pc['updates']['status']).'</td>'
-                    .'<td>'.e($pc['network']['negotiated_speed'] ?? 'N/D').'</td>'
-                    .'<td>'.e($pc['active_unlocked_hours'] !== null ? (string) $pc['active_unlocked_hours'] : 'N/D').'</td>'
-                    .'<td>'.e($logout).'</td>'
+                    .'<td><strong>'.e($user).'</strong>'.$hostname.'</td>'
+                    .'<td><span class="score">'.e((string) $pc['score']).'</span></td>'
+                    .'<td>'.e($updates).'</td>'
+                    .'<td><span class="'.$networkClass.'">'.e($pc['network']['negotiated_speed'] ?? 'Dato non disponibile').'</span></td>'
+                    .'<td>'.e($hours).'</td>'
+                    .'<td><span class="'.($forced > 0 ? 'status-critical' : 'status-ok').'">'.e("{$forced} forzati").'</span> <small>'.e("{$voluntary} volontari").'</small></td>'
                     .'</tr>';
             })
             ->implode('');
 
         return new HtmlString(
-            '<h1>Report PC Zabbix</h1>'
+            '<style>'
+            .'table{width:100%;border-collapse:collapse;font-family:Arial,sans-serif;font-size:13px;color:#07122f}th{background:#1746a2;color:#fff;text-transform:uppercase;font-size:11px;letter-spacing:.02em}th,td{border:1px solid #b8c4dc;padding:10px;vertical-align:top}tbody tr:nth-child(even){background:#f4f6fb}small{color:#4f5f7a}.score{display:inline-flex;align-items:center;justify-content:center;width:28px;height:28px;border-radius:999px;background:#e8f1ff;color:#1746a2;font-weight:700}.status-ok,.status-warning,.status-critical,.status-muted{display:inline-block;border-radius:999px;padding:3px 8px;font-weight:700}.status-ok{background:#e7f7ec;color:#176b32}.status-warning{background:#fff5d9;color:#8a5a00}.status-critical{background:#fde8e8;color:#a32020}.status-muted{background:#eef1f6;color:#536178}'
+            .'</style>'
+            .'<h1>Report PC Zabbix</h1>'
             .'<p>Periodo: '.e($snapshot['period']['from']).' - '.e($snapshot['period']['to']).'</p>'
-            .'<table><thead><tr><th>Nome PC</th><th>Punteggio</th><th>Aggiornamenti</th><th>Velocita rete</th><th>Ore acceso e sbloccato</th><th>Logout</th></tr></thead><tbody>'
+            .'<table><thead><tr><th>Utente / PC</th><th>Punteggio</th><th>Aggiornamenti</th><th>Rete</th><th>Ore attive</th><th>Logout</th></tr></thead><tbody>'
             .$rows
             .'</tbody></table>',
         );

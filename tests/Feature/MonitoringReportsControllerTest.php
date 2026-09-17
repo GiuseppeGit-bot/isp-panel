@@ -68,6 +68,41 @@ class MonitoringReportsControllerTest extends TestCase
             ->assertSessionHas('status', 'Report Zabbix rigenerato.');
     }
 
+    public function test_report_detail_shows_the_polished_pc_table(): void
+    {
+        $user = User::factory()->create();
+        $user->givePermissionTo('monitoring_reports.view');
+        $customer = Customer::factory()->create();
+        $report = MonitoringReport::create([
+            'customer_id' => $customer->id,
+            'period_start' => '2026-09-01',
+            'period_end' => '2026-09-30',
+            'status' => 'draft',
+            'content' => [
+                'totals' => ['pcs' => 1, 'forced_logouts' => 1, 'voluntary_logouts' => 0],
+                'pcs' => [[
+                    'technical_hostname' => 'PC-01',
+                    'habitual_user' => null,
+                    'score' => 4,
+                    'updates' => ['status' => 'unknown'],
+                    'network' => ['status' => 'yellow', 'negotiated_speed' => '100 Mbps', 'detail' => 'Verificare cavo.'],
+                    'active_unlocked_hours' => 744,
+                    'logouts' => ['forced_count' => 1, 'voluntary_count' => 0, 'items' => []],
+                ]],
+            ],
+            'html' => '<h1>Report PC Zabbix</h1>',
+        ]);
+
+        $this->actingAs($user)
+            ->get(route('monitoring-reports.show', [$customer, $report]))
+            ->assertOk()
+            ->assertSee('PC-01')
+            ->assertSee('Dato non configurato')
+            ->assertSee('Dato parziale')
+            ->assertSee('1 forzati')
+            ->assertDontSee('Anteprima HTML');
+    }
+
     public function test_client_page_links_to_zabbix_reports_for_authorized_users(): void
     {
         $user = User::factory()->create();

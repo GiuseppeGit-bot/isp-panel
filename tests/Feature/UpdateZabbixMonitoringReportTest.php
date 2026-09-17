@@ -60,6 +60,8 @@ class UpdateZabbixMonitoringReportTest extends TestCase
         $this->assertSame($preparedBy->id, $report->prepared_by);
         $this->assertSame('zabbix_native_pc_report', $report->content['type']);
         $this->assertStringContainsString('PC-01', $report->html);
+        $this->assertStringContainsString('Dato non configurato', $report->html);
+        $this->assertStringNotContainsString('N/D', $report->html);
         $this->assertSame('zabbix_native', $report->source_data['source']);
     }
 }
