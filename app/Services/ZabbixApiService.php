@@ -1048,7 +1048,14 @@ class ZabbixApiService
         // della scheda. Quando presente è più affidabile del calcolo sotto
         // (un solo dato pulito, niente bisogno di dedurre la scheda giusta
         // dal nome dell'item), quindi vince su net.if.speed[...].
-        $powershellLinkSpeed = $this->parseLinkSpeedString($find('system.run[', 'get-netadapter'));
+        // La chiave dell'item ora rileva anche il WiFi lato script
+        // PowerShell e aggiunge "(WiFi)" al valore restituito (richiesto
+        // esplicitamente, 17/09/2026: "voglio che riconoscesse se usava
+        // wifi e scrivesse wifi") - va tolto prima di fare il parsing del
+        // numero, altrimenti la regex non matcha più e il dato si perde.
+        $powershellLinkSpeedRaw = $find('system.run[', 'get-netadapter');
+        $isWifi = $powershellLinkSpeedRaw !== null && str_contains(strtolower($powershellLinkSpeedRaw), '(wifi)');
+        $powershellLinkSpeed = $this->parseLinkSpeedString($powershellLinkSpeedRaw);
         if ($powershellLinkSpeed !== null) {
             $networkSpeed = $powershellLinkSpeed;
         }
@@ -1085,6 +1092,7 @@ class ZabbixApiService
                 'network_speed' => null,
                 'network_link_speed' => null,
                 'network_adapter_max_speed' => null,
+                'network_is_wifi' => false,
                 'network_errors' => null,
                 'disk_free_gb' => null,
                 'disk_total_gb' => null,
@@ -1123,6 +1131,7 @@ class ZabbixApiService
             'network_speed' => $this->formatNetworkSpeed($networkSpeed),
             'network_link_speed' => $this->formatNetworkSpeed($networkSpeed),
             'network_adapter_max_speed' => $this->formatNetworkSpeed($networkAdapterMaxSpeed),
+            'network_is_wifi' => $isWifi,
             'network_errors' => 0,
             'disk_free_gb' => $diskFree !== null ? $diskFree / 1073741824 : null,
             'disk_total_gb' => $diskTotal !== null ? $diskTotal / 1073741824 : null,
@@ -1178,6 +1187,10 @@ class ZabbixApiService
         }
 
         $normalized = str_replace(',', '.', trim($value));
+        // Il marcatore "(WiFi)" aggiunto dallo script PowerShell (vedi
+        // sopra) va tolto prima del match numerico - non fa parte del
+        // valore di velocità in sé.
+        $normalized = trim((string) preg_replace('/\(\s*wifi\s*\)$/i', '', $normalized));
         if (! preg_match('/^([0-9]+(?:\.[0-9]+)?)\s*(gbps|mbps|kbps|bps)$/i', $normalized, $matches)) {
             return null;
         }

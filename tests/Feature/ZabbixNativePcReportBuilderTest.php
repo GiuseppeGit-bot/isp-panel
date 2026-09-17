@@ -109,4 +109,139 @@ class ZabbixNativePcReportBuilderTest extends TestCase
         $this->assertStringContainsString('verificare cavo', $pcs['PC-CAVO']['network']['detail']);
         $this->assertStringContainsString('limite della scheda', $pcs['PC-SCHEDA-100']['network']['detail']);
     }
+
+    /**
+     * Un PC collegato via WiFi (richiesto esplicitamente, 17/09/2026):
+     * mai valutato con le soglie verde/giallo/rosso pensate per un cavo -
+     * mostra "WiFi" al posto dei Mbps, con un colore proprio ('blue').
+     */
+    public function test_a_wifi_connection_shows_wifi_instead_of_the_speed_with_its_own_color(): void
+    {
+        $customer = Customer::factory()->create();
+        $site = CustomerSite::factory()->for($customer)->create([
+            'zabbix_url' => 'http://zabbix.internal/api_jsonrpc.php',
+            'zabbix_host_group' => 'Cliente',
+        ]);
+
+        $zabbix = Mockery::mock(ZabbixApiService::class);
+        $zabbix->shouldReceive('findAllHostsInGroup')->once()->with(Mockery::on(fn (CustomerSite $argument): bool => $argument->is($site)))->andReturn([
+            [
+                'hostid' => '101',
+                'host' => 'GIUSEPPEDP-PME9',
+                'name' => 'GIUSEPPEDP-PME9',
+                'is_network_device' => false,
+                'metrics' => [
+                    'network_link_speed' => '270 Mbps',
+                    'network_is_wifi' => true,
+                ],
+            ],
+        ]);
+        $zabbix->shouldReceive('findWindowsSessionEventsForGroup')->once()->andReturn([]);
+        $zabbix->shouldReceive('findActivityHoursForGroup')->once()->andReturn([]);
+
+        $report = (new ZabbixNativePcReportBuilder($zabbix))->build(
+            $customer->fresh('sites'),
+            Carbon::parse('2026-09-01'),
+            Carbon::parse('2026-09-30'),
+        );
+
+        $network = $report['pcs'][0]['network'];
+        $this->assertSame('blue', $network['status']);
+        $this->assertSame('WiFi', $network['negotiated_speed']);
+        $this->assertSame('wifi', $network['connection_type']);
+    }
+
+    /**
+     * Bug reale corretto il 17/09/2026: le "ore acceso e sbloccato"
+     * usavano una stima fissa di 15 minuti per ogni evento di blocco
+     * schermo, indipendentemente da quanto tempo il PC restava davvero
+     * bloccato - un blocco di 8 ore notturne (480 minuti) valeva come uno
+     * di 10 secondi. Qui il PC resta acceso 24h, bloccato per un vero
+     * intervallo di 8 ore: le ore sbloccate devono riflettere quello,
+     * non "24h - 15 minuti".
+     */
+    public function test_active_unlocked_hours_uses_the_real_duration_of_each_lock_not_a_fixed_estimate(): void
+    {
+        $customer = Customer::factory()->create();
+        $site = CustomerSite::factory()->for($customer)->create([
+            'zabbix_url' => 'http://zabbix.internal/api_jsonrpc.php',
+            'zabbix_host_group' => 'Cliente',
+        ]);
+
+        $zabbix = Mockery::mock(ZabbixApiService::class);
+        $zabbix->shouldReceive('findAllHostsInGroup')->once()->with(Mockery::on(fn (CustomerSite $argument): bool => $argument->is($site)))->andReturn([
+            [
+                'hostid' => '101',
+                'host' => 'PC-NOTTE',
+                'name' => 'PC-NOTTE',
+                'is_network_device' => false,
+                'metrics' => [],
+            ],
+        ]);
+        $zabbix->shouldReceive('findWindowsSessionEventsForGroup')->once()->andReturn([
+            ['Computer' => 'PC-NOTTE', 'Type' => 'lock', 'Time' => '2026-09-16T22:00:00+00:00', 'EventId' => 4800, 'Source' => 'Security', 'Channel' => 'security', 'User' => 'mario'],
+            ['Computer' => 'PC-NOTTE', 'Type' => 'unlock', 'Time' => '2026-09-17T06:00:00+00:00', 'EventId' => 4801, 'Source' => 'Security', 'Channel' => 'security', 'User' => 'mario'],
+        ]);
+        $zabbix->shouldReceive('findActivityHoursForGroup')->once()->andReturn([
+            '101' => ['hours' => 24.0],
+        ]);
+
+        $report = (new ZabbixNativePcReportBuilder($zabbix))->build(
+            $customer->fresh('sites'),
+            Carbon::parse('2026-09-01'),
+            Carbon::parse('2026-09-30'),
+        );
+
+        // 24h accese - 8h bloccate = 16h sbloccate (non 24h - 15 minuti).
+        $this->assertSame(16.0, $report['pcs'][0]['active_unlocked_hours']);
+    }
+
+    /**
+     * Bug reale corretto il 17/09/2026 (richiesto esplicitamente, con lo
+     * script GPO reale wifire-idle-logoff.ps1 mostrato dall'utente): un
+     * vero logoff forzato da GPO genera SEMPRE una coppia di eventi
+     * ravvicinati (4647 "logout" + 4634 "session_end") per la stessa,
+     * unica disconnessione - contarli entrambi come "logout" separati
+     * avrebbe mostrato lo stesso evento due volte e gonfiato i conteggi.
+     * Solo 'logout' (4647, il segnale autoritativo) deve comparire
+     * nell'elenco.
+     */
+    public function test_a_forced_gpo_logoff_is_counted_once_not_twice_for_the_paired_session_end_event(): void
+    {
+        $customer = Customer::factory()->create();
+        $site = CustomerSite::factory()->for($customer)->create([
+            'zabbix_url' => 'http://zabbix.internal/api_jsonrpc.php',
+            'zabbix_host_group' => 'Cliente',
+        ]);
+
+        $zabbix = Mockery::mock(ZabbixApiService::class);
+        $zabbix->shouldReceive('findAllHostsInGroup')->once()->with(Mockery::on(fn (CustomerSite $argument): bool => $argument->is($site)))->andReturn([
+            [
+                'hostid' => '101',
+                'host' => 'PC-INATTIVO',
+                'name' => 'PC-INATTIVO',
+                'is_network_device' => false,
+                'metrics' => [],
+            ],
+        ]);
+        $zabbix->shouldReceive('findWindowsSessionEventsForGroup')->once()->andReturn([
+            // Marcatore scritto dallo script GPO PRIMA di shutdown.exe /l.
+            ['Computer' => 'PC-INATTIVO', 'Type' => 'forced_logoff_marker', 'Time' => '2026-09-17T15:00:00+00:00', 'EventId' => 999, 'Source' => 'WifireGPO', 'Channel' => 'application', 'User' => 'mario'],
+            ['Computer' => 'PC-INATTIVO', 'Type' => 'logout', 'Time' => '2026-09-17T15:00:02+00:00', 'EventId' => 4647, 'Source' => 'Security', 'Channel' => 'security', 'User' => 'mario'],
+            ['Computer' => 'PC-INATTIVO', 'Type' => 'session_end', 'Time' => '2026-09-17T15:00:03+00:00', 'EventId' => 4634, 'Source' => 'Security', 'Channel' => 'security', 'User' => 'mario'],
+        ]);
+        $zabbix->shouldReceive('findActivityHoursForGroup')->once()->andReturn([]);
+
+        $report = (new ZabbixNativePcReportBuilder($zabbix))->build(
+            $customer->fresh('sites'),
+            Carbon::parse('2026-09-01'),
+            Carbon::parse('2026-09-30'),
+        );
+
+        $logouts = $report['pcs'][0]['logouts'];
+        $this->assertCount(1, $logouts['items']);
+        $this->assertSame('forced', $logouts['items'][0]['type']);
+        $this->assertSame(1, $logouts['forced_count']);
+        $this->assertSame(0, $logouts['voluntary_count']);
+    }
 }

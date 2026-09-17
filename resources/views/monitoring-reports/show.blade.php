@@ -8,6 +8,11 @@
             'green' => 'bg-success-50 text-success-700',
             'yellow' => 'bg-warning-50 text-warning-700',
             'red' => 'bg-critical-50 text-critical-700',
+            // Collegamento WiFi (richiesto esplicitamente, 17/09/2026): mai
+            // verde/giallo/rosso in base a una soglia Mbps - il WiFi ha un
+            // colore proprio, distinto, perché non è confrontabile con le
+            // soglie pensate per un collegamento cablato.
+            'blue' => 'bg-brand-50 text-brand-700',
             'unknown' => 'bg-ink-100 text-ink-600',
         ];
 
@@ -148,7 +153,9 @@
                                         <ul class="space-y-1 text-xs text-ink-600">
                                             @foreach (data_get($pc, 'logouts.items', []) as $logout)
                                                 <li class="flex justify-between gap-3">
-                                                    <span>{{ \Illuminate\Support\Carbon::parse($logout['time'])->format('d/m/Y H:i') }}</span>
+                                                    <span class="{{ $logout['type'] === 'forced' ? 'font-semibold text-critical-700' : 'text-success-700' }}">
+                                                        {{ \Illuminate\Support\Carbon::parse($logout['time'])->format('d/m/Y H:i') }}
+                                                    </span>
                                                     <span class="{{ $logout['type'] === 'forced' ? 'font-semibold text-critical-700' : 'text-success-700' }}">
                                                         {{ $logout['type'] === 'forced' ? 'Forzato' : 'Volontario' }}
                                                     </span>

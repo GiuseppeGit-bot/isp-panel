@@ -116,6 +116,21 @@ class ZabbixNativePcReportBuilder
         $adapterMaxSpeed = $metrics['network_adapter_max_speed'] ?? null;
         $mbps = $this->speedToMbps(is_string($speed) ? $speed : null);
         $adapterMaxMbps = $this->speedToMbps(is_string($adapterMaxSpeed) ? $adapterMaxSpeed : null);
+
+        // WiFi (richiesto esplicitamente, 17/09/2026): mai valutato con le
+        // soglie verde/giallo/rosso pensate per un collegamento cablato -
+        // un colore proprio (blu) e il testo "WiFi" al posto del numero in
+        // Mbps, per distinguerlo subito da un problema di cavo/switch.
+        if ((bool) ($metrics['network_is_wifi'] ?? false)) {
+            return [
+                'status' => 'blue',
+                'negotiated_speed' => 'WiFi',
+                'adapter_max_speed' => is_string($adapterMaxSpeed) ? $adapterMaxSpeed : null,
+                'connection_type' => 'wifi',
+                'detail' => 'Collegamento WiFi rilevato ('.($speed ?? 'velocità non disponibile').').',
+            ];
+        }
+
         $status = match (true) {
             $mbps === null => 'unknown',
             $mbps >= 1000 => 'green',
@@ -127,7 +142,7 @@ class ZabbixNativePcReportBuilder
             'status' => $status,
             'negotiated_speed' => is_string($speed) ? $speed : null,
             'adapter_max_speed' => is_string($adapterMaxSpeed) ? $adapterMaxSpeed : null,
-            'connection_type' => 'unknown',
+            'connection_type' => 'ethernet',
             'detail' => $this->networkDetail($mbps, $adapterMaxMbps),
         ];
     }
@@ -158,11 +173,52 @@ class ZabbixNativePcReportBuilder
             return null;
         }
 
-        $lockedMinutes = collect($events)
-            ->filter(fn (array $event): bool => $event['Type'] === 'lock')
-            ->count() * 15;
+        $lockedMinutes = $this->totalLockedMinutes($events);
 
         return round(max(0, ((float) $activity['hours']) - ($lockedMinutes / 60)), 1);
+    }
+
+    /**
+     * Durata REALE di ogni intervallo bloccato (blocco 4800 -> sblocco
+     * 4801 successivo dello stesso PC), non una stima fissa - bug reale
+     * corretto il 17/09/2026 (richiesto esplicitamente: "mi conta le ore
+     * che il pc è acceso con la schermata di blocco sbloccata"): prima si
+     * contavano 15 minuti fissi per ogni evento di blocco, quindi un
+     * blocco di 8 ore notturne valeva quanto uno di 10 secondi.
+     *
+     * Un blocco senza uno sblocco corrispondente nel periodo (es. ancora
+     * bloccato all'ultimo evento disponibile) non viene conteggiato -
+     * mai inventare un orario di fine oltre ai dati reali arrivati da
+     * Zabbix.
+     *
+     * @param  iterable<array<string, mixed>>  $events
+     */
+    private function totalLockedMinutes(iterable $events): int
+    {
+        $sorted = collect($events)
+            ->filter(fn (array $event): bool => in_array($event['Type'], ['lock', 'unlock'], true))
+            ->sortBy('Time')
+            ->values();
+
+        $totalMinutes = 0;
+        $lockedAt = null;
+
+        foreach ($sorted as $event) {
+            $time = Carbon::parse($event['Time']);
+
+            if ($event['Type'] === 'lock') {
+                $lockedAt ??= $time;
+
+                continue;
+            }
+
+            if ($lockedAt !== null) {
+                $totalMinutes += max(0, $lockedAt->diffInMinutes($time));
+                $lockedAt = null;
+            }
+        }
+
+        return $totalMinutes;
     }
 
     /**
@@ -178,8 +234,16 @@ class ZabbixNativePcReportBuilder
             ->map(fn (array $event): Carbon => Carbon::parse($event['Time']))
             ->values();
 
+        // Solo 'logout' (Event 4647, "Disconnessione richiesta") - il
+        // segnale autoritativo di un vero logoff. 'session_end' (4634)
+        // volutamente escluso (corretto 17/09/2026, richiesto
+        // esplicitamente): nei dati reali compare molto più spesso del
+        // logout vero per motivi tecnici interni di Windows (chiusura di
+        // sessioni tecniche, non l'utente che si disconnette) - contarlo
+        // insieme a 'logout' avrebbe mostrato lo stesso logoff due volte
+        // nell'elenco e gonfiato i conteggi forzati/volontari.
         $items = $events
-            ->whereIn('Type', ['logout', 'session_end'])
+            ->where('Type', 'logout')
             ->map(function (array $event) use ($markers): array {
                 $time = Carbon::parse($event['Time']);
                 $forced = $markers->contains(

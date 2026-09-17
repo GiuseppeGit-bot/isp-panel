@@ -227,6 +227,67 @@ class ZabbixApiServiceTest extends TestCase
         $this->assertSame('1,0 Gbps', $host['metrics']['network_adapter_max_speed']);
     }
 
+    /**
+     * Lo script PowerShell ora rileva anche lui se la scheda trovata è
+     * WiFi e aggiunge "(WiFi)" al valore (richiesto esplicitamente,
+     * 17/09/2026) - va riconosciuto come flag SENZA rompere il parsing
+     * del numero (es. su GIUSEPPEDP-PME9, caso reale: "270 Mbps (WiFi)").
+     */
+    public function test_network_speed_item_detects_wifi_marker_without_breaking_the_number(): void
+    {
+        $site = CustomerSite::factory()->create([
+            'zabbix_url' => 'http://zabbix.internal/api_jsonrpc.php',
+            'zabbix_host_group' => 'De Vivo s.r.l.',
+        ]);
+
+        Http::fake(fn ($request) => match (true) {
+            str_contains($request->body(), '"hostgroup.get"') => Http::response(['jsonrpc' => '2.0', 'result' => [['groupid' => '31']], 'id' => 1]),
+            str_contains($request->body(), '"host.get"') => Http::response(['jsonrpc' => '2.0', 'result' => [[
+                'hostid' => '101', 'host' => 'GIUSEPPEDP-PME9', 'name' => 'GIUSEPPEDP-PME9', 'status' => '0',
+                'interfaces' => [['ip' => '192.168.1.10']], 'groups' => [['name' => 'De Vivo s.r.l.']],
+            ]], 'id' => 1]),
+            str_contains($request->body(), '"item.get"') => Http::response(['jsonrpc' => '2.0', 'result' => [
+                ['name' => 'Host name of Zabbix agent running', 'key_' => 'system.hostname', 'lastvalue' => 'GIUSEPPEDP-PME9'],
+                [
+                    'name' => 'Velocità link Ethernet',
+                    'key_' => 'system.run[get-netadapter linkspeed]',
+                    'lastvalue' => '270 Mbps (WiFi)',
+                ],
+            ], 'id' => 1]),
+            default => Http::response(['jsonrpc' => '2.0', 'result' => [], 'id' => 1]),
+        });
+
+        $host = $this->service()->findHostForMachine($site, 'GIUSEPPEDP-PME9');
+
+        $this->assertSame('270 Mbps', $host['metrics']['network_link_speed']);
+        $this->assertTrue($host['metrics']['network_is_wifi']);
+    }
+
+    public function test_network_speed_item_without_the_wifi_marker_is_not_flagged_as_wifi(): void
+    {
+        $site = CustomerSite::factory()->create([
+            'zabbix_url' => 'http://zabbix.internal/api_jsonrpc.php',
+            'zabbix_host_group' => 'De Vivo s.r.l.',
+        ]);
+
+        Http::fake(fn ($request) => match (true) {
+            str_contains($request->body(), '"hostgroup.get"') => Http::response(['jsonrpc' => '2.0', 'result' => [['groupid' => '31']], 'id' => 1]),
+            str_contains($request->body(), '"host.get"') => Http::response(['jsonrpc' => '2.0', 'result' => [[
+                'hostid' => '101', 'host' => 'RINO', 'name' => 'RINO', 'status' => '0',
+                'interfaces' => [['ip' => '192.168.1.10']], 'groups' => [['name' => 'De Vivo s.r.l.']],
+            ]], 'id' => 1]),
+            str_contains($request->body(), '"item.get"') => Http::response(['jsonrpc' => '2.0', 'result' => [
+                ['name' => 'Host name of Zabbix agent running', 'key_' => 'system.hostname', 'lastvalue' => 'RINO'],
+                ['name' => 'Velocità link Ethernet', 'key_' => 'system.run[get-netadapter linkspeed]', 'lastvalue' => '1 Gbps'],
+            ], 'id' => 1]),
+            default => Http::response(['jsonrpc' => '2.0', 'result' => [], 'id' => 1]),
+        });
+
+        $host = $this->service()->findHostForMachine($site, 'RINO');
+
+        $this->assertFalse($host['metrics']['network_is_wifi']);
+    }
+
     public function test_find_host_for_machine_returns_null_when_zabbix_is_unreachable(): void
     {
         $site = CustomerSite::factory()->create([
