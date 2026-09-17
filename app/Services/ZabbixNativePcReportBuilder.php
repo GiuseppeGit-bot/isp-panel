@@ -46,6 +46,7 @@ class ZabbixNativePcReportBuilder
                 $events = $sessionEvents->get($hostname, collect());
                 $hostId = (string) ($host['hostid'] ?? '');
                 $metrics = $host['metrics'] ?? [];
+                $hasTelemetry = ! (bool) ($metrics['no_telemetry'] ?? false);
 
                 $pcs[] = [
                     'site_id' => $site->id,
@@ -54,11 +55,11 @@ class ZabbixNativePcReportBuilder
                     'technical_hostname' => $hostname,
                     'ip_dns' => $this->hostAddress($host),
                     'habitual_user' => $this->habitualUser($events),
-                    'score' => $this->score($metrics, $events, $activityHours[$hostId] ?? null),
+                    'score' => $hasTelemetry ? $this->score($metrics, $events, $activityHours[$hostId] ?? null) : null,
                     'updates' => $this->updatesSummary($metrics),
                     'network' => $this->networkSummary($metrics),
-                    'active_unlocked_hours' => $this->activeUnlockedHours($activityHours[$hostId] ?? null, $events),
-                    'active_unlocked_hours_daily' => $this->dailyActiveUnlockedHours($activityHours[$hostId] ?? null, $events, $from, $to),
+                    'active_unlocked_hours' => $hasTelemetry ? $this->activeUnlockedHours($activityHours[$hostId] ?? null, $events) : null,
+                    'active_unlocked_hours_daily' => $hasTelemetry ? $this->dailyActiveUnlockedHours($activityHours[$hostId] ?? null, $events, $from, $to) : [],
                     'logouts' => $this->logoutSummary($events),
                     'raw' => [
                         'metrics' => $metrics,

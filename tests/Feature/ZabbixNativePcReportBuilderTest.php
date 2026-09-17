@@ -290,6 +290,42 @@ class ZabbixNativePcReportBuilderTest extends TestCase
         $this->assertSame(['PC-MARIO'], $hostnames);
     }
 
+    public function test_a_host_without_real_zabbix_telemetry_does_not_get_score_or_active_hours(): void
+    {
+        $customer = Customer::factory()->create();
+        $site = CustomerSite::factory()->for($customer)->create([
+            'zabbix_url' => 'http://zabbix.internal/api_jsonrpc.php',
+            'zabbix_host_group' => 'Cliente',
+        ]);
+
+        $zabbix = Mockery::mock(ZabbixApiService::class);
+        $zabbix->shouldReceive('findAllHostsInGroup')->once()->with(Mockery::on(fn (CustomerSite $argument): bool => $argument->is($site)))->andReturn([
+            [
+                'hostid' => '101',
+                'host' => 'DESKTOP-3CO4HG5',
+                'name' => 'DESKTOP-3CO4HG5',
+                'is_network_device' => false,
+                'metrics' => ['no_telemetry' => true],
+            ],
+        ]);
+        $zabbix->shouldReceive('findWindowsSessionEventsForGroup')->once()->andReturn([]);
+        $zabbix->shouldReceive('findActivityHoursForGroup')->once()->andReturn([
+            '101' => ['hours' => 373.8, 'intervals' => []],
+        ]);
+
+        $report = (new ZabbixNativePcReportBuilder($zabbix))->build(
+            $customer->fresh('sites'),
+            Carbon::parse('2026-09-01'),
+            Carbon::parse('2026-09-30'),
+        );
+
+        $pc = $report['pcs'][0];
+
+        $this->assertNull($pc['score']);
+        $this->assertNull($pc['active_unlocked_hours']);
+        $this->assertSame([], $pc['active_unlocked_hours_daily']);
+    }
+
     /**
      * Colonna "Aggiornamenti" (richiesto esplicitamente, 17/09/2026):
      * rosso se almeno un aggiornamento e' Critical/Important, arancione
