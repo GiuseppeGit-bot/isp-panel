@@ -118,6 +118,15 @@
                     Diagnostica Rete
                 </a>
             @endcan
+            @can('monitoring_reports.view')
+                <a
+                    href="{{ route('monitoring-reports.index', $customer) }}"
+                    class="inline-flex items-center gap-2 rounded-xl border border-ink-200 px-3.5 py-2 text-sm font-medium text-ink-600 transition hover:bg-ink-50"
+                >
+                    <x-icon name="receipt" class="h-4 w-4" />
+                    Report Zabbix
+                </a>
+            @endcan
             @can('clients.edit')
                 <a
                     href="{{ route('clients.edit', $customer) }}"

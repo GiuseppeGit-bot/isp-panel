@@ -15,6 +15,7 @@ use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\DiagnosticsController;
 use App\Http\Controllers\FreeRadiusSettingsController;
 use App\Http\Controllers\InterventionReportsController;
+use App\Http\Controllers\MonitoringReportsController;
 use App\Http\Controllers\NetworkStatusController;
 use App\Http\Controllers\NotificationsController;
 use App\Http\Controllers\ProfileController;
@@ -151,6 +152,18 @@ Route::middleware(['auth', 'verified'])->group(function () {
         Route::put('/items/{item}/permissions', [CustomerFolderController::class, 'updatePermissions'])->whereNumber('item')->name('permissions.update');
         Route::get('/{folder}', [CustomerFolderController::class, 'show'])->whereNumber('folder')->name('show');
     });
+
+    Route::get('/clients/{customer}/monitoring-reports', [MonitoringReportsController::class, 'index'])
+        ->middleware('permission:monitoring_reports.view')
+        ->name('monitoring-reports.index');
+
+    Route::post('/clients/{customer}/monitoring-reports', [MonitoringReportsController::class, 'store'])
+        ->middleware('permission:monitoring_reports.edit')
+        ->name('monitoring-reports.store');
+
+    Route::get('/clients/{customer}/monitoring-reports/{monitoringReport}', [MonitoringReportsController::class, 'show'])
+        ->middleware('permission:monitoring_reports.view')
+        ->name('monitoring-reports.show');
 
     Route::get('/clients/{customer}', [ClientsController::class, 'show'])
         ->middleware('permission:clients.view')
