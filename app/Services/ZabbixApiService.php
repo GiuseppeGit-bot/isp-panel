@@ -1054,6 +1054,7 @@ class ZabbixApiService
         }
         $networkAdapterMaxSpeed = $this->parseLinkSpeedString(
             $find('network.adapter.max.speed')
+                ?? $find('vfs.file.contents', 'network-adapter-max-speed.txt')
                 ?? $find('velocita massima scheda')
                 ?? $find('velocità massima scheda')
                 ?? $find('nic max speed'),

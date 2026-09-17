@@ -79,8 +79,10 @@ class UpdateZabbixMonitoringReport
         $popups = [];
         $rows = collect($snapshot['pcs'])
             ->map(function (array $pc, int $index) use (&$popups): string {
-                $name = filled($pc['habitual_user'] ?? null) ? (string) $pc['habitual_user'] : (string) ($pc['technical_hostname'] ?? 'PC sconosciuto');
-                $hostname = filled($pc['habitual_user'] ?? null) ? '<br><small>'.e((string) ($pc['technical_hostname'] ?? '')).'</small>' : '';
+                $name = (string) ($pc['technical_hostname'] ?? 'PC sconosciuto');
+                $user = filled($pc['habitual_user'] ?? null)
+                    ? '<br><small>Utente: '.e((string) $pc['habitual_user']).'</small>'
+                    : '';
                 $score = isset($pc['score']) ? (int) $pc['score'] : null;
                 $scoreId = 'wf-score-'.$index;
                 $networkId = 'wf-network-'.$index;
@@ -109,7 +111,7 @@ class UpdateZabbixMonitoringReport
                 $popups[] = $this->logoutPopup($logoutId, $pc);
 
                 return '<tr>'
-                    .'<td><strong>'.e($name).'</strong>'.$hostname.'</td>'
+                    .'<td><strong>'.e($name).'</strong>'.$user.'</td>'
                     .'<td class="score-cell '.$scoreClass.'">'.$this->popupLink($scoreId, (string) ($score ?? '-'), 'score-button').'</td>'
                     .'<td>'.e($updates).'</td>'
                     .'<td class="click-cell '.$networkClass.'">'.$this->popupLink($networkId, (string) data_get($pc, 'network.negotiated_speed', 'Dato non disponibile'), 'cell-button').'</td>'

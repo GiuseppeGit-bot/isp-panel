@@ -216,7 +216,7 @@ class ZabbixApiServiceTest extends TestCase
             str_contains($request->body(), '"item.get"') => Http::response(['jsonrpc' => '2.0', 'result' => [
                 ['name' => 'Host name of Zabbix agent running', 'key_' => 'system.hostname', 'lastvalue' => 'PC-CAVO-VECCHIO'],
                 ['name' => 'Velocità link Ethernet', 'key_' => 'system.run[get-netadapter linkspeed]', 'lastvalue' => '100 Mbps'],
-                ['name' => 'Velocità massima scheda Ethernet', 'key_' => 'network.adapter.max.speed', 'lastvalue' => '1 Gbps'],
+                ['name' => 'Velocità massima scheda Ethernet', 'key_' => 'vfs.file.contents["C:\ProgramData\WifireTools\network-adapter-max-speed.txt"]', 'lastvalue' => '1 Gbps'],
             ], 'id' => 1]),
             default => Http::response(['jsonrpc' => '2.0', 'result' => [], 'id' => 1]),
         });
