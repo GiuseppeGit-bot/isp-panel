@@ -244,4 +244,49 @@ class ZabbixNativePcReportBuilderTest extends TestCase
         $this->assertSame(1, $logouts['forced_count']);
         $this->assertSame(0, $logouts['voluntary_count']);
     }
+
+    /**
+     * Il report è "solo PC" (richiesto esplicitamente, 17/09/2026, caso
+     * reale: "[SERVER] WIN-PROD-RDP") - un host rinominato con "[SERVER]"
+     * nel nome Zabbix va escluso per convenzione, anche se tecnicamente
+     * usa l'agente Zabbix come un PC (quindi is_network_device resta
+     * false e da solo non basterebbe a escluderlo).
+     */
+    public function test_a_host_marked_server_in_its_name_is_excluded_from_the_pc_report(): void
+    {
+        $customer = Customer::factory()->create();
+        $site = CustomerSite::factory()->for($customer)->create([
+            'zabbix_url' => 'http://zabbix.internal/api_jsonrpc.php',
+            'zabbix_host_group' => 'Cliente',
+        ]);
+
+        $zabbix = Mockery::mock(ZabbixApiService::class);
+        $zabbix->shouldReceive('findAllHostsInGroup')->once()->with(Mockery::on(fn (CustomerSite $argument): bool => $argument->is($site)))->andReturn([
+            [
+                'hostid' => '101',
+                'host' => 'WIN-PROD-RDP',
+                'name' => '[SERVER] WIN-PROD-RDP',
+                'is_network_device' => false,
+                'metrics' => [],
+            ],
+            [
+                'hostid' => '102',
+                'host' => 'PC-MARIO',
+                'name' => 'PC-MARIO',
+                'is_network_device' => false,
+                'metrics' => [],
+            ],
+        ]);
+        $zabbix->shouldReceive('findWindowsSessionEventsForGroup')->once()->andReturn([]);
+        $zabbix->shouldReceive('findActivityHoursForGroup')->once()->andReturn([]);
+
+        $report = (new ZabbixNativePcReportBuilder($zabbix))->build(
+            $customer->fresh('sites'),
+            Carbon::parse('2026-09-01'),
+            Carbon::parse('2026-09-30'),
+        );
+
+        $hostnames = collect($report['pcs'])->pluck('technical_hostname')->all();
+        $this->assertSame(['PC-MARIO'], $hostnames);
+    }
 }

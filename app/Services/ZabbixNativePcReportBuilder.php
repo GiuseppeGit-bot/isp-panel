@@ -24,6 +24,13 @@ class ZabbixNativePcReportBuilder
 
             $hosts = collect($this->zabbix->findAllHostsInGroup($site))
                 ->reject(fn (array $host): bool => (bool) ($host['is_network_device'] ?? false))
+                // "[SERVER]" nel nome (richiesto esplicitamente, 17/09/2026):
+                // il report è "solo PC" per ambito attuale (vedi
+                // docs/NUOVO_SISTEMA_REPORT_ZABBIX.md) - un host rinominato
+                // così in Zabbix è un server vero, non rilevabile dal solo
+                // tipo di interfaccia (usa comunque l'agente Zabbix come un
+                // PC), quindi va escluso per convenzione di nome.
+                ->reject(fn (array $host): bool => str_contains(strtoupper((string) ($host['name'] ?? '')), '[SERVER]'))
                 ->values();
 
             if ($hosts->isEmpty()) {
