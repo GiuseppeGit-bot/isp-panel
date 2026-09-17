@@ -61,7 +61,48 @@ class ZabbixNativePcReportBuilderTest extends TestCase
         $this->assertSame('yellow', $report['pcs'][0]['network']['status']);
         $this->assertSame(1, $report['pcs'][0]['logouts']['forced_count']);
         $this->assertSame(0, $report['pcs'][0]['logouts']['voluntary_count']);
-        $this->assertLessThan(5, $report['pcs'][0]['score']);
+        $this->assertSame(5, $report['pcs'][0]['score']);
+    }
+
+    /**
+     * Richiesto esplicitamente (17/09/2026): logout forzati e ore attive
+     * non devono influire sul punteggio, solo rete/aggiornamenti critici.
+     */
+    public function test_forced_logouts_and_low_active_hours_do_not_affect_the_score(): void
+    {
+        $customer = Customer::factory()->create();
+        $site = CustomerSite::factory()->for($customer)->create([
+            'zabbix_url' => 'http://zabbix.internal/api_jsonrpc.php',
+            'zabbix_host_group' => 'Cliente',
+        ]);
+
+        $zabbix = Mockery::mock(ZabbixApiService::class);
+        $zabbix->shouldReceive('findAllHostsInGroup')->once()->andReturn([
+            [
+                'hostid' => '101',
+                'host' => 'PC-01',
+                'name' => 'PC-01',
+                'is_network_device' => false,
+                'metrics' => ['network_speed' => '1000 Mbps'],
+            ],
+        ]);
+        $zabbix->shouldReceive('findWindowsSessionEventsForGroup')->once()->andReturn([
+            ['Computer' => 'PC-01', 'Type' => 'forced_logoff_marker', 'Time' => '2026-09-17T17:00:00+00:00', 'EventId' => 999, 'Source' => 'WifireGPO', 'Channel' => 'application', 'User' => 'mario'],
+            ['Computer' => 'PC-01', 'Type' => 'logout', 'Time' => '2026-09-17T17:00:03+00:00', 'EventId' => 4647, 'Source' => 'Security', 'Channel' => 'security', 'User' => 'mario'],
+        ]);
+        $zabbix->shouldReceive('findWindowsSystemEventsForGroup')->once()->andReturn([]);
+        $zabbix->shouldReceive('findActivityHoursForGroup')->once()->andReturn([
+            '101' => ['hours' => 2],
+        ]);
+
+        $report = (new ZabbixNativePcReportBuilder($zabbix))->build(
+            $customer->fresh('sites'),
+            Carbon::parse('2026-09-01'),
+            Carbon::parse('2026-09-30'),
+        );
+
+        $this->assertSame(1, $report['pcs'][0]['logouts']['forced_count']);
+        $this->assertSame(5, $report['pcs'][0]['score']);
     }
 
     public function test_network_detail_distinguishes_cable_limit_from_adapter_limit(): void

@@ -749,6 +749,7 @@ class ZabbixApiServiceTest extends TestCase
                 ['itemid' => '9001', 'clock' => (string) Carbon::parse('2026-09-16 08:00:00')->timestamp, 'logeventid' => '6008', 'source' => 'EventLog'],
                 ['itemid' => '9001', 'clock' => (string) Carbon::parse('2026-09-16 09:00:00')->timestamp, 'logeventid' => '1001', 'source' => 'Microsoft-Windows-WER-SystemErrorReporting'],
                 ['itemid' => '9001', 'clock' => (string) Carbon::parse('2026-09-16 10:00:00')->timestamp, 'logeventid' => '1001', 'source' => 'BugCheck'],
+                ['itemid' => '9001', 'clock' => (string) Carbon::parse('2026-09-16 11:00:00')->timestamp, 'logeventid' => '41', 'source' => 'Microsoft-Windows-Kernel-Power'],
             ], 'id' => 1]),
             default => Http::response(['jsonrpc' => '2.0', 'result' => [], 'id' => 1]),
         });
@@ -759,10 +760,11 @@ class ZabbixApiServiceTest extends TestCase
             Carbon::parse('2026-09-30'),
         );
 
-        $this->assertCount(2, $events);
+        $this->assertCount(3, $events);
         $this->assertSame('unexpected_shutdown', $events[0]['Type']);
         $this->assertSame('bsod_crash', $events[1]['Type']);
         $this->assertSame('PC-01', $events[1]['Computer']);
+        $this->assertSame('unexpected_shutdown', $events[2]['Type']);
     }
 
     public function test_find_windows_session_events_for_group_reads_security_and_wifire_marker_events(): void

@@ -886,6 +886,7 @@ class ZabbixApiService
             6005 => 'boot',
             6006 => 'shutdown',
             6008 => 'unexpected_shutdown',
+            41 => 'unexpected_shutdown',
             default => null,
         };
     }

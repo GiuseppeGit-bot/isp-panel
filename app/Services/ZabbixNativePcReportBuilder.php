@@ -63,7 +63,7 @@ class ZabbixNativePcReportBuilder
                     'technical_hostname' => $hostname,
                     'ip_dns' => $this->hostAddress($host),
                     'habitual_user' => $this->habitualUser($events),
-                    'score' => $hasTelemetry ? $this->score($metrics, $events, $activityHours[$hostId] ?? null) : null,
+                    'score' => $hasTelemetry ? $this->score($metrics) : null,
                     'updates' => $updates,
                     'network' => $network,
                     'active_unlocked_hours' => $activeUnlockedHours,
@@ -494,9 +494,8 @@ class ZabbixNativePcReportBuilder
 
     /**
      * @param  array<string, mixed>  $metrics
-     * @param  array<string, mixed>|null  $activity
      */
-    private function score(array $metrics, iterable $events, ?array $activity): int
+    private function score(array $metrics): int
     {
         $score = 5;
 
@@ -505,14 +504,6 @@ class ZabbixNativePcReportBuilder
         }
 
         if (($this->updatesSummary($metrics)['status'] ?? 'unknown') === 'red') {
-            $score -= 1;
-        }
-
-        if ($this->logoutSummary($events)['forced_count'] > 0) {
-            $score -= 1;
-        }
-
-        if ($activity !== null && ($activity['hours'] ?? 0) < 20) {
             $score -= 1;
         }
 
