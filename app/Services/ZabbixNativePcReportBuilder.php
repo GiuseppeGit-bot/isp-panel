@@ -39,11 +39,15 @@ class ZabbixNativePcReportBuilder
 
             $sessionEvents = collect($this->zabbix->findWindowsSessionEventsForGroup($site, $from, $to))
                 ->groupBy('Computer');
+            $systemEvents = collect($this->zabbix->findWindowsSystemEventsForGroup($site, $from, $to))
+                ->groupBy('Computer');
             $activityHours = $this->zabbix->findActivityHoursForGroup($site, $from, $to);
 
             foreach ($hosts as $host) {
                 $hostname = (string) ($host['name'] ?: $host['host']);
-                $events = $sessionEvents->get($hostname, collect());
+                $events = $sessionEvents->get($hostname, collect())
+                    ->concat($systemEvents->get($hostname, collect()))
+                    ->values();
                 $hostId = (string) ($host['hostid'] ?? '');
                 $metrics = $host['metrics'] ?? [];
                 $hasTelemetry = ! (bool) ($metrics['no_telemetry'] ?? false);
@@ -459,7 +463,7 @@ class ZabbixNativePcReportBuilder
             ]);
 
         $voluntaryItems = $events
-            ->where('Type', 'logout')
+            ->whereIn('Type', ['logout', 'shutdown', 'unexpected_shutdown'])
             ->reject(function (array $event) use ($markers): bool {
                 $time = Carbon::parse($event['Time']);
 

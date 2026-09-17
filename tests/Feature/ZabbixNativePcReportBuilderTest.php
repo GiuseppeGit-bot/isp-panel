@@ -42,6 +42,7 @@ class ZabbixNativePcReportBuilderTest extends TestCase
             ['Computer' => 'PC-01', 'Type' => 'forced_logoff_marker', 'Time' => '2026-09-17T17:00:00+00:00', 'EventId' => 999, 'Source' => 'WifireGPO', 'Channel' => 'application', 'User' => 'mario'],
             ['Computer' => 'PC-01', 'Type' => 'logout', 'Time' => '2026-09-17T17:00:03+00:00', 'EventId' => 4647, 'Source' => 'Security', 'Channel' => 'security', 'User' => 'mario'],
         ]);
+        $zabbix->shouldReceive('findWindowsSystemEventsForGroup')->once()->andReturn([]);
         $zabbix->shouldReceive('findActivityHoursForGroup')->once()->andReturn([
             '101' => ['hours' => 42.5],
         ]);
@@ -95,6 +96,7 @@ class ZabbixNativePcReportBuilderTest extends TestCase
             ],
         ]);
         $zabbix->shouldReceive('findWindowsSessionEventsForGroup')->once()->andReturn([]);
+        $zabbix->shouldReceive('findWindowsSystemEventsForGroup')->once()->andReturn([]);
         $zabbix->shouldReceive('findActivityHoursForGroup')->once()->andReturn([]);
 
         $report = (new ZabbixNativePcReportBuilder($zabbix))->build(
@@ -137,6 +139,7 @@ class ZabbixNativePcReportBuilderTest extends TestCase
             ],
         ]);
         $zabbix->shouldReceive('findWindowsSessionEventsForGroup')->once()->andReturn([]);
+        $zabbix->shouldReceive('findWindowsSystemEventsForGroup')->once()->andReturn([]);
         $zabbix->shouldReceive('findActivityHoursForGroup')->once()->andReturn([]);
 
         $report = (new ZabbixNativePcReportBuilder($zabbix))->build(
@@ -182,6 +185,7 @@ class ZabbixNativePcReportBuilderTest extends TestCase
             ['Computer' => 'PC-NOTTE', 'Type' => 'lock', 'Time' => '2026-09-16T22:00:00+00:00', 'EventId' => 4800, 'Source' => 'Security', 'Channel' => 'security', 'User' => 'mario'],
             ['Computer' => 'PC-NOTTE', 'Type' => 'unlock', 'Time' => '2026-09-17T06:00:00+00:00', 'EventId' => 4801, 'Source' => 'Security', 'Channel' => 'security', 'User' => 'mario'],
         ]);
+        $zabbix->shouldReceive('findWindowsSystemEventsForGroup')->once()->andReturn([]);
         $zabbix->shouldReceive('findActivityHoursForGroup')->once()->andReturn([
             '101' => ['hours' => 24.0],
         ]);
@@ -230,6 +234,7 @@ class ZabbixNativePcReportBuilderTest extends TestCase
             ['Computer' => 'PC-INATTIVO', 'Type' => 'logout', 'Time' => '2026-09-17T15:00:02+00:00', 'EventId' => 4647, 'Source' => 'Security', 'Channel' => 'security', 'User' => 'mario'],
             ['Computer' => 'PC-INATTIVO', 'Type' => 'session_end', 'Time' => '2026-09-17T15:00:03+00:00', 'EventId' => 4634, 'Source' => 'Security', 'Channel' => 'security', 'User' => 'mario'],
         ]);
+        $zabbix->shouldReceive('findWindowsSystemEventsForGroup')->once()->andReturn([]);
         $zabbix->shouldReceive('findActivityHoursForGroup')->once()->andReturn([]);
 
         $report = (new ZabbixNativePcReportBuilder($zabbix))->build(
@@ -266,6 +271,7 @@ class ZabbixNativePcReportBuilderTest extends TestCase
         $zabbix->shouldReceive('findWindowsSessionEventsForGroup')->once()->andReturn([
             ['Computer' => 'DESKTOP-U0O2OTM', 'Type' => 'forced_logoff_marker', 'Time' => '2026-09-17T09:56:32+00:00', 'EventId' => 999, 'Source' => 'WifireGPO', 'Channel' => 'application', 'User' => null],
         ]);
+        $zabbix->shouldReceive('findWindowsSystemEventsForGroup')->once()->andReturn([]);
         $zabbix->shouldReceive('findActivityHoursForGroup')->once()->andReturn([]);
 
         $report = (new ZabbixNativePcReportBuilder($zabbix))->build(
@@ -304,6 +310,7 @@ class ZabbixNativePcReportBuilderTest extends TestCase
             ['Computer' => 'DESKTOP-U0O2OTM', 'Type' => 'forced_logoff_marker', 'Time' => '2026-09-17T17:00:00+00:00', 'EventId' => 999, 'Source' => 'WifireGPO', 'Channel' => 'application', 'User' => null],
             ['Computer' => 'DESKTOP-U0O2OTM', 'Type' => 'forced_logoff_marker', 'Time' => '2026-09-17T17:00:00+00:00', 'EventId' => 999, 'Source' => 'WifireGPO', 'Channel' => 'application', 'User' => null],
         ]);
+        $zabbix->shouldReceive('findWindowsSystemEventsForGroup')->once()->andReturn([]);
         $zabbix->shouldReceive('findActivityHoursForGroup')->once()->andReturn([]);
 
         $report = (new ZabbixNativePcReportBuilder($zabbix))->build(
@@ -316,6 +323,44 @@ class ZabbixNativePcReportBuilderTest extends TestCase
 
         $this->assertCount(1, $logouts['items']);
         $this->assertSame(1, $logouts['forced_count']);
+    }
+
+    public function test_a_windows_shutdown_without_wifire_marker_counts_as_voluntary_exit(): void
+    {
+        $customer = Customer::factory()->create();
+        $site = CustomerSite::factory()->for($customer)->create([
+            'zabbix_url' => 'http://zabbix.internal/api_jsonrpc.php',
+            'zabbix_host_group' => 'Cliente',
+        ]);
+
+        $zabbix = Mockery::mock(ZabbixApiService::class);
+        $zabbix->shouldReceive('findAllHostsInGroup')->once()->with(Mockery::on(fn (CustomerSite $argument): bool => $argument->is($site)))->andReturn([
+            [
+                'hostid' => '101',
+                'host' => 'PC-UFFICIO',
+                'name' => 'PC-UFFICIO',
+                'is_network_device' => false,
+                'metrics' => [],
+            ],
+        ]);
+        $zabbix->shouldReceive('findWindowsSessionEventsForGroup')->once()->andReturn([]);
+        $zabbix->shouldReceive('findWindowsSystemEventsForGroup')->once()->andReturn([
+            ['Computer' => 'PC-UFFICIO', 'Type' => 'shutdown', 'Time' => '2026-09-17T18:00:00+00:00', 'EventId' => 6006, 'Source' => 'EventLog'],
+        ]);
+        $zabbix->shouldReceive('findActivityHoursForGroup')->once()->andReturn([]);
+
+        $report = (new ZabbixNativePcReportBuilder($zabbix))->build(
+            $customer->fresh('sites'),
+            Carbon::parse('2026-09-01'),
+            Carbon::parse('2026-09-30'),
+        );
+
+        $logouts = $report['pcs'][0]['logouts'];
+
+        $this->assertCount(1, $logouts['items']);
+        $this->assertSame('voluntary', $logouts['items'][0]['type']);
+        $this->assertSame(0, $logouts['forced_count']);
+        $this->assertSame(1, $logouts['voluntary_count']);
     }
 
     /**
@@ -351,6 +396,7 @@ class ZabbixNativePcReportBuilderTest extends TestCase
             ],
         ]);
         $zabbix->shouldReceive('findWindowsSessionEventsForGroup')->once()->andReturn([]);
+        $zabbix->shouldReceive('findWindowsSystemEventsForGroup')->once()->andReturn([]);
         $zabbix->shouldReceive('findActivityHoursForGroup')->once()->andReturn([]);
 
         $report = (new ZabbixNativePcReportBuilder($zabbix))->build(
@@ -382,6 +428,7 @@ class ZabbixNativePcReportBuilderTest extends TestCase
             ],
         ]);
         $zabbix->shouldReceive('findWindowsSessionEventsForGroup')->once()->andReturn([]);
+        $zabbix->shouldReceive('findWindowsSystemEventsForGroup')->once()->andReturn([]);
         $zabbix->shouldReceive('findActivityHoursForGroup')->once()->andReturn([
             '101' => ['hours' => 373.8, 'intervals' => []],
         ]);
@@ -439,6 +486,7 @@ class ZabbixNativePcReportBuilderTest extends TestCase
             ],
         ]);
         $zabbix->shouldReceive('findWindowsSessionEventsForGroup')->once()->andReturn([]);
+        $zabbix->shouldReceive('findWindowsSystemEventsForGroup')->once()->andReturn([]);
         $zabbix->shouldReceive('findActivityHoursForGroup')->once()->andReturn([]);
 
         $report = (new ZabbixNativePcReportBuilder($zabbix))->build(
@@ -486,6 +534,7 @@ class ZabbixNativePcReportBuilderTest extends TestCase
             ['Computer' => 'PC-GIORNI', 'Type' => 'lock', 'Time' => '2026-09-01T22:00:00+00:00', 'EventId' => 4800, 'Source' => 'Security', 'Channel' => 'security', 'User' => 'mario'],
             ['Computer' => 'PC-GIORNI', 'Type' => 'unlock', 'Time' => '2026-09-02T06:00:00+00:00', 'EventId' => 4801, 'Source' => 'Security', 'Channel' => 'security', 'User' => 'mario'],
         ]);
+        $zabbix->shouldReceive('findWindowsSystemEventsForGroup')->once()->andReturn([]);
         $zabbix->shouldReceive('findActivityHoursForGroup')->once()->andReturn([
             // Il 3 settembre il PC è stato spento 5h (12:00-17:00).
             '101' => ['hours' => 67.0, 'intervals' => [
@@ -530,6 +579,7 @@ class ZabbixNativePcReportBuilderTest extends TestCase
             ['hostid' => '101', 'host' => 'PC-MESE-IN-CORSO', 'name' => 'PC-MESE-IN-CORSO', 'is_network_device' => false, 'metrics' => []],
         ]);
         $zabbix->shouldReceive('findWindowsSessionEventsForGroup')->once()->andReturn([]);
+        $zabbix->shouldReceive('findWindowsSystemEventsForGroup')->once()->andReturn([]);
         $zabbix->shouldReceive('findActivityHoursForGroup')->once()->andReturn([
             '101' => ['hours' => 400.0, 'intervals' => []],
         ]);

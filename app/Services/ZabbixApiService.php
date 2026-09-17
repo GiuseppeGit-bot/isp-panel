@@ -881,6 +881,7 @@ class ZabbixApiService
         return match ($eventId) {
             1 => str_contains(strtolower($source), 'power-troubleshooter') ? 'resume' : null,
             42 => 'sleep',
+            1074 => 'shutdown',
             1001 => str_contains(strtolower($source), 'bugcheck') ? 'bsod_crash' : null,
             6005 => 'boot',
             6006 => 'shutdown',
