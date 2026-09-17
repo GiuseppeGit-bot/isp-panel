@@ -44,7 +44,11 @@ class UpdateZabbixMonitoringReportTest extends TestCase
                 'updates' => ['status' => 'unknown'],
                 'network' => ['status' => 'yellow', 'negotiated_speed' => '100 Mbps', 'detail' => 'Il link e coerente con il limite della scheda di rete installata.'],
                 'active_unlocked_hours' => 40.0,
-                'logouts' => ['forced_count' => 1, 'voluntary_count' => 0],
+                'logouts' => [
+                    'forced_count' => 1,
+                    'voluntary_count' => 0,
+                    'items' => [['time' => '2026-09-17T17:00:00+00:00', 'type' => 'forced', 'event_id' => 4647]],
+                ],
                 'raw' => [
                     'metrics' => ['disk_free_percent' => 83.5, 'ram_used_percent' => 23.8, 'cpu_used_percent' => 19.0],
                     'activity' => ['daily_average' => 1.9, 'cycles' => 1],
@@ -71,6 +75,8 @@ class UpdateZabbixMonitoringReportTest extends TestCase
         $this->assertStringContainsString('PC-01', $report->html);
         $this->assertStringContainsString('Dato non configurato', $report->html);
         $this->assertStringContainsString('1 forzati', $report->html);
+        $this->assertStringContainsString('<details class="wf-cell-details">', $report->html);
+        $this->assertStringContainsString('17/09/2026 17:00 - Forzato', $report->html);
         $this->assertStringNotContainsString('IP/DNS', $report->html);
         $this->assertStringNotContainsString('DESCRIZIONE STATO', $report->html);
         $this->assertSame('zabbix_native', $report->source_data['source']);
