@@ -778,7 +778,7 @@ class ZabbixApiService
                 ])
                 ->all();
 
-            $items = $this->call($site, 'item.get', [
+            $itemsByKey = $this->call($site, 'item.get', [
                 'output' => ['itemid', 'hostid', 'key_'],
                 'hostids' => array_keys($hostNameById),
                 'search' => ['key_' => 'eventlog['],
@@ -786,7 +786,30 @@ class ZabbixApiService
                 'filter' => ['status' => 0, 'value_type' => 2],
             ]) ?? [];
 
-            $items = collect($items)
+            // Zabbix non sempre restituisce in modo affidabile gli item
+            // eventlog[] cercando solo per key_ con caratteri speciali.
+            // Gli item custom del report hanno nomi stabili e verificati:
+            // leggiamoli anche per nome, così il collegamento al report non
+            // dipende dal match testuale della key.
+            $securityItemsByName = $this->call($site, 'item.get', [
+                'output' => ['itemid', 'hostid', 'name', 'key_'],
+                'hostids' => array_keys($hostNameById),
+                'search' => ['name' => 'Windows Security session events'],
+                'searchWildcardsEnabled' => true,
+                'filter' => ['status' => 0, 'value_type' => 2],
+            ]) ?? [];
+            $markerItemsByName = $this->call($site, 'item.get', [
+                'output' => ['itemid', 'hostid', 'name', 'key_'],
+                'hostids' => array_keys($hostNameById),
+                'search' => ['name' => 'Wifire GPO forced logout marker'],
+                'searchWildcardsEnabled' => true,
+                'filter' => ['status' => 0, 'value_type' => 2],
+            ]) ?? [];
+
+            $items = collect($itemsByKey)
+                ->concat($securityItemsByName)
+                ->concat($markerItemsByName)
+                ->unique(fn (array $item): string => (string) ($item['itemid'] ?? ''))
                 ->filter(fn (array $item): bool => in_array($this->eventlogChannel((string) ($item['key_'] ?? '')), ['security', 'application'], true))
                 ->values()
                 ->all();

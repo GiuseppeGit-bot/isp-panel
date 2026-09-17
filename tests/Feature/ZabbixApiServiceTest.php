@@ -773,6 +773,41 @@ class ZabbixApiServiceTest extends TestCase
         $this->assertSame('application', $events[1]['Channel']);
     }
 
+    public function test_find_windows_session_events_for_group_falls_back_to_named_event_items(): void
+    {
+        $site = CustomerSite::factory()->create([
+            'zabbix_url' => 'http://zabbix.internal/api_jsonrpc.php',
+            'zabbix_host_group' => 'De Vivo s.r.l.',
+        ]);
+
+        Http::fake(fn ($request) => match (true) {
+            str_contains($request->body(), '"hostgroup.get"') => Http::response(['jsonrpc' => '2.0', 'result' => [['groupid' => '22']], 'id' => 1]),
+            str_contains($request->body(), '"host.get"') => Http::response(['jsonrpc' => '2.0', 'result' => [
+                ['hostid' => '10715', 'host' => 'DESKTOP-DRAGONETTI', 'name' => 'DESKTOP-U0O2OTM'],
+            ], 'id' => 1]),
+            str_contains($request->body(), '"item.get"') && str_contains($request->body(), 'eventlog[') => Http::response(['jsonrpc' => '2.0', 'result' => [], 'id' => 1]),
+            str_contains($request->body(), '"item.get"') && str_contains($request->body(), 'Wifire GPO forced logout marker') => Http::response(['jsonrpc' => '2.0', 'result' => [
+                ['itemid' => '64674', 'hostid' => '10715', 'name' => 'Wifire GPO forced logout marker', 'key_' => 'eventlog[Application,,,,999,,skip]'],
+            ], 'id' => 1]),
+            str_contains($request->body(), '"item.get"') => Http::response(['jsonrpc' => '2.0', 'result' => [], 'id' => 1]),
+            str_contains($request->body(), '"history.get"') => Http::response(['jsonrpc' => '2.0', 'result' => [
+                ['itemid' => '64674', 'clock' => (string) Carbon::parse('2026-09-17 17:00:00')->timestamp, 'logeventid' => '999', 'source' => 'WifireGPO', 'value' => 'Test marker WiFire logout forzato'],
+            ], 'id' => 1]),
+            default => Http::response(['jsonrpc' => '2.0', 'result' => [], 'id' => 1]),
+        });
+
+        $events = $this->service()->findWindowsSessionEventsForGroup(
+            $site,
+            Carbon::parse('2026-09-01'),
+            Carbon::parse('2026-09-30'),
+        );
+
+        $this->assertCount(1, $events);
+        $this->assertSame('DESKTOP-U0O2OTM', $events[0]['Computer']);
+        $this->assertSame('forced_logoff_marker', $events[0]['Type']);
+        $this->assertSame('application', $events[0]['Channel']);
+    }
+
     public function test_find_idle_intervals_computes_real_inactivity_from_the_idle_trigger(): void
     {
         $this->travelTo('2026-10-05 12:00:00');

@@ -434,6 +434,12 @@ class ZabbixNativePcReportBuilder
             ->values();
         $markers = $events
             ->where('Type', 'forced_logoff_marker')
+            ->unique(fn (array $event): string => implode('|', [
+                (string) ($event['Computer'] ?? ''),
+                (string) ($event['Time'] ?? ''),
+                (string) ($event['EventId'] ?? ''),
+                (string) ($event['Source'] ?? ''),
+            ]))
             ->map(fn (array $event): array => [
                 'time' => Carbon::parse($event['Time']),
                 'event' => $event,
