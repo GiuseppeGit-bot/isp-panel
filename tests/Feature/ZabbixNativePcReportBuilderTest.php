@@ -361,6 +361,7 @@ class ZabbixNativePcReportBuilderTest extends TestCase
         $this->assertNull($pc['score']);
         $this->assertNull($pc['active_unlocked_hours']);
         $this->assertSame([], $pc['active_unlocked_hours_daily']);
+        $this->assertSame('unavailable', $pc['data_quality']['status']);
     }
 
     /**

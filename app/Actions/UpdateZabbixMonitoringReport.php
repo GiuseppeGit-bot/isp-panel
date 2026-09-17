@@ -77,7 +77,13 @@ class UpdateZabbixMonitoringReport
         $criticalSlice = $this->slicePercent($normal + $good + $critical, $total);
 
         $popups = [];
-        $rows = collect($snapshot['pcs'])
+        $completePcs = collect($snapshot['pcs'])
+            ->filter(fn (array $pc): bool => (string) data_get($pc, 'data_quality.status', 'complete') === 'complete')
+            ->values();
+        $incompletePcs = collect($snapshot['pcs'])
+            ->reject(fn (array $pc): bool => (string) data_get($pc, 'data_quality.status', 'complete') === 'complete')
+            ->values();
+        $rows = $completePcs
             ->map(function (array $pc, int $index) use (&$popups): string {
                 $name = (string) ($pc['technical_hostname'] ?? 'PC sconosciuto');
                 $user = filled($pc['habitual_user'] ?? null)
@@ -147,6 +153,33 @@ class UpdateZabbixMonitoringReport
                     .'</tr>';
             })
             ->implode('');
+        $incompleteRows = $incompletePcs
+            ->map(function (array $pc): string {
+                $name = (string) ($pc['technical_hostname'] ?? 'PC sconosciuto');
+                $qualityStatus = (string) data_get($pc, 'data_quality.status', 'partial');
+                $qualityLabel = (string) data_get($pc, 'data_quality.label', $qualityStatus === 'unavailable' ? 'Dati non disponibili' : 'Dati parziali');
+                $qualityClass = $qualityStatus === 'unavailable' ? 'cell-muted' : 'cell-warning';
+                $reasons = collect(data_get($pc, 'data_quality.reasons', []))
+                    ->map(fn (string $reason): string => '<li>'.e($reason).'</li>')
+                    ->implode('');
+                $reasonHtml = $reasons !== '' ? '<ul>'.$reasons.'</ul>' : 'Dati incompleti.';
+
+                return '<tr>'
+                    .'<td><strong>'.e($name).'</strong></td>'
+                    .'<td class="'.$qualityClass.'">'.e($qualityLabel).'</td>'
+                    .'<td>'.$reasonHtml.'</td>'
+                    .'<td>'.e((string) data_get($pc, 'network.negotiated_speed', 'Dato non disponibile')).'</td>'
+                    .'<td>'.e($this->hoursLabel($pc)).'</td>'
+                    .'</tr>';
+            })
+            ->implode('');
+        $incompleteTable = $incompleteRows !== ''
+            ? '<p class="health-title">• PC con dati parziali o mancanti ('.e((string) $incompletePcs->count()).')</p>'
+                .'<p class="health-summary">Separati dal report principale perché Zabbix non ha raccolto tutti i dati necessari.</p>'
+                .'<div class="table-scroll"><table class="health-table"><thead><tr><th>Nome PC</th><th>Stato dati</th><th>Motivo</th><th>Velocita rete</th><th>Ore attive</th></tr></thead><tbody>'
+                .$incompleteRows
+                .'</tbody></table></div>'
+            : '';
         $popupHtml = implode('', $popups);
 
         return new HtmlString(
@@ -169,7 +202,7 @@ class UpdateZabbixMonitoringReport
             .'<div class="filters"><input type="text" placeholder="Cerca per nome, stato, note..."><span class="pill active">Tutti</span><span class="pill">Da verificare</span><span class="pill">Da monitorare</span><span class="pill">Regolari</span><span class="pill">Dati non disponibili</span><span class="pill">Con note attive</span><span class="pill">Rete sotto 1 Gbps</span></div>'
             .'<div class="table-scroll"><table class="health-table"><thead><tr><th>Nome PC</th><th>Punteggio</th><th>Aggiornamenti</th><th>Velocita rete</th><th>Ore acceso e sbloccato</th><th>Logout</th></tr></thead><tbody>'
             .$rows
-            .'</tbody></table></div>'.$popupHtml.$this->insightPopover().$this->insightScript().'</div>',
+            .'</tbody></table></div>'.$incompleteTable.$popupHtml.$this->insightPopover().$this->insightScript().'</div>',
         );
     }
 

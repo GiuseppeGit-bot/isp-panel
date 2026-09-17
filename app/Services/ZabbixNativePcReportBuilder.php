@@ -47,6 +47,10 @@ class ZabbixNativePcReportBuilder
                 $hostId = (string) ($host['hostid'] ?? '');
                 $metrics = $host['metrics'] ?? [];
                 $hasTelemetry = ! (bool) ($metrics['no_telemetry'] ?? false);
+                $updates = $this->updatesSummary($metrics);
+                $network = $this->networkSummary($metrics);
+                $activeUnlockedHours = $hasTelemetry ? $this->activeUnlockedHours($activityHours[$hostId] ?? null, $events) : null;
+                $activeUnlockedHoursDaily = $hasTelemetry ? $this->dailyActiveUnlockedHours($activityHours[$hostId] ?? null, $events, $from, $to) : [];
 
                 $pcs[] = [
                     'site_id' => $site->id,
@@ -56,11 +60,12 @@ class ZabbixNativePcReportBuilder
                     'ip_dns' => $this->hostAddress($host),
                     'habitual_user' => $this->habitualUser($events),
                     'score' => $hasTelemetry ? $this->score($metrics, $events, $activityHours[$hostId] ?? null) : null,
-                    'updates' => $this->updatesSummary($metrics),
-                    'network' => $this->networkSummary($metrics),
-                    'active_unlocked_hours' => $hasTelemetry ? $this->activeUnlockedHours($activityHours[$hostId] ?? null, $events) : null,
-                    'active_unlocked_hours_daily' => $hasTelemetry ? $this->dailyActiveUnlockedHours($activityHours[$hostId] ?? null, $events, $from, $to) : [],
+                    'updates' => $updates,
+                    'network' => $network,
+                    'active_unlocked_hours' => $activeUnlockedHours,
+                    'active_unlocked_hours_daily' => $activeUnlockedHoursDaily,
                     'logouts' => $this->logoutSummary($events),
+                    'data_quality' => $this->dataQuality($hasTelemetry, $updates, $network, $activeUnlockedHours, $activeUnlockedHoursDaily),
                     'raw' => [
                         'metrics' => $metrics,
                         'activity' => $activityHours[$hostId] ?? null,
@@ -80,6 +85,57 @@ class ZabbixNativePcReportBuilder
                 'forced_logouts' => array_sum(array_map(fn (array $pc): int => $pc['logouts']['forced_count'], $pcs)),
                 'voluntary_logouts' => array_sum(array_map(fn (array $pc): int => $pc['logouts']['voluntary_count'], $pcs)),
             ],
+        ];
+    }
+
+    /**
+     * @param  array{status: string}  $updates
+     * @param  array{status: string}  $network
+     * @param  list<array<string, mixed>>  $dailyHours
+     * @return array{status: string, label: string, reasons: list<string>}
+     */
+    private function dataQuality(bool $hasTelemetry, array $updates, array $network, mixed $activeUnlockedHours, array $dailyHours): array
+    {
+        if (! $hasTelemetry) {
+            return [
+                'status' => 'unavailable',
+                'label' => 'Dati non disponibili',
+                'reasons' => ['Zabbix non ha ancora fornito telemetria utile per questo PC.'],
+            ];
+        }
+
+        $reasons = [];
+
+        if (($updates['status'] ?? 'unknown') === 'unknown') {
+            $reasons[] = 'Aggiornamenti Windows non disponibili.';
+        }
+
+        if (($network['status'] ?? 'unknown') === 'unknown') {
+            $reasons[] = 'Velocita rete non disponibile.';
+        }
+
+        if (! is_numeric($activeUnlockedHours)) {
+            $reasons[] = 'Ore attive non disponibili.';
+        } elseif ((float) $activeUnlockedHours >= 700) {
+            $reasons[] = 'Ore attive stimate: mancano eventi lock/unlock affidabili.';
+        }
+
+        if ($dailyHours === []) {
+            $reasons[] = 'Dettaglio giornaliero ore attive non disponibile.';
+        }
+
+        if ($reasons !== []) {
+            return [
+                'status' => 'partial',
+                'label' => 'Dati parziali',
+                'reasons' => $reasons,
+            ];
+        }
+
+        return [
+            'status' => 'complete',
+            'label' => 'Dati completi',
+            'reasons' => [],
         ];
     }
 

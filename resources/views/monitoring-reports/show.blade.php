@@ -57,6 +57,10 @@
 
             return ['label' => $hours.' h', 'hint' => null];
         };
+
+        $pcs = collect(data_get($report->content, 'pcs', []));
+        $completePcs = $pcs->filter(fn (array $pc): bool => data_get($pc, 'data_quality.status', 'complete') === 'complete')->values();
+        $incompletePcs = $pcs->reject(fn (array $pc): bool => data_get($pc, 'data_quality.status', 'complete') === 'complete')->values();
     @endphp
 
     <a href="{{ route('monitoring-reports.index', $customer) }}" class="mb-4 inline-flex items-center gap-1.5 text-sm font-medium text-ink-500 transition hover:text-brand-600">
@@ -113,7 +117,7 @@
                     </tr>
                 </thead>
                 <tbody class="divide-y divide-ink-100">
-                    @forelse (data_get($report->content, 'pcs', []) as $pc)
+                    @forelse ($completePcs as $pc)
                         @php
                             $displayName = $pc['technical_hostname'] ?? 'PC sconosciuto';
                             $networkStatus = data_get($pc, 'network.status', 'unknown');
@@ -242,6 +246,83 @@
             </table>
         </div>
     </div>
+
+    @if ($incompletePcs->isNotEmpty())
+        <div class="mb-6 overflow-hidden rounded-2xl border border-warning-100 bg-white shadow-sm shadow-ink-900/5">
+            <div class="border-b border-warning-100 bg-warning-50/60 px-5 py-4">
+                <h3 class="text-sm font-semibold text-warning-900">PC con dati parziali o mancanti</h3>
+                <p class="text-xs text-warning-800">Questi PC sono separati dal report principale perché Zabbix non ha raccolto tutti i dati necessari.</p>
+            </div>
+
+            <div class="overflow-x-auto">
+                <table class="w-full min-w-[760px] text-left text-sm">
+                    <thead>
+                        <tr class="border-b border-warning-100 bg-warning-50 text-xs font-semibold uppercase tracking-wide text-warning-800">
+                            <th class="px-5 py-3">Nome PC</th>
+                            <th class="px-5 py-3">Stato dati</th>
+                            <th class="px-5 py-3">Motivo</th>
+                            <th class="px-5 py-3">Aggiornamenti</th>
+                            <th class="px-5 py-3">Rete</th>
+                            <th class="px-5 py-3">Ore attive</th>
+                        </tr>
+                    </thead>
+                    <tbody class="divide-y divide-warning-100">
+                        @foreach ($incompletePcs as $pc)
+                            @php
+                                $displayName = $pc['technical_hostname'] ?? 'PC sconosciuto';
+                                $networkStatus = data_get($pc, 'network.status', 'unknown');
+                                $updatesStatus = data_get($pc, 'updates.status', 'unknown');
+                                $hours = $formatHours($pc);
+                                $qualityStatus = data_get($pc, 'data_quality.status', 'partial');
+                                $qualityLabel = data_get($pc, 'data_quality.label', $qualityStatus === 'unavailable' ? 'Dati non disponibili' : 'Dati parziali');
+                                $qualityReasons = data_get($pc, 'data_quality.reasons', []);
+                            @endphp
+                            <tr class="bg-warning-50/20">
+                                <td class="px-5 py-3.5">
+                                    <p class="font-semibold text-ink-900">{{ $displayName }}</p>
+                                    @if (filled($pc['habitual_user'] ?? null))
+                                        <p class="text-xs text-ink-500">Utente: {{ $pc['habitual_user'] }}</p>
+                                    @endif
+                                </td>
+                                <td class="px-5 py-3.5">
+                                    <span class="wf-badge {{ $qualityStatus === 'unavailable' ? 'bg-ink-100 text-ink-600' : 'bg-warning-50 text-warning-700' }}">
+                                        {{ $qualityLabel }}
+                                    </span>
+                                </td>
+                                <td class="px-5 py-3.5">
+                                    @if (count($qualityReasons) > 0)
+                                        <ul class="space-y-1 text-xs text-ink-600">
+                                            @foreach ($qualityReasons as $reason)
+                                                <li>{{ $reason }}</li>
+                                            @endforeach
+                                        </ul>
+                                    @else
+                                        <span class="text-xs text-ink-500">Dati incompleti.</span>
+                                    @endif
+                                </td>
+                                <td class="px-5 py-3.5">
+                                    <span class="wf-badge {{ $updatesClasses[$updatesStatus] ?? $updatesClasses['unknown'] }}">
+                                        {{ $updatesLabels[$updatesStatus] ?? $updatesLabels['unknown'] }}
+                                    </span>
+                                </td>
+                                <td class="px-5 py-3.5">
+                                    <span class="wf-badge {{ $networkClasses[$networkStatus] ?? $networkClasses['unknown'] }}">
+                                        {{ data_get($pc, 'network.negotiated_speed', 'Dato non disponibile') }}
+                                    </span>
+                                </td>
+                                <td class="px-5 py-3.5">
+                                    <p class="font-medium text-ink-800">{{ $hours['label'] }}</p>
+                                    @if ($hours['hint'])
+                                        <p class="mt-1 text-xs text-warning-700">{{ $hours['hint'] }}</p>
+                                    @endif
+                                </td>
+                            </tr>
+                        @endforeach
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    @endif
 
     <div class="rounded-2xl border border-warning-100 bg-warning-50/60 p-5 text-sm text-warning-800">
         <h3 class="font-semibold text-warning-900">Dati da completare</h3>
