@@ -94,27 +94,54 @@ class UpdateZabbixMonitoringReport
                     $score >= 3 => 'cell-warning',
                     default => 'cell-critical',
                 };
-                $updates = ($pc['updates']['status'] ?? 'unknown') === 'unknown' ? 'Dato non configurato' : (string) $pc['updates']['status'];
+                $updatesId = 'wf-updates-'.$index;
+                $updatesStatus = (string) ($pc['updates']['status'] ?? 'unknown');
+                // Etichette leggibili (corretto 17/09/2026, bug reale: qui
+                // veniva stampata la parola di stato grezza "orange" invece
+                // del testo, unico posto rimasto perché questa anteprima è
+                // un HTML costruito a mano, separato dalla tabella
+                // amministrativa - vedi show.blade.php per l'altra metà
+                // dello stesso fix).
+                $updatesLabel = match ($updatesStatus) {
+                    'green' => 'Aggiornato',
+                    'orange' => 'Facoltativi',
+                    'red' => 'Da aggiornare',
+                    default => 'Dati non disponibili al momento della scansione',
+                };
+                $updatesClass = match ($updatesStatus) {
+                    'green' => 'cell-ok',
+                    'orange' => 'cell-warning',
+                    'red' => 'cell-critical',
+                    default => 'cell-muted',
+                };
                 $hours = $this->hoursLabel($pc);
                 $networkStatus = (string) ($pc['network']['status'] ?? 'unknown');
                 $networkClass = match ($networkStatus) {
                     'green' => 'cell-ok',
                     'yellow' => 'cell-warning',
+                    'blue' => 'cell-info',
                     'red' => 'cell-critical',
                     default => 'cell-muted',
                 };
+                // WiFi (richiesto esplicitamente, 17/09/2026): mai i Mbps
+                // grezzi quando la scheda è wireless - stessa scritta
+                // "WiFi" già usata nella tabella amministrativa.
+                $networkLabel = $networkStatus === 'blue'
+                    ? 'WiFi'
+                    : (string) data_get($pc, 'network.negotiated_speed', 'Dato non disponibile');
                 $forced = (int) data_get($pc, 'logouts.forced_count', 0);
                 $logoutClass = $forced > 0 ? 'cell-critical' : 'cell-ok';
                 $popups[] = $this->scorePopup($scoreId, $pc);
                 $popups[] = $this->networkPopup($networkId, $pc);
                 $popups[] = $this->hoursPopup($hoursId, $pc, $name);
                 $popups[] = $this->logoutPopup($logoutId, $pc);
+                $popups[] = $this->updatesPopup($updatesId, $pc);
 
                 return '<tr>'
                     .'<td><strong>'.e($name).'</strong>'.$user.'</td>'
                     .'<td class="score-cell '.$scoreClass.'">'.$this->popupLink($scoreId, (string) ($score ?? '-'), 'score-button').'</td>'
-                    .'<td>'.e($updates).'</td>'
-                    .'<td class="click-cell '.$networkClass.'">'.$this->popupLink($networkId, (string) data_get($pc, 'network.negotiated_speed', 'Dato non disponibile'), 'cell-button').'</td>'
+                    .'<td class="click-cell '.$updatesClass.'">'.$this->popupLink($updatesId, $updatesLabel, 'cell-button').'</td>'
+                    .'<td class="click-cell '.$networkClass.'">'.$this->popupLink($networkId, $networkLabel, 'cell-button').'</td>'
                     .'<td class="click-cell cell-ok">'.$this->popupLink($hoursId, $hours, 'cell-button').'</td>'
                     .'<td class="click-cell '.$logoutClass.'">'.$this->popupLink($logoutId, $this->logoutLabel($pc), 'cell-button').'</td>'
                     .'</tr>';
@@ -124,7 +151,7 @@ class UpdateZabbixMonitoringReport
 
         return new HtmlString(
             '<style>'
-            .'.wf-report{font-family:Arial,sans-serif;color:#06163a;background:#fff;padding:24px 30px;--brand-primary:#0f6fa7}.wf-head{display:flex;justify-content:space-between;align-items:flex-start;gap:16px}.wf-eyebrow,.v2-eyebrow{font-size:11px;color:#25446d}.wf-title{margin:0 0 12px;color:#00509d;font-size:20px}.wf-rule{border:0;border-top:1px solid #dce5f2;margin:8px 0 18px}.summary-grid{display:grid;grid-template-columns:repeat(5,1fr);gap:6px;margin:14px 0 28px}.summary-card{border-radius:6px;padding:12px 10px;text-align:center;font-weight:700}.summary-card strong{display:block;font-size:26px;line-height:1;color:#00509d}.summary-card span{display:block;margin-top:6px;font-size:10px;text-transform:uppercase;letter-spacing:.04em}.summary-blue{background:#eaf1fb}.summary-green{background:#e7f6ed}.summary-yellow{background:#fff3d6}.summary-red{background:#fde3e0}.summary-gray{background:#ecf0f6}.status-panel{border:1px solid #d6e2f2;border-radius:8px;padding:14px 16px;margin-bottom:38px}.legend{display:flex;gap:10px;align-items:center;font-size:11px;color:#173b67}.legend i{display:inline-block;width:7px;height:7px;margin-right:3px}.pie-wrap{display:flex;justify-content:center;padding:20px 0 6px}.pie{width:170px;height:170px;border-radius:50%;background:conic-gradient(#1aa34a 0 '.$normalSlice.'%,#f2ad00 '.$normalSlice.'% '.$goodSlice.'%,#b91c1c '.$goodSlice.'% '.$criticalSlice.'%,#d8dde8 '.$criticalSlice.'% 100%);box-shadow:inset 0 0 0 2px rgba(255,255,255,.75)}.detail-head{display:flex;justify-content:space-between;align-items:center}.health-title{font-weight:700;margin:24px 0 10px}.health-summary{font-size:12px;font-weight:700;color:#4a6082}.filters{display:flex;flex-wrap:wrap;gap:7px;margin:12px 0}.filters input{border:1px solid #d6e2f2;border-radius:7px;padding:7px 10px;font-size:11px;min-width:220px}.pill{border:1px solid #d6e2f2;border-radius:999px;padding:7px 12px;font-size:11px;font-weight:700;background:#fff}.pill.active{background:#0f6fa7;color:#fff;border-color:#0f6fa7}.table-scroll{border:1px solid #cbd8ea;border-radius:6px;overflow:hidden}.health-table{width:100%;border-collapse:separate;border-spacing:0;table-layout:fixed;font-size:10.5px;line-height:1.25}.health-table th{background:#0f6fa7;color:#fff;text-align:left;padding:7px 6px;border-right:1px solid #d6e2f2}.health-table th:first-child{border-top-left-radius:6px}.health-table th:last-child{border-top-right-radius:6px;border-right:0}.health-table th:nth-child(1){width:28%}.health-table th:nth-child(2){width:6%;text-align:center}.health-table th:nth-child(3){width:16%}.health-table th:nth-child(4){width:17%}.health-table th:nth-child(5){width:17%}.health-table th:nth-child(6){width:16%}.health-table td{border-top:1px solid #d1dceb;border-right:1px solid #d1dceb;padding:6px;vertical-align:top;font-weight:700;word-break:break-word}.health-table td:last-child{border-right:0}.health-table tr:first-child td{border-top:0}.health-table tr:nth-child(even) td{background:#f4f7fb}.health-table small{font-size:10px;font-weight:400;color:#264365}.wf-detail-link,.v2-cell-detail-btn{border:0;background:transparent;color:#00509d;font:inherit;font-weight:700;cursor:pointer;padding:0;text-decoration:underline;text-underline-offset:2px}.score-cell{padding:0!important;text-align:center;vertical-align:middle!important}.score-button{display:block;width:100%;height:100%;min-height:28px;color:inherit!important;text-decoration:none!important;font-size:14px;line-height:28px}.click-cell{padding:0!important;vertical-align:stretch!important}.cell-button{display:block;width:100%;min-height:34px;padding:6px;color:inherit!important;text-align:left;text-decoration:none!important}.score-cell.cell-ok{background:#15803d!important;color:#fff}.score-cell.cell-warning{background:#f2a51a!important;color:#fff}.score-cell.cell-critical{background:#b42318!important;color:#fff}.score-cell.cell-muted{background:#d8dde8!important;color:#26324a}.v2-insight-popover{position:fixed;z-index:80;width:min(420px,calc(100vw - 32px));border:1px solid #cbd8ea;border-radius:14px;background:#fff;padding:16px 18px 18px;box-shadow:0 18px 55px rgba(15,42,94,.25)}.v2-insight-popover h3{margin:0 24px 6px 0;color:#171a2b;font-size:14px}.v2-insight-popover p{margin:5px 0;font-size:12px;line-height:1.4}.v2-insight-status{display:inline-block;margin:2px 0 8px;padding:2px 9px;border-radius:100px;font-size:10px;font-weight:700;letter-spacing:.02em;text-transform:uppercase}.v2-insight-status-ok{background:#e3f5ea;color:#1b7a43}.v2-insight-status-warning{background:#fdf1d8;color:#92620a}.v2-insight-status-critical{background:#fbe4e1;color:#a3241f}.v2-insight-status-info{background:#e8edf9;color:#2a4a9e}.v2-insight-close{position:absolute;top:7px;right:10px;border:0;background:transparent;color:#64748b;cursor:pointer;font-size:24px;line-height:1}.wf-template{display:none}.mini-table{width:100%;margin-top:10px;border-collapse:separate;border-spacing:0;font-size:11px}.mini-table th{background:#0f6fa7;color:#fff;padding:7px;border-right:1px solid #d6e2f2;text-align:left}.mini-table th:first-child{border-top-left-radius:5px}.mini-table th:last-child{border-top-right-radius:5px;border-right:0}.mini-table td{border-top:1px solid #cbd8ea;border-right:1px solid #cbd8ea;padding:7px;background:#fff;font-weight:700}.mini-table td:last-child{border-right:0}.wf-badge-mini{display:inline-block;border-radius:999px;padding:3px 8px;font-size:9px;text-transform:uppercase;letter-spacing:.04em}.cell-ok{background:#e6f6ed!important;color:#006b35}.cell-warning{background:#fff2cc!important;color:#946000}.cell-critical{background:#fde2e2!important;color:#a01818}.cell-muted{background:#eceff5!important;color:#33466b}@media(max-width:900px){.summary-grid{grid-template-columns:1fr 1fr}.wf-report{padding:18px}.health-table{min-width:920px}.table-scroll{overflow-x:auto}}'
+            .'.wf-report{font-family:Arial,sans-serif;color:#06163a;background:#fff;padding:24px 30px;--brand-primary:#0f6fa7}.wf-head{display:flex;justify-content:space-between;align-items:flex-start;gap:16px}.wf-eyebrow,.v2-eyebrow{font-size:11px;color:#25446d}.wf-title{margin:0 0 12px;color:#00509d;font-size:20px}.wf-rule{border:0;border-top:1px solid #dce5f2;margin:8px 0 18px}.summary-grid{display:grid;grid-template-columns:repeat(5,1fr);gap:6px;margin:14px 0 28px}.summary-card{border-radius:6px;padding:12px 10px;text-align:center;font-weight:700}.summary-card strong{display:block;font-size:26px;line-height:1;color:#00509d}.summary-card span{display:block;margin-top:6px;font-size:10px;text-transform:uppercase;letter-spacing:.04em}.summary-blue{background:#eaf1fb}.summary-green{background:#e7f6ed}.summary-yellow{background:#fff3d6}.summary-red{background:#fde3e0}.summary-gray{background:#ecf0f6}.status-panel{border:1px solid #d6e2f2;border-radius:8px;padding:14px 16px;margin-bottom:38px}.legend{display:flex;gap:10px;align-items:center;font-size:11px;color:#173b67}.legend i{display:inline-block;width:7px;height:7px;margin-right:3px}.pie-wrap{display:flex;justify-content:center;padding:20px 0 6px}.pie{width:170px;height:170px;border-radius:50%;background:conic-gradient(#1aa34a 0 '.$normalSlice.'%,#f2ad00 '.$normalSlice.'% '.$goodSlice.'%,#b91c1c '.$goodSlice.'% '.$criticalSlice.'%,#d8dde8 '.$criticalSlice.'% 100%);box-shadow:inset 0 0 0 2px rgba(255,255,255,.75)}.detail-head{display:flex;justify-content:space-between;align-items:center}.health-title{font-weight:700;margin:24px 0 10px}.health-summary{font-size:12px;font-weight:700;color:#4a6082}.filters{display:flex;flex-wrap:wrap;gap:7px;margin:12px 0}.filters input{border:1px solid #d6e2f2;border-radius:7px;padding:7px 10px;font-size:11px;min-width:220px}.pill{border:1px solid #d6e2f2;border-radius:999px;padding:7px 12px;font-size:11px;font-weight:700;background:#fff}.pill.active{background:#0f6fa7;color:#fff;border-color:#0f6fa7}.table-scroll{border:1px solid #cbd8ea;border-radius:6px;overflow:hidden}.health-table{width:100%;border-collapse:separate;border-spacing:0;table-layout:fixed;font-size:10.5px;line-height:1.25}.health-table th{background:#0f6fa7;color:#fff;text-align:left;padding:7px 6px;border-right:1px solid #d6e2f2}.health-table th:first-child{border-top-left-radius:6px}.health-table th:last-child{border-top-right-radius:6px;border-right:0}.health-table th:nth-child(1){width:28%}.health-table th:nth-child(2){width:6%;text-align:center}.health-table th:nth-child(3){width:16%}.health-table th:nth-child(4){width:17%}.health-table th:nth-child(5){width:17%}.health-table th:nth-child(6){width:16%}.health-table td{border-top:1px solid #d1dceb;border-right:1px solid #d1dceb;padding:6px;vertical-align:top;font-weight:700;word-break:break-word}.health-table td:last-child{border-right:0}.health-table tr:first-child td{border-top:0}.health-table tr:nth-child(even) td{background:#f4f7fb}.health-table small{font-size:10px;font-weight:400;color:#264365}.wf-detail-link,.v2-cell-detail-btn{border:0;background:transparent;color:#00509d;font:inherit;font-weight:700;cursor:pointer;padding:0;text-decoration:underline;text-underline-offset:2px}.score-cell{padding:0!important;text-align:center;vertical-align:middle!important}.score-button{display:block;width:100%;height:100%;min-height:28px;color:inherit!important;text-decoration:none!important;font-size:14px;line-height:28px}.click-cell{padding:0!important;vertical-align:stretch!important}.cell-button{display:block;width:100%;min-height:34px;padding:6px;color:inherit!important;text-align:left;text-decoration:none!important}.score-cell.cell-ok{background:#15803d!important;color:#fff}.score-cell.cell-warning{background:#f2a51a!important;color:#fff}.score-cell.cell-critical{background:#b42318!important;color:#fff}.score-cell.cell-muted{background:#d8dde8!important;color:#26324a}.v2-insight-popover{position:fixed;z-index:80;width:min(420px,calc(100vw - 32px));border:1px solid #cbd8ea;border-radius:14px;background:#fff;padding:16px 18px 18px;box-shadow:0 18px 55px rgba(15,42,94,.25)}.v2-insight-popover h3{margin:0 24px 6px 0;color:#171a2b;font-size:14px}.v2-insight-popover p{margin:5px 0;font-size:12px;line-height:1.4}.v2-insight-status{display:inline-block;margin:2px 0 8px;padding:2px 9px;border-radius:100px;font-size:10px;font-weight:700;letter-spacing:.02em;text-transform:uppercase}.v2-insight-status-ok{background:#e3f5ea;color:#1b7a43}.v2-insight-status-warning{background:#fdf1d8;color:#92620a}.v2-insight-status-critical{background:#fbe4e1;color:#a3241f}.v2-insight-status-info{background:#e8edf9;color:#2a4a9e}.v2-insight-close{position:absolute;top:7px;right:10px;border:0;background:transparent;color:#64748b;cursor:pointer;font-size:24px;line-height:1}.wf-template{display:none}.mini-table{width:100%;margin-top:10px;border-collapse:separate;border-spacing:0;font-size:11px}.mini-table th{background:#0f6fa7;color:#fff;padding:7px;border-right:1px solid #d6e2f2;text-align:left}.mini-table th:first-child{border-top-left-radius:5px}.mini-table th:last-child{border-top-right-radius:5px;border-right:0}.mini-table td{border-top:1px solid #cbd8ea;border-right:1px solid #cbd8ea;padding:7px;background:#fff;font-weight:700}.mini-table td:last-child{border-right:0}.wf-badge-mini{display:inline-block;border-radius:999px;padding:3px 8px;font-size:9px;text-transform:uppercase;letter-spacing:.04em}.cell-ok{background:#e6f6ed!important;color:#006b35}.cell-warning{background:#fff2cc!important;color:#946000}.cell-critical{background:#fde2e2!important;color:#a01818}.cell-muted{background:#eceff5!important;color:#33466b}.cell-info{background:#e8edf9!important;color:#2a4a9e}@media(max-width:900px){.summary-grid{grid-template-columns:1fr 1fr}.wf-report{padding:18px}.health-table{min-width:920px}.table-scroll{overflow-x:auto}}'
             .'</style>'
             .'<div class="wf-report">'
             .'<div class="wf-head"><div><h2 class="wf-title">Riepilogo PC</h2><hr class="wf-rule"></div><span class="wf-eyebrow">Composizione tecnica del parco monitorato</span></div>'
@@ -219,20 +246,23 @@ class UpdateZabbixMonitoringReport
      */
     private function hoursPopup(string $id, array $pc, string $name): string
     {
-        $hours = $this->hoursLabel($pc);
-        $dailyAverage = data_get($pc, 'raw.activity.daily_average');
-        $average = is_numeric($dailyAverage)
-            ? number_format((float) $dailyAverage, 1, ',', '').' h/g'
-            : 'Dato non disponibile';
-        $days = $this->periodDaysFromActivity($pc);
+        // Dettaglio giorno per giorno (richiesto esplicitamente,
+        // 17/09/2026: "mi deve uscire per giorni e quante ore ha fatto
+        // quel giorno") - una riga per ogni giorno reale del periodo, non
+        // più una singola stima "giorni ~ media".
+        $daily = collect(data_get($pc, 'active_unlocked_hours_daily', []));
+        $rows = $daily->isEmpty()
+            ? '<tr><td colspan="2">Dato non disponibile</td></tr>'
+            : $daily->map(fn (array $day): string => '<tr><td>'.e(Carbon::parse($day['date'])->format('d/m/Y')).'</td>'
+                .'<td class="cell-ok">'.e(number_format((float) $day['hours'], 1, ',', '')).' h</td></tr>')->implode('');
 
         return '<div id="'.e($id).'" class="wf-template" data-wf-title="Ore accensione · '.e($name).'" data-wf-status="Regolare" data-wf-severity="ok">'
             .'<strong>• Ore accensione · '.e($name).'</strong><br><span class="wf-badge-mini cell-ok">Regolare</span>'
-            .'<p>Indica per quante ore la postazione risulta davvero usata nel periodo analizzato, esclusi sospensione, blocco schermo e logout.</p>'
-            .'<table class="mini-table"><thead><tr><th>Giorni</th><th>Ore totali</th><th>Media giornaliera</th></tr></thead><tbody>'
-            .'<tr><td>'.e($days).'</td><td class="cell-ok">'.e($hours).'</td><td class="cell-ok">'.e($average).'</td></tr>'
+            .'<p>Indica per quante ore la postazione risulta davvero usata in ciascun giorno del periodo analizzato, esclusi sospensione, blocco schermo e logout.</p>'
+            .'<table class="mini-table"><thead><tr><th>Giorno</th><th>Ore</th></tr></thead><tbody>'
+            .$rows
             .'</tbody></table>'
-            .'<p><strong>Azione:</strong> un valore molto alto o molto basso rispetto all’atteso puo meritare una verifica.</p>'
+            .'<p><strong>Azione:</strong> un giorno con un valore molto alto o molto basso rispetto agli altri puo meritare una verifica.</p>'
             .'</div>';
     }
 
@@ -279,6 +309,43 @@ class UpdateZabbixMonitoringReport
             .'<strong>• Logout</strong><p>Rosso = logout forzato da WiFire/GPO. Verde = logout volontario dell’utente.</p>'
             .$detail
             .'<p><strong>Totale:</strong> '.e("{$forced} forzati / {$voluntary} volontari").'</p>'
+            .'</div>';
+    }
+
+    /**
+     * @param  array<string, mixed>  $pc
+     */
+    private function updatesPopup(string $id, array $pc): string
+    {
+        $status = (string) ($pc['updates']['status'] ?? 'unknown');
+        $label = match ($status) {
+            'green' => 'Aggiornato',
+            'orange' => 'Facoltativi',
+            'red' => 'Da aggiornare',
+            default => 'Dati non disponibili al momento della scansione',
+        };
+        $severity = match ($status) {
+            'green' => 'ok',
+            'orange' => 'warning',
+            'red' => 'critical',
+            default => 'info',
+        };
+        $items = collect(data_get($pc, 'updates.items', []));
+        $detail = $items->isEmpty()
+            ? '<p>Nessun aggiornamento Windows in sospeso rilevato.</p>'
+            : '<table class="mini-table"><thead><tr><th>Aggiornamento</th><th>Gravità</th><th>KB</th></tr></thead><tbody>'.$items->map(function (array $update): string {
+                $severityLabel = filled($update['severity'] ?? null) ? (string) $update['severity'] : 'Facoltativo';
+                $class = in_array(strtolower($severityLabel), ['critical', 'important'], true) ? 'cell-critical' : 'cell-warning';
+
+                return '<tr><td>'.e((string) ($update['title'] ?? 'Aggiornamento senza titolo')).'</td>'
+                    .'<td class="'.$class.'">'.e($severityLabel).'</td>'
+                    .'<td>'.e(filled($update['kb'] ?? null) ? 'KB'.$update['kb'] : '-').'</td></tr>';
+            })->implode('').'</tbody></table>';
+
+        return '<div id="'.e($id).'" class="wf-template" data-wf-title="Aggiornamenti Windows" data-wf-status="'.e($label).'" data-wf-severity="'.e($severity).'">'
+            .'<strong>• Aggiornamenti Windows</strong><br><span class="wf-badge-mini cell-'.e($severity === 'info' ? 'muted' : $severity).'">'.e($label).'</span>'
+            .$detail
+            .'<p><strong>Azione:</strong> installare al più presto gli aggiornamenti critici/importanti; i facoltativi possono attendere.</p>'
             .'</div>';
     }
 
@@ -437,20 +504,5 @@ HTML;
         }
 
         return (float) str_replace(',', '.', $matches[1]);
-    }
-
-    /**
-     * @param  array<string, mixed>  $pc
-     */
-    private function periodDaysFromActivity(array $pc): string
-    {
-        $hours = $pc['active_unlocked_hours'] ?? null;
-        $dailyAverage = data_get($pc, 'raw.activity.daily_average');
-
-        if (! is_numeric($hours) || ! is_numeric($dailyAverage) || (float) $dailyAverage <= 0) {
-            return 'Dato non disponibile';
-        }
-
-        return (string) max(1, (int) round((float) $hours / (float) $dailyAverage));
     }
 }

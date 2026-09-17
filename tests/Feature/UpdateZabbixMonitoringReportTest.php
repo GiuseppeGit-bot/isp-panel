@@ -73,7 +73,7 @@ class UpdateZabbixMonitoringReportTest extends TestCase
         $this->assertStringContainsString('Ore acceso e sbloccato', $report->html);
         $this->assertStringContainsString('Logout', $report->html);
         $this->assertStringContainsString('PC-01', $report->html);
-        $this->assertStringContainsString('Dato non configurato', $report->html);
+        $this->assertStringContainsString('Dati non disponibili al momento della scansione', $report->html);
         $this->assertStringContainsString('1 forzati', $report->html);
         $this->assertStringContainsString('class="v2-insight-popover"', $report->html);
         $this->assertStringContainsString('data-wf-popup-id="wf-score-0"', $report->html);
