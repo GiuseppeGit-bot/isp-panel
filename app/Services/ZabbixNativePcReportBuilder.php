@@ -320,7 +320,13 @@ class ZabbixNativePcReportBuilder
 
         $days = [];
         $cursor = Carbon::parse($from)->startOfDay();
-        $end = Carbon::parse($to)->startOfDay();
+        // Mai un giorno futuro (bug reale, 17/09/2026: un report del mese
+        // in corso mostrava "24,0h" anche per il 23/09 con oggi 17/09 -
+        // nessun dato reale può esistere per un giorno non ancora
+        // accaduto, il calcolo tornava semplicemente "24h - niente da
+        // sottrarre" invece di fermarsi). Stesso principio già usato
+        // altrove nel gestionale per il periodo effettivo di un report.
+        $end = Carbon::parse($to)->startOfDay()->min(Carbon::now()->startOfDay());
 
         while ($cursor->lessThanOrEqualTo($end)) {
             $dayStart = $cursor->copy();

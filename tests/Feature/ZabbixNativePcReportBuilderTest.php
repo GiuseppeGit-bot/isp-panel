@@ -397,4 +397,42 @@ class ZabbixNativePcReportBuilderTest extends TestCase
         // 3 settembre: 24h - 5h spente = 19h.
         $this->assertSame(19.0, $daily['2026-09-03']['hours']);
     }
+
+    /**
+     * Bug reale corretto il 17/09/2026 (caso reale: un report del mese in
+     * corso mostrava "24,0h" per il 23/09 con oggi 17/09) - nessun giorno
+     * futuro rispetto a "adesso" può comparire nel dettaglio, anche se il
+     * periodo del report (es. un mese intero) lo includerebbe.
+     */
+    public function test_active_unlocked_hours_daily_never_includes_a_future_day(): void
+    {
+        $this->travelTo('2026-09-17 10:00:00');
+
+        $customer = Customer::factory()->create();
+        $site = CustomerSite::factory()->for($customer)->create([
+            'zabbix_url' => 'http://zabbix.internal/api_jsonrpc.php',
+            'zabbix_host_group' => 'Cliente',
+        ]);
+
+        $zabbix = Mockery::mock(ZabbixApiService::class);
+        $zabbix->shouldReceive('findAllHostsInGroup')->once()->with(Mockery::on(fn (CustomerSite $argument): bool => $argument->is($site)))->andReturn([
+            ['hostid' => '101', 'host' => 'PC-MESE-IN-CORSO', 'name' => 'PC-MESE-IN-CORSO', 'is_network_device' => false, 'metrics' => []],
+        ]);
+        $zabbix->shouldReceive('findWindowsSessionEventsForGroup')->once()->andReturn([]);
+        $zabbix->shouldReceive('findActivityHoursForGroup')->once()->andReturn([
+            '101' => ['hours' => 400.0, 'intervals' => []],
+        ]);
+
+        $report = (new ZabbixNativePcReportBuilder($zabbix))->build(
+            $customer->fresh('sites'),
+            Carbon::parse('2026-09-01'),
+            Carbon::parse('2026-09-30'),
+        );
+
+        $dates = collect($report['pcs'][0]['active_unlocked_hours_daily'])->pluck('date');
+        $this->assertContains('2026-09-17', $dates);
+        $this->assertNotContains('2026-09-18', $dates);
+        $this->assertNotContains('2026-09-23', $dates);
+        $this->assertNotContains('2026-09-30', $dates);
+    }
 }
