@@ -53,8 +53,8 @@ class ZabbixNativePcReportBuilder
                 $hasTelemetry = ! (bool) ($metrics['no_telemetry'] ?? false);
                 $updates = $this->updatesSummary($metrics);
                 $network = $this->networkSummary($metrics);
-                $activeUnlockedHours = $hasTelemetry ? $this->activeUnlockedHours($activityHours[$hostId] ?? null, $events) : null;
-                $activeUnlockedHoursDaily = $hasTelemetry ? $this->dailyActiveUnlockedHours($activityHours[$hostId] ?? null, $events, $from, $to) : [];
+                $activeUnlockedHours = $hasTelemetry ? $this->activeUnlockedHours($events, $from, $to) : null;
+                $activeUnlockedHoursDaily = $hasTelemetry ? $this->dailyActiveUnlockedHours($events, $from, $to) : [];
 
                 $pcs[] = [
                     'site_id' => $site->id,
@@ -281,17 +281,78 @@ class ZabbixNativePcReportBuilder
     }
 
     /**
-     * @param  array<string, mixed>|null  $activity
+     * Ore attive REALI nel periodo: durata del periodo meno gli
+     * spegnimenti/sospensioni (eventi 6005/6006/6008/1074/41/42/1, System
+     * log) meno il tempo bloccato (eventi 4800/4801, Security log) - non
+     * più il trigger Zabbix "not available" come proxy, richiesto
+     * esplicitamente (17/09/2026: "anche le ore deve leggere gli ID, non
+     * creare una stima"). Nessun evento di accensione/spegnimento arrivato
+     * per questo PC nel periodo => null, mai inventare un dato.
+     *
+     * @param  iterable<array<string, mixed>>  $events
      */
-    private function activeUnlockedHours(?array $activity, iterable $events): ?float
+    private function activeUnlockedHours(iterable $events, CarbonInterface $from, CarbonInterface $to): ?float
     {
-        if ($activity === null || ! isset($activity['hours'])) {
+        $events = collect($events)->all();
+
+        if (! $this->hasPowerEvents($events)) {
             return null;
         }
 
-        $lockedMinutes = $this->totalLockedMinutes($events);
+        $periodStart = Carbon::parse($from)->startOfDay();
+        $periodEnd = Carbon::parse($to)->addDay()->startOfDay()->min(Carbon::now());
+        $periodMinutes = max(0, $periodStart->diffInMinutes($periodEnd));
 
-        return round(max(0, ((float) $activity['hours']) - ($lockedMinutes / 60)), 1);
+        $downtimeMinutes = $this->minutesOverlapping($this->downtimeIntervals($events), $periodStart, $periodEnd);
+        $lockedMinutes = $this->minutesOverlapping($this->lockedIntervals($events), $periodStart, $periodEnd);
+
+        return round(max(0, ($periodMinutes - $downtimeMinutes - $lockedMinutes) / 60), 1);
+    }
+
+    /**
+     * @param  list<array<string, mixed>>  $events
+     */
+    private function hasPowerEvents(array $events): bool
+    {
+        return collect($events)->contains(fn (array $event): bool => in_array($event['Type'], ['boot', 'resume', 'shutdown', 'unexpected_shutdown', 'sleep'], true));
+    }
+
+    /**
+     * Intervalli REALI di spegnimento/sospensione (spegnimento o
+     * sospensione -> accensione o ripresa successiva dello stesso PC),
+     * stessa logica di accoppiamento di lockedIntervals() ma sugli eventi
+     * di alimentazione del System log invece che di blocco schermo.
+     *
+     * @param  iterable<array<string, mixed>>  $events
+     * @return list<array{start: Carbon, end: Carbon}>
+     */
+    private function downtimeIntervals(iterable $events): array
+    {
+        $sorted = collect($events)
+            ->filter(fn (array $event): bool => in_array($event['Type'], ['boot', 'resume', 'shutdown', 'unexpected_shutdown', 'sleep'], true))
+            ->sortBy('Time')
+            ->values();
+
+        $intervals = [];
+        $downSince = null;
+
+        foreach ($sorted as $event) {
+            $time = Carbon::parse($event['Time']);
+            $isDown = in_array($event['Type'], ['shutdown', 'unexpected_shutdown', 'sleep'], true);
+
+            if ($isDown) {
+                $downSince ??= $time;
+
+                continue;
+            }
+
+            if ($downSince !== null && $time->greaterThan($downSince)) {
+                $intervals[] = ['start' => $downSince, 'end' => $time];
+                $downSince = null;
+            }
+        }
+
+        return $intervals;
     }
 
     /**
@@ -357,26 +418,22 @@ class ZabbixNativePcReportBuilder
      * Dettaglio "un giorno, quante ore" per il click sulla colonna "Ore
      * attive" (richiesto esplicitamente, 17/09/2026: "mi deve uscire per
      * giorni e quante ore ha fatto quel giorno") - per ogni giorno del
-     * periodo: 24h meno il tempo spento/sospeso (dagli intervalli di
-     * fermo di Zabbix) meno il tempo con schermo bloccato in QUEL giorno
-     * specifico, non solo il totale del mese.
+     * periodo: 24h meno il tempo spento/sospeso (dagli eventi reali di
+     * accensione/spegnimento, non da una stima) meno il tempo con schermo
+     * bloccato in QUEL giorno specifico, non solo il totale del mese.
      *
-     * @param  array<string, mixed>|null  $activity
      * @param  iterable<array<string, mixed>>  $events
      * @return list<array{date: string, hours: float}>
      */
-    private function dailyActiveUnlockedHours(?array $activity, iterable $events, CarbonInterface $from, CarbonInterface $to): array
+    private function dailyActiveUnlockedHours(iterable $events, CarbonInterface $from, CarbonInterface $to): array
     {
-        if ($activity === null) {
+        $events = collect($events)->all();
+
+        if (! $this->hasPowerEvents($events)) {
             return [];
         }
 
-        $downtimeIntervals = collect($activity['intervals'] ?? [])
-            ->map(fn (array $interval): array => [
-                'start' => Carbon::parse($interval['started_at']),
-                'end' => Carbon::parse($interval['started_at'])->addMinutes((int) $interval['minutes']),
-            ])
-            ->all();
+        $downtimeIntervals = $this->downtimeIntervals($events);
         $lockIntervals = $this->lockedIntervals($events);
 
         $days = [];

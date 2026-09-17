@@ -223,21 +223,21 @@ class ZabbixNativePcReportBuilderTest extends TestCase
             ],
         ]);
         $zabbix->shouldReceive('findWindowsSessionEventsForGroup')->once()->andReturn([
-            ['Computer' => 'PC-NOTTE', 'Type' => 'lock', 'Time' => '2026-09-16T22:00:00+00:00', 'EventId' => 4800, 'Source' => 'Security', 'Channel' => 'security', 'User' => 'mario'],
-            ['Computer' => 'PC-NOTTE', 'Type' => 'unlock', 'Time' => '2026-09-17T06:00:00+00:00', 'EventId' => 4801, 'Source' => 'Security', 'Channel' => 'security', 'User' => 'mario'],
+            ['Computer' => 'PC-NOTTE', 'Type' => 'lock', 'Time' => '2026-09-16T14:00:00+00:00', 'EventId' => 4800, 'Source' => 'Security', 'Channel' => 'security', 'User' => 'mario'],
+            ['Computer' => 'PC-NOTTE', 'Type' => 'unlock', 'Time' => '2026-09-16T22:00:00+00:00', 'EventId' => 4801, 'Source' => 'Security', 'Channel' => 'security', 'User' => 'mario'],
         ]);
-        $zabbix->shouldReceive('findWindowsSystemEventsForGroup')->once()->andReturn([]);
-        $zabbix->shouldReceive('findActivityHoursForGroup')->once()->andReturn([
-            '101' => ['hours' => 24.0],
+        $zabbix->shouldReceive('findWindowsSystemEventsForGroup')->once()->andReturn([
+            ['Computer' => 'PC-NOTTE', 'Type' => 'boot', 'Time' => '2026-09-16T00:00:00+00:00', 'EventId' => 6005, 'Source' => 'EventLog'],
         ]);
+        $zabbix->shouldReceive('findActivityHoursForGroup')->once()->andReturn([]);
 
         $report = (new ZabbixNativePcReportBuilder($zabbix))->build(
             $customer->fresh('sites'),
-            Carbon::parse('2026-09-01'),
-            Carbon::parse('2026-09-30'),
+            Carbon::parse('2026-09-16'),
+            Carbon::parse('2026-09-16'),
         );
 
-        // 24h accese - 8h bloccate = 16h sbloccate (non 24h - 15 minuti).
+        // 24h accese (nessuno spegnimento) - 8h bloccate = 16h sbloccate (non 24h - 15 minuti).
         $this->assertSame(16.0, $report['pcs'][0]['active_unlocked_hours']);
     }
 
@@ -575,13 +575,13 @@ class ZabbixNativePcReportBuilderTest extends TestCase
             ['Computer' => 'PC-GIORNI', 'Type' => 'lock', 'Time' => '2026-09-01T22:00:00+00:00', 'EventId' => 4800, 'Source' => 'Security', 'Channel' => 'security', 'User' => 'mario'],
             ['Computer' => 'PC-GIORNI', 'Type' => 'unlock', 'Time' => '2026-09-02T06:00:00+00:00', 'EventId' => 4801, 'Source' => 'Security', 'Channel' => 'security', 'User' => 'mario'],
         ]);
-        $zabbix->shouldReceive('findWindowsSystemEventsForGroup')->once()->andReturn([]);
-        $zabbix->shouldReceive('findActivityHoursForGroup')->once()->andReturn([
+        $zabbix->shouldReceive('findWindowsSystemEventsForGroup')->once()->andReturn([
+            ['Computer' => 'PC-GIORNI', 'Type' => 'boot', 'Time' => '2026-09-01T00:00:00+00:00', 'EventId' => 6005, 'Source' => 'EventLog'],
             // Il 3 settembre il PC è stato spento 5h (12:00-17:00).
-            '101' => ['hours' => 67.0, 'intervals' => [
-                ['started_at' => '2026-09-03T12:00:00+00:00', 'minutes' => 300],
-            ]],
+            ['Computer' => 'PC-GIORNI', 'Type' => 'shutdown', 'Time' => '2026-09-03T12:00:00+00:00', 'EventId' => 6006, 'Source' => 'EventLog'],
+            ['Computer' => 'PC-GIORNI', 'Type' => 'boot', 'Time' => '2026-09-03T17:00:00+00:00', 'EventId' => 6005, 'Source' => 'EventLog'],
         ]);
+        $zabbix->shouldReceive('findActivityHoursForGroup')->once()->andReturn([]);
 
         $report = (new ZabbixNativePcReportBuilder($zabbix))->build(
             $customer->fresh('sites'),
@@ -620,10 +620,10 @@ class ZabbixNativePcReportBuilderTest extends TestCase
             ['hostid' => '101', 'host' => 'PC-MESE-IN-CORSO', 'name' => 'PC-MESE-IN-CORSO', 'is_network_device' => false, 'metrics' => []],
         ]);
         $zabbix->shouldReceive('findWindowsSessionEventsForGroup')->once()->andReturn([]);
-        $zabbix->shouldReceive('findWindowsSystemEventsForGroup')->once()->andReturn([]);
-        $zabbix->shouldReceive('findActivityHoursForGroup')->once()->andReturn([
-            '101' => ['hours' => 400.0, 'intervals' => []],
+        $zabbix->shouldReceive('findWindowsSystemEventsForGroup')->once()->andReturn([
+            ['Computer' => 'PC-MESE-IN-CORSO', 'Type' => 'boot', 'Time' => '2026-09-01T00:00:00+00:00', 'EventId' => 6005, 'Source' => 'EventLog'],
         ]);
+        $zabbix->shouldReceive('findActivityHoursForGroup')->once()->andReturn([]);
 
         $report = (new ZabbixNativePcReportBuilder($zabbix))->build(
             $customer->fresh('sites'),
