@@ -90,17 +90,40 @@ class MonitoringReportsControllerTest extends TestCase
                     'logouts' => ['forced_count' => 1, 'voluntary_count' => 0, 'items' => []],
                 ]],
             ],
-            'html' => '<h1>Report PC Zabbix</h1>',
+            'html' => '<div class="wf-report"><h2>Riepilogo PC</h2><p>PC-01</p></div>',
         ]);
 
         $this->actingAs($user)
             ->get(route('monitoring-reports.show', [$customer, $report]))
             ->assertOk()
+            ->assertSee('Anteprima report')
             ->assertSee('PC-01')
             ->assertSee('Dato non configurato')
             ->assertSee('Dato parziale')
             ->assertSee('1 forzati')
             ->assertDontSee('Anteprima HTML');
+    }
+
+    public function test_report_preview_renders_the_sendable_html(): void
+    {
+        $user = User::factory()->create();
+        $user->givePermissionTo('monitoring_reports.view');
+        $customer = Customer::factory()->create();
+        $report = MonitoringReport::create([
+            'customer_id' => $customer->id,
+            'period_start' => '2026-09-01',
+            'period_end' => '2026-09-30',
+            'status' => 'draft',
+            'content' => ['totals' => ['pcs' => 1], 'pcs' => []],
+            'html' => '<div class="wf-report"><h2>Riepilogo PC</h2><table><tr><td>PC-01</td></tr></table></div>',
+        ]);
+
+        $this->actingAs($user)
+            ->get(route('monitoring-reports.preview', [$customer, $report]))
+            ->assertOk()
+            ->assertSee('Chiudi anteprima')
+            ->assertSee('Riepilogo PC')
+            ->assertSee('PC-01');
     }
 
     public function test_client_page_links_to_zabbix_reports_for_authorized_users(): void

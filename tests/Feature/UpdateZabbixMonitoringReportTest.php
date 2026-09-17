@@ -38,12 +38,17 @@ class UpdateZabbixMonitoringReportTest extends TestCase
             'totals' => ['pcs' => 1, 'forced_logouts' => 1, 'voluntary_logouts' => 0],
             'pcs' => [[
                 'technical_hostname' => 'PC-01',
+                'ip_dns' => '192.168.1.10',
                 'habitual_user' => 'mario',
                 'score' => 4,
                 'updates' => ['status' => 'unknown'],
-                'network' => ['negotiated_speed' => '1,0 Gbps'],
+                'network' => ['status' => 'yellow', 'negotiated_speed' => '100 Mbps', 'detail' => 'Il link e coerente con il limite della scheda di rete installata.'],
                 'active_unlocked_hours' => 40.0,
                 'logouts' => ['forced_count' => 1, 'voluntary_count' => 0],
+                'raw' => [
+                    'metrics' => ['disk_free_percent' => 83.5, 'ram_used_percent' => 23.8, 'cpu_used_percent' => 19.0],
+                    'activity' => ['daily_average' => 1.9, 'cycles' => 1],
+                ],
             ]],
         ]);
 
@@ -59,9 +64,12 @@ class UpdateZabbixMonitoringReportTest extends TestCase
         $this->assertSame($approvedBy->id, $report->approved_by);
         $this->assertSame($preparedBy->id, $report->prepared_by);
         $this->assertSame('zabbix_native_pc_report', $report->content['type']);
+        $this->assertStringContainsString('Riepilogo PC', $report->html);
+        $this->assertStringContainsString('Salute PC', $report->html);
+        $this->assertStringContainsString('DESCRIZIONE STATO', $report->html);
         $this->assertStringContainsString('PC-01', $report->html);
-        $this->assertStringContainsString('Dato non configurato', $report->html);
-        $this->assertStringNotContainsString('N/D', $report->html);
+        $this->assertStringContainsString('192.168.1.10', $report->html);
+        $this->assertStringContainsString('Da monitorare', $report->html);
         $this->assertSame('zabbix_native', $report->source_data['source']);
     }
 }

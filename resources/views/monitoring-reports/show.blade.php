@@ -50,6 +50,10 @@
                 <p class="mt-1 text-sm text-ink-500">
                     Generato il {{ $report->prepared_at?->format('d/m/Y H:i') ?? '-' }} · stato {{ $report->status }}
                 </p>
+                <a href="{{ route('monitoring-reports.preview', [$customer, $report]) }}" class="mt-4 inline-flex items-center gap-2 rounded-xl bg-brand-600 px-4 py-2 text-sm font-semibold text-white shadow-sm transition hover:bg-brand-700">
+                    <svg viewBox="0 0 24 24" fill="none" class="h-4 w-4"><path d="M2.5 12s3.5-6 9.5-6 9.5 6 9.5 6-3.5 6-9.5 6-9.5-6-9.5-6Z" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/><path d="M12 15.2a3.2 3.2 0 1 0 0-6.4 3.2 3.2 0 0 0 0 6.4Z" stroke="currentColor" stroke-width="1.8"/></svg>
+                    Anteprima report
+                </a>
             </div>
             <div class="grid grid-cols-3 gap-3 text-center">
                 <div class="rounded-xl border border-ink-100 px-4 py-3">

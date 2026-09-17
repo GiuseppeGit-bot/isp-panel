@@ -161,6 +161,10 @@ Route::middleware(['auth', 'verified'])->group(function () {
         ->middleware('permission:monitoring_reports.edit')
         ->name('monitoring-reports.store');
 
+    Route::get('/clients/{customer}/monitoring-reports/{monitoringReport}/preview', [MonitoringReportsController::class, 'preview'])
+        ->middleware('permission:monitoring_reports.view')
+        ->name('monitoring-reports.preview');
+
     Route::get('/clients/{customer}/monitoring-reports/{monitoringReport}', [MonitoringReportsController::class, 'show'])
         ->middleware('permission:monitoring_reports.view')
         ->name('monitoring-reports.show');

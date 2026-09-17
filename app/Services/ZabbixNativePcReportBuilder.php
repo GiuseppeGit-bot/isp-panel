@@ -45,6 +45,7 @@ class ZabbixNativePcReportBuilder
                     'site_name' => $site->name,
                     'host_id' => $hostId,
                     'technical_hostname' => $hostname,
+                    'ip_dns' => $this->hostAddress($host),
                     'habitual_user' => $this->habitualUser($events),
                     'score' => $this->score($metrics, $events, $activityHours[$hostId] ?? null),
                     'updates' => [
@@ -74,6 +75,23 @@ class ZabbixNativePcReportBuilder
                 'voluntary_logouts' => array_sum(array_map(fn (array $pc): int => $pc['logouts']['voluntary_count'], $pcs)),
             ],
         ];
+    }
+
+    /**
+     * @param  array<string, mixed>  $host
+     */
+    private function hostAddress(array $host): ?string
+    {
+        $interface = collect($host['interfaces'] ?? [])
+            ->first(fn (array $interface): bool => filled($interface['ip'] ?? null) || filled($interface['dns'] ?? null));
+
+        if (! is_array($interface)) {
+            return null;
+        }
+
+        return filled($interface['ip'] ?? null)
+            ? (string) $interface['ip']
+            : (string) $interface['dns'];
     }
 
     private function habitualUser(iterable $events): ?string

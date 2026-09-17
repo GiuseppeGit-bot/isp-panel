@@ -55,4 +55,14 @@ class MonitoringReportsController extends Controller
             'report' => $monitoringReport,
         ]);
     }
+
+    public function preview(Customer $customer, MonitoringReport $monitoringReport): View
+    {
+        abort_unless($monitoringReport->customer_id === $customer->id, 404);
+
+        return view('monitoring-reports.preview', [
+            'customer' => $customer,
+            'report' => $monitoringReport,
+        ]);
+    }
 }

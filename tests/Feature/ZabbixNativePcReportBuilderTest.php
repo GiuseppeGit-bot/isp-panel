@@ -31,6 +31,7 @@ class ZabbixNativePcReportBuilderTest extends TestCase
                 'host' => 'PC-01',
                 'name' => 'PC-01',
                 'is_network_device' => false,
+                'interfaces' => [['ip' => '192.168.1.10', 'dns' => '']],
                 'metrics' => ['network_speed' => '100 Mbps'],
             ],
         ]);
@@ -54,6 +55,7 @@ class ZabbixNativePcReportBuilderTest extends TestCase
         $this->assertSame(1, $report['totals']['pcs']);
         $this->assertSame(1, $report['totals']['forced_logouts']);
         $this->assertSame('PC-01', $report['pcs'][0]['technical_hostname']);
+        $this->assertSame('192.168.1.10', $report['pcs'][0]['ip_dns']);
         $this->assertSame('mario', $report['pcs'][0]['habitual_user']);
         $this->assertSame('yellow', $report['pcs'][0]['network']['status']);
         $this->assertSame(1, $report['pcs'][0]['logouts']['forced_count']);
