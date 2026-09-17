@@ -9,7 +9,6 @@ use App\Models\UcmExtension;
 use App\Services\UcmApiService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
-use Illuminate\Validation\Rule;
 use Illuminate\View\View;
 
 /**
@@ -41,12 +40,11 @@ class CustomerSiteUcmController extends Controller
     }
 
     /**
-     * Pagina di collegamento interno -> PC: mostra fianco a fianco gli
-     * interni VERI letti dal centralino (UcmApiService::listExtensions,
-     * con l'IP del telefono registrato per riconoscere la postazione) e i
-     * PC noti del cliente, con la mappatura già salvata pre-selezionata.
-     * Nessun collegamento automatico - la persona lo fa una volta,
-     * modificabile sempre dopo.
+     * Pagina di collegamento interno -> dipendente: mostra fianco a fianco
+     * gli interni VERI letti dal centralino (UcmApiService::listExtensions,
+     * con l'IP del telefono registrato per riconoscere la postazione) e la
+     * mappatura già salvata pre-selezionata. Nessun collegamento
+     * automatico - la persona lo fa una volta, modificabile sempre dopo.
      */
     public function extensions(UcmApiService $ucm, Customer $customer, CustomerSite $site): View
     {
@@ -54,14 +52,12 @@ class CustomerSiteUcmController extends Controller
 
         $liveExtensions = $ucm->listExtensions($site);
         $mapped = $site->ucmExtensions()->get()->keyBy('extension');
-        $machines = $customer->machines()->orderBy('hostname')->get();
 
         return view('customer-sites.ucm-extensions', [
             'customer' => $customer,
             'site' => $site,
             'liveExtensions' => $liveExtensions,
             'mapped' => $mapped,
-            'machines' => $machines,
         ]);
     }
 
@@ -72,17 +68,6 @@ class CustomerSiteUcmController extends Controller
         $data = $request->validate([
             'extensions' => ['required', 'array'],
             'extensions.*.employee_name' => ['nullable', 'string', 'max:255'],
-            // Scoperto un solo "machines,id" durante l'audit senza filtro
-            // per cliente si limitava a esistere nella tabella, non ad
-            // appartenere a QUESTO cliente - il menu a tendina in
-            // extensions() mostra solo i PC del cliente giusto, ma una
-            // richiesta costruita a mano avrebbe potuto collegare un
-            // interno a un PC di un altro cliente.
-            'extensions.*.machine_id' => [
-                'nullable',
-                'integer',
-                Rule::exists('machines', 'id')->where('customer_id', $customer->id),
-            ],
         ]);
 
         foreach ($data['extensions'] as $extension => $row) {
@@ -100,12 +85,12 @@ class CustomerSiteUcmController extends Controller
 
             UcmExtension::query()->updateOrCreate(
                 ['customer_site_id' => $site->id, 'extension' => $extension],
-                ['employee_name' => $row['employee_name'], 'machine_id' => $row['machine_id'] ?? null],
+                ['employee_name' => $row['employee_name']],
             );
         }
 
         return redirect()
             ->route('clients.sites.ucm-extensions', [$customer, $site])
-            ->with('status', 'Collegamenti interno telefonico -> PC aggiornati.');
+            ->with('status', 'Collegamenti interno telefonico -> dipendente aggiornati.');
     }
 }

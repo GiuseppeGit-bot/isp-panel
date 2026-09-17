@@ -132,13 +132,6 @@
                     'rootOnly' => true,
                 ],
                 [
-                    'label' => 'Testi report',
-                    'icon' => 'document',
-                    'href' => route('admin.report-messages.index'),
-                    'active' => request()->routeIs('admin.report-messages.*'),
-                    'rootOnly' => true,
-                ],
-                [
                     'label' => 'Log',
                     'icon' => 'document',
                     'href' => route('system.logs.index'),

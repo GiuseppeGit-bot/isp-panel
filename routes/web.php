@@ -1,7 +1,6 @@
 <?php
 
 use App\Http\Controllers\Admin\DaneaDatabaseController;
-use App\Http\Controllers\Admin\ReportMessagesController;
 use App\Http\Controllers\Admin\RolesController;
 use App\Http\Controllers\Admin\SystemLogController;
 use App\Http\Controllers\Admin\UsersController;
@@ -9,18 +8,13 @@ use App\Http\Controllers\AssetsController;
 use App\Http\Controllers\Auth\MapController;
 use App\Http\Controllers\ClientsController;
 use App\Http\Controllers\CustomerFolderController;
-use App\Http\Controllers\CustomerMachineController;
 use App\Http\Controllers\CustomerSiteDiagnosticsController;
 use App\Http\Controllers\CustomerSiteUcmController;
 use App\Http\Controllers\DaneaController;
 use App\Http\Controllers\DashboardController;
-use App\Http\Controllers\Dev\BusinessInsightPreviewController;
 use App\Http\Controllers\DiagnosticsController;
 use App\Http\Controllers\FreeRadiusSettingsController;
 use App\Http\Controllers\InterventionReportsController;
-use App\Http\Controllers\MachineReportsController;
-use App\Http\Controllers\MonitoringReportsController;
-use App\Http\Controllers\MonitoringReportWorkflowController;
 use App\Http\Controllers\NetworkStatusController;
 use App\Http\Controllers\NotificationsController;
 use App\Http\Controllers\ProfileController;
@@ -31,15 +25,6 @@ use App\Http\Controllers\WorkOrdersController;
 use Illuminate\Support\Facades\Route;
 
 Route::get('/', fn () => redirect()->route('login'));
-
-// Preview locale del Business Insight V2 con dati fittizi (richiesto
-// esplicitamente, 14/09/2026) - FUORI dal gruppo 'auth' apposta: serve a
-// chi sviluppa il layout in locale, senza bisogno di loggarsi con un
-// utente vero. La protezione vera è dentro il controller stesso
-// (ambiente 'local' o config('services.business_insight_preview')
-// esplicito) - vedi BusinessInsightPreviewController.
-Route::get('/dev/business-insight-preview', BusinessInsightPreviewController::class)
-    ->name('dev.business-insight-preview');
 
 Route::middleware(['auth', 'verified'])->group(function () {
 
@@ -97,23 +82,6 @@ Route::middleware(['auth', 'verified'])->group(function () {
         Route::delete('/admin/roles/{role}', [RolesController::class, 'destroy'])
             ->name('admin.roles.destroy');
 
-        Route::get('/admin/report-messages', [ReportMessagesController::class, 'index'])
-            ->name('admin.report-messages.index');
-
-        // Prima della rotta jolly {key} sotto (pattern '.*'): altrimenti
-        // "reset-all" verrebbe interpretato come una chiave qualunque
-        // invece di far scattare questa azione dedicata.
-        Route::delete('/admin/report-messages/reset-all', [ReportMessagesController::class, 'resetAll'])
-            ->name('admin.report-messages.reset-all');
-
-        Route::put('/admin/report-messages/{key}', [ReportMessagesController::class, 'update'])
-            ->where('key', '.*')
-            ->name('admin.report-messages.update');
-
-        Route::delete('/admin/report-messages/{key}', [ReportMessagesController::class, 'reset'])
-            ->where('key', '.*')
-            ->name('admin.report-messages.reset');
-
         Route::get('/system/logs', [SystemLogController::class, 'index'])
             ->name('system.logs.index');
 
@@ -148,42 +116,6 @@ Route::middleware(['auth', 'verified'])->group(function () {
     Route::put('/clients/{customer}', [ClientsController::class, 'update'])
         ->middleware('permission:clients.edit')
         ->name('clients.update');
-
-    Route::post('/clients/{customer}/machines', [CustomerMachineController::class, 'store'])
-        ->middleware('permission:clients.edit')
-        ->name('clients.machines.store');
-
-    Route::patch('/clients/{customer}/machines/{machine}/token', [CustomerMachineController::class, 'regenerateToken'])
-        ->middleware('permission:clients.edit')
-        ->name('clients.machines.token');
-
-    Route::delete('/clients/{customer}/machines/{machine}', [CustomerMachineController::class, 'revoke'])
-        ->middleware('permission:clients.edit')
-        ->name('clients.machines.revoke');
-
-    Route::post('/clients/{customer}/machines/{machine}/request-full-check', [CustomerMachineController::class, 'requestFullCheck'])
-        ->middleware('permission:clients.edit')
-        ->name('clients.machines.request-full-check');
-
-    Route::post('/clients/{customer}/machines/request-full-check-all', [CustomerMachineController::class, 'requestFullCheckAll'])
-        ->middleware('permission:clients.edit')
-        ->name('clients.machines.request-full-check-all');
-
-    Route::patch('/clients/{customer}/machines/{machine}/assigned-user', [CustomerMachineController::class, 'updateAssignedUser'])
-        ->middleware('permission:clients.edit')
-        ->name('clients.machines.assigned-user');
-
-    Route::post('/clients/{customer}/agent-enrollment-token/regenerate', [CustomerMachineController::class, 'regenerateEnrollmentToken'])
-        ->middleware('permission:clients.edit')
-        ->name('clients.agent-enrollment-token.regenerate');
-
-    Route::get('/clients/{customer}/machines/{machine}/reports/{report}', [MachineReportsController::class, 'show'])
-        ->middleware('permission:clients.view')
-        ->name('clients.machines.reports.show');
-
-    Route::get('/clients/{customer}/machines/{machine}/reports/{report}/html', [MachineReportsController::class, 'downloadHtml'])
-        ->middleware('permission:clients.view')
-        ->name('clients.machines.reports.html');
 
     Route::patch('/clients/{customer}/sites/{site}/diagnostics', [CustomerSiteDiagnosticsController::class, 'update'])
         ->middleware('permission:clients.edit')
@@ -281,44 +213,6 @@ Route::middleware(['auth', 'verified'])->group(function () {
     Route::get('/clients/{customer}/diagnostics', [DiagnosticsController::class, 'show'])
         ->middleware('permission:diagnostics.view')
         ->name('diagnostics.show');
-
-    Route::get('/monitoring-reports/{monitoringReport}', [MonitoringReportsController::class, 'show'])
-        ->middleware('permission:monitoring_reports.view')
-        ->name('monitoring-reports.show');
-
-    Route::get('/monitoring-reports/{monitoringReport}/print', [MonitoringReportsController::class, 'print'])
-        ->middleware('permission:monitoring_reports.view')
-        ->name('monitoring-reports.print');
-
-    Route::delete('/monitoring-reports/{monitoringReport}', [MonitoringReportsController::class, 'destroy'])
-        ->middleware('permission:monitoring_reports.delete')
-        ->name('monitoring-reports.destroy');
-
-    Route::post('/monitoring-reports/{monitoringReport}/regenerate', [MonitoringReportsController::class, 'regenerate'])
-        ->middleware('permission:monitoring_reports.delete')
-        ->name('monitoring-reports.regenerate');
-
-    // Stessa azione dietro due permessi: creare l'archivio (zip + cancella i
-    // dati grezzi) richiede lo stesso permesso della cancellazione, dato che
-    // implica proprio quello (solo sui dati sorgente, mai sul report finale).
-    Route::post('/monitoring-reports/{monitoringReport}/archive-raw-data', [MonitoringReportsController::class, 'archiveRawData'])
-        ->middleware('permission:monitoring_reports.delete')
-        ->name('monitoring-reports.archive-raw-data');
-
-    Route::get('/monitoring-reports/{monitoringReport}/raw-data-archive', [MonitoringReportsController::class, 'downloadRawDataArchive'])
-        ->middleware('permission:monitoring_reports.delete')
-        ->name('monitoring-reports.raw-data-archive');
-
-    Route::post('/monitoring-reports/{monitoringReport}/workflow/{transition}', [MonitoringReportWorkflowController::class, 'update'])
-        ->name('monitoring-reports.workflow');
-
-    // Stessa idea di 'workflow' sopra: nessun middleware permission: qui,
-    // il permesso lo decide UpdateReportCustomerSettingsRequest::authorize()
-    // - servono ENTRAMBI clients.edit E monitoring_reports.view (il cliente
-    // resta l'owner del dato, ma si modifica solo da chi può anche vedere
-    // il report), un singolo middleware non potrebbe esprimere l'AND.
-    Route::patch('/monitoring-reports/{monitoringReport}/customer-settings', [MonitoringReportsController::class, 'updateCustomerSettings'])
-        ->name('monitoring-reports.customer-settings');
 
     Route::post('/system-alerts/{systemAlert}/work-order', [SystemAlertWorkOrderController::class, 'store'])
         ->name('system-alerts.work-order');

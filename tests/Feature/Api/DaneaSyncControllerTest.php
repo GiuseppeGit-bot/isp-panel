@@ -2,6 +2,7 @@
 
 namespace Tests\Feature\Api;
 
+use App\Actions\SyncDaneaCustomers;
 use App\Models\Customer;
 use App\Models\CustomerSite;
 use App\Models\DaneaCustomerContact;
@@ -71,7 +72,7 @@ class DaneaSyncControllerTest extends TestCase
      */
     public function test_an_unexpected_failure_returns_a_clean_json_error_instead_of_a_crash(): void
     {
-        $this->mock(\App\Actions\SyncDaneaCustomers::class, function ($mock): void {
+        $this->mock(SyncDaneaCustomers::class, function ($mock): void {
             $mock->shouldReceive('execute')->andThrow(new \RuntimeException('Connessione al database persa'));
         });
 
@@ -250,7 +251,6 @@ class DaneaSyncControllerTest extends TestCase
             'danea_code' => '00042',
             'name' => 'Vecchio nome',
             'status' => 'suspended',
-            'audit_zabbix_enabled' => true,
         ]);
 
         $this->withHeaders($this->authHeaders())
@@ -264,7 +264,6 @@ class DaneaSyncControllerTest extends TestCase
         $customer = Customer::query()->where('danea_code', '00042')->firstOrFail();
         $this->assertSame('Nuovo nome Danea', $customer->name);
         $this->assertSame('suspended', $customer->status);
-        $this->assertTrue($customer->audit_zabbix_enabled);
     }
 
     public function test_customer_with_no_in_extra1_is_rejected_from_import_rows(): void

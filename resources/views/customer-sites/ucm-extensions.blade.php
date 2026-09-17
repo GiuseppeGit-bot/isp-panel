@@ -1,15 +1,14 @@
 @extends('layouts.app')
 
-@section('title', 'Interni telefonici → PC')
+@section('title', 'Interni telefonici → dipendente')
 
 @section('content')
     <div class="mb-5">
         <a href="{{ route('clients.show', $customer) }}" class="text-sm font-medium text-brand-600 hover:underline">← Torna a {{ $customer->name }}</a>
-        <h1 class="mt-2 text-2xl font-semibold text-ink-900">Interni telefonici → PC: {{ $site->name }}</h1>
+        <h1 class="mt-2 text-2xl font-semibold text-ink-900">Interni telefonici → dipendente: {{ $site->name }}</h1>
         <p class="mt-1 text-sm text-ink-500">
             A sinistra gli interni letti in questo momento dal centralino (con l'IP del telefono registrato, utile
-            per riconoscere la postazione). Collega ognuno a un dipendente e, se lo sai, al suo PC monitorato -
-            si può sempre modificare dopo.
+            per riconoscere la postazione). Collega ognuno a un dipendente - si può sempre modificare dopo.
         </p>
     </div>
 
@@ -33,7 +32,6 @@
                                 <th class="px-4 py-3">IP telefono</th>
                                 <th class="px-4 py-3">Stato</th>
                                 <th class="px-4 py-3">Dipendente</th>
-                                <th class="px-4 py-3">PC (facoltativo)</th>
                             </tr>
                         </thead>
                         <tbody class="divide-y divide-ink-100">
@@ -58,19 +56,6 @@
                                             placeholder="Es. Mario Rossi"
                                             class="w-full rounded-lg border border-ink-200 px-2.5 py-1.5 text-sm text-ink-800 placeholder:text-ink-400 transition focus:border-brand-400 focus:outline-none focus:ring-4 focus:ring-brand-100"
                                         />
-                                    </td>
-                                    <td class="px-4 py-3">
-                                        <select
-                                            name="extensions[{{ $extension }}][machine_id]"
-                                            class="w-full rounded-lg border border-ink-200 px-2.5 py-1.5 text-sm text-ink-800 transition focus:border-brand-400 focus:outline-none focus:ring-4 focus:ring-brand-100"
-                                        >
-                                            <option value="">— non collegato —</option>
-                                            @foreach ($machines as $machine)
-                                                <option value="{{ $machine->id }}" @selected(old("extensions.$extension.machine_id", $existing?->machine_id) == $machine->id)>
-                                                    {{ $machine->hostname ?: $machine->machine_id }}
-                                                </option>
-                                            @endforeach
-                                        </select>
                                     </td>
                                 </tr>
                             @endforeach

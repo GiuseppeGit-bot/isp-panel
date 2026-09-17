@@ -4,7 +4,6 @@ namespace Tests\Feature;
 
 use App\Models\Customer;
 use App\Models\CustomerSite;
-use App\Models\Machine;
 use App\Models\UcmExtension;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -69,14 +68,13 @@ class CustomerSiteUcmControllerTest extends TestCase
         $this->assertSame('password-segreta', $site->fresh()->ucm_password);
     }
 
-    public function test_extensions_page_shows_live_extensions_next_to_known_machines(): void
+    public function test_extensions_page_shows_live_extensions(): void
     {
         $admin = User::factory()->create(['role' => 'root']);
         $customer = Customer::factory()->create();
         $site = CustomerSite::factory()->for($customer)->create([
             'ucm_url' => '10.88.88.23', 'ucm_api_port' => 8089, 'ucm_username' => 'api', 'ucm_password' => 'secret',
         ]);
-        Machine::query()->create(['customer_id' => $customer->id, 'machine_id' => 'pc-mario', 'hostname' => 'PC-MARIO']);
 
         Http::fake(fn ($request) => match (true) {
             str_contains($request->body(), '"challenge"') => Http::response(['response' => ['challenge' => '123'], 'status' => 0]),
@@ -92,7 +90,6 @@ class CustomerSiteUcmControllerTest extends TestCase
         $response->assertOk();
         $response->assertSee('201');
         $response->assertSee('Mario Rossi');
-        $response->assertSee('PC-MARIO');
     }
 
     public function test_saving_extensions_creates_and_updates_the_mapping(): void
@@ -100,12 +97,11 @@ class CustomerSiteUcmControllerTest extends TestCase
         $admin = User::factory()->create(['role' => 'root']);
         $customer = Customer::factory()->create();
         $site = CustomerSite::factory()->for($customer)->create();
-        $machine = Machine::query()->create(['customer_id' => $customer->id, 'machine_id' => 'pc-mario', 'hostname' => 'PC-MARIO']);
 
         $this->actingAs($admin)->post(route('clients.sites.ucm-extensions.update', [$customer, $site]), [
             'extensions' => [
-                '201' => ['employee_name' => 'Mario Rossi', 'machine_id' => $machine->id],
-                '202' => ['employee_name' => '', 'machine_id' => null],
+                '201' => ['employee_name' => 'Mario Rossi'],
+                '202' => ['employee_name' => ''],
             ],
         ]);
 
@@ -113,7 +109,6 @@ class CustomerSiteUcmControllerTest extends TestCase
             'customer_site_id' => $site->id,
             'extension' => '201',
             'employee_name' => 'Mario Rossi',
-            'machine_id' => $machine->id,
         ]);
         // Un interno senza nome dipendente non va salvato come mappatura.
         $this->assertDatabaseMissing('ucm_extensions', ['customer_site_id' => $site->id, 'extension' => '202']);
@@ -127,34 +122,9 @@ class CustomerSiteUcmControllerTest extends TestCase
         UcmExtension::query()->create(['customer_site_id' => $site->id, 'extension' => '201', 'employee_name' => 'Mario Rossi']);
 
         $this->actingAs($admin)->post(route('clients.sites.ucm-extensions.update', [$customer, $site]), [
-            'extensions' => ['201' => ['employee_name' => '', 'machine_id' => null]],
+            'extensions' => ['201' => ['employee_name' => '']],
         ]);
 
-        $this->assertDatabaseMissing('ucm_extensions', ['customer_site_id' => $site->id, 'extension' => '201']);
-    }
-
-    /**
-     * Il menu a tendina in extensions() mostra solo i PC del cliente
-     * giusto, ma senza un vincolo lato server una richiesta costruita a
-     * mano poteva comunque collegare un interno al PC di un ALTRO
-     * cliente - vedi la Rule::exists(...)->where('customer_id', ...) in
-     * CustomerSiteUcmController::updateExtensions().
-     */
-    public function test_cannot_map_an_extension_to_a_machine_belonging_to_another_customer(): void
-    {
-        $admin = User::factory()->create(['role' => 'root']);
-        $customer = Customer::factory()->create();
-        $site = CustomerSite::factory()->for($customer)->create();
-        $otherCustomer = Customer::factory()->create();
-        $foreignMachine = Machine::query()->create(['customer_id' => $otherCustomer->id, 'machine_id' => 'pc-altro', 'hostname' => 'PC-ALTRO']);
-
-        $response = $this->actingAs($admin)->post(route('clients.sites.ucm-extensions.update', [$customer, $site]), [
-            'extensions' => [
-                '201' => ['employee_name' => 'Mario Rossi', 'machine_id' => $foreignMachine->id],
-            ],
-        ]);
-
-        $response->assertSessionHasErrors('extensions.201.machine_id');
         $this->assertDatabaseMissing('ucm_extensions', ['customer_site_id' => $site->id, 'extension' => '201']);
     }
 }

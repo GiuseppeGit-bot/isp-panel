@@ -25,15 +25,4 @@ class UcmExtension extends Model
     {
         return $this->belongsTo(CustomerSite::class);
     }
-
-    /**
-     * Il PC di questa persona, se sappiamo qual è (facoltativo, impostato
-     * a mano - nessun modo automatico di dedurre quale PC ha il telefono
-     * collegato). Null non è un errore, è il caso normale finché non
-     * viene mappato.
-     */
-    public function machine(): BelongsTo
-    {
-        return $this->belongsTo(Machine::class);
-    }
 }

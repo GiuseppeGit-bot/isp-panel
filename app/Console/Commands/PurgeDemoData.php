@@ -41,7 +41,6 @@ class PurgeDemoData extends Command
         'asset_profiles',
         'intervention_reports',
         'documents',
-        'audit_reports',
         'work_orders',
         'customer_sites',
         'customers',
@@ -75,11 +74,9 @@ class PurgeDemoData extends Command
         Schema::enableForeignKeyConstraints();
 
         // I file generati restano su disco anche se la riga nel database
-        // sparisce: li rimuoviamo per non lasciare file orfani. "reports/"
-        // sono i PDF dei rapporti di intervento tecnico, "audit_reports/"
-        // gli HTML/PDF ricevuti dal bot Audit Centralizzato.
+        // sparisce: li rimuoviamo per non lasciare file orfani ("reports/"
+        // sono i PDF dei rapporti di intervento tecnico).
         Storage::disk('local')->deleteDirectory('reports');
-        Storage::disk('local')->deleteDirectory('audit_reports');
 
         $this->newLine();
         $this->info('Fatto: il database è vuoto e pronto per l\'uso reale.');

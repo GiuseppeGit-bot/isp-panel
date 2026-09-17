@@ -18,11 +18,6 @@ return new class extends Migration
             // Nome libero, non un utente del gestionale: il dipendente al
             // telefono non ha (quasi mai) un account qui dentro.
             $table->string('employee_name');
-            // Facoltativo: se sappiamo su quale PC del monitoraggio siede
-            // questa persona, colleghiamo il dato telefonico a quel PC nel
-            // report - nessun modo automatico di saperlo (vedi
-            // UcmApiService), va impostato a mano qui.
-            $table->foreignId('machine_id')->nullable()->constrained()->nullOnDelete();
             $table->timestamps();
 
             $table->unique(['customer_site_id', 'extension']);

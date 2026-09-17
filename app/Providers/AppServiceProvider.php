@@ -2,17 +2,11 @@
 
 namespace App\Providers;
 
-use App\Models\AuditReport;
 use App\Models\Customer;
 use App\Models\CustomerSite;
-use App\Models\Machine;
-use App\Models\MachineReport;
 use App\Models\User;
-use App\Observers\AuditReportObserver;
 use App\Observers\CustomerObserver;
 use App\Observers\CustomerSiteObserver;
-use App\Observers\MachineObserver;
-use App\Observers\MachineReportObserver;
 use Illuminate\Database\Connection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
@@ -42,13 +36,6 @@ class AppServiceProvider extends ServiceProvider
         // Sincronizza ogni cliente come Organizzazione su Zammad (ticketing)
         // - vedi CustomerObserver/ZammadApiService.
         Customer::observe(CustomerObserver::class);
-
-        // Alert nel gestionale (notifiche database, vedi SystemAlertNotification)
-        // per report macchina critici/warning, problemi Zabbix e macchine
-        // bloccate/offline - vedi i rispettivi observer per i dettagli.
-        MachineReport::observe(MachineReportObserver::class);
-        AuditReport::observe(AuditReportObserver::class);
-        Machine::observe(MachineObserver::class);
 
         // Il "root" è l'unico ruolo fisso rimasto: bypassa ogni controllo
         // di permesso/azione (Gate::allows, @can, $user->can(...), middleware

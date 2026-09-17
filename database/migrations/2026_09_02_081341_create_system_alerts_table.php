@@ -14,7 +14,6 @@ return new class extends Migration
         Schema::create('system_alerts', function (Blueprint $table) {
             $table->id();
             $table->foreignId('customer_id')->constrained()->cascadeOnDelete();
-            $table->foreignId('machine_id')->nullable()->constrained()->nullOnDelete();
             $table->nullableMorphs('source');
             $table->string('severity');
             $table->string('title');

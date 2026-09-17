@@ -14,7 +14,7 @@ class SystemAlert extends Model
     use HasFactory;
 
     protected $fillable = [
-        'customer_id', 'machine_id', 'source_type', 'source_id', 'severity',
+        'customer_id', 'source_type', 'source_id', 'severity',
         'title', 'message', 'status', 'work_order_id', 'detected_at', 'resolved_at',
     ];
 
@@ -26,11 +26,6 @@ class SystemAlert extends Model
     public function customer(): BelongsTo
     {
         return $this->belongsTo(Customer::class);
-    }
-
-    public function machine(): BelongsTo
-    {
-        return $this->belongsTo(Machine::class);
     }
 
     public function workOrder(): BelongsTo

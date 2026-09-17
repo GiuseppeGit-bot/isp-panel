@@ -7,7 +7,6 @@
     @php
         $tourSteps = [
             ['selector' => '[data-tour="client-form-anagrafica"]', 'title' => 'Anagrafica', 'text' => 'Ragione sociale, P.IVA, contatti, stato del cliente.'],
-            ['selector' => '[data-tour="client-form-audit"]', 'title' => 'Agente di monitoraggio', 'text' => 'Il bot per questo cliente: attiva solo i moduli che paga (ore, sicurezza, diagnostica di rete, OSINT).'],
         ];
     @endphp
     <x-tour-steps :steps="$tourSteps" />

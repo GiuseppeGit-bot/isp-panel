@@ -1,8 +1,6 @@
 <?php
 
-use App\Http\Middleware\AuthenticateAgentMachine;
 use App\Http\Middleware\EnsureUserIsRoot;
-use App\Http\Middleware\VerifyAuditToken;
 use App\Http\Middleware\VerifyDaneaSyncToken;
 use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\Exceptions;
@@ -19,9 +17,7 @@ return Application::configure(basePath: dirname(__DIR__))
     )
     ->withMiddleware(function (Middleware $middleware): void {
         $middleware->alias([
-            'agent.token' => AuthenticateAgentMachine::class,
             'danea.token' => VerifyDaneaSyncToken::class,
-            'audit.token' => VerifyAuditToken::class,
             'root' => EnsureUserIsRoot::class,
             'permission' => PermissionMiddleware::class,
         ]);
