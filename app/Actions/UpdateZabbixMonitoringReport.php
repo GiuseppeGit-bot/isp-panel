@@ -122,7 +122,7 @@ class UpdateZabbixMonitoringReport
 
         return new HtmlString(
             '<style>'
-            .'.wf-report{font-family:Arial,sans-serif;color:#06163a;background:#fff;padding:24px 30px}.wf-head{display:flex;justify-content:space-between;align-items:flex-start;gap:16px}.wf-eyebrow{font-size:11px;color:#25446d}.wf-title{margin:0 0 12px;color:#00509d;font-size:20px}.wf-rule{border:0;border-top:1px solid #dce5f2;margin:8px 0 18px}.summary-grid{display:grid;grid-template-columns:repeat(5,1fr);gap:6px;margin:14px 0 28px}.summary-card{border-radius:6px;padding:12px 10px;text-align:center;font-weight:700}.summary-card strong{display:block;font-size:26px;line-height:1;color:#00509d}.summary-card span{display:block;margin-top:6px;font-size:10px;text-transform:uppercase;letter-spacing:.04em}.summary-blue{background:#eaf1fb}.summary-green{background:#e7f6ed}.summary-yellow{background:#fff3d6}.summary-red{background:#fde3e0}.summary-gray{background:#ecf0f6}.status-panel{border:1px solid #d6e2f2;border-radius:8px;padding:14px 16px;margin-bottom:38px}.legend{display:flex;gap:10px;align-items:center;font-size:11px;color:#173b67}.legend i{display:inline-block;width:7px;height:7px;margin-right:3px}.pie-wrap{display:flex;justify-content:center;padding:20px 0 6px}.pie{width:170px;height:170px;border-radius:50%;background:conic-gradient(#1aa34a 0 '.$normalSlice.'%,#f2ad00 '.$normalSlice.'% '.$goodSlice.'%,#b91c1c '.$goodSlice.'% '.$criticalSlice.'%,#d8dde8 '.$criticalSlice.'% 100%);box-shadow:inset 0 0 0 2px rgba(255,255,255,.75)}.detail-head{display:flex;justify-content:space-between;align-items:center}.health-title{font-weight:700;margin:24px 0 10px}.health-summary{font-size:12px;font-weight:700;color:#4a6082}.filters{display:flex;flex-wrap:wrap;gap:7px;margin:12px 0}.filters input{border:1px solid #d6e2f2;border-radius:7px;padding:7px 10px;font-size:11px;min-width:220px}.pill{border:1px solid #d6e2f2;border-radius:999px;padding:7px 12px;font-size:11px;font-weight:700;background:#fff}.pill.active{background:#0f6fa7;color:#fff;border-color:#0f6fa7}.table-scroll{border:1px solid #cbd8ea;border-radius:6px;overflow:hidden}.health-table{width:100%;border-collapse:separate;border-spacing:0;table-layout:fixed;font-size:10.5px;line-height:1.25}.health-table th{background:#0f6fa7;color:#fff;text-align:left;padding:7px 6px;border-right:1px solid #d6e2f2}.health-table th:first-child{border-top-left-radius:6px}.health-table th:last-child{border-top-right-radius:6px;border-right:0}.health-table th:nth-child(1){width:24%}.health-table th:nth-child(2){width:8%}.health-table th:nth-child(3){width:15%}.health-table th:nth-child(4){width:17%}.health-table th:nth-child(5){width:18%}.health-table th:nth-child(6){width:18%}.health-table td{border-top:1px solid #d1dceb;border-right:1px solid #d1dceb;padding:6px;vertical-align:top;font-weight:700;word-break:break-word}.health-table td:last-child{border-right:0}.health-table tr:first-child td{border-top:0}.health-table tr:nth-child(even) td{background:#f4f7fb}.health-table small{font-size:10px;font-weight:400;color:#264365}.wf-detail-link{color:#00509d;font-weight:700;text-decoration:underline;text-underline-offset:2px}.wf-popup{display:none;position:fixed;inset:0;z-index:9999;background:rgba(5,16,36,.46);padding:24px}.wf-popup:target{display:flex;align-items:flex-start;justify-content:center}.wf-popup-panel{position:relative;margin-top:40px;width:min(720px,calc(100vw - 48px));max-height:calc(100vh - 96px);overflow:auto;border-left:4px solid #0f6fa7;border-radius:7px;background:#eaf3ff;padding:16px;color:#1d3b63;box-shadow:0 22px 60px rgba(6,22,58,.28)}.wf-popup-close{position:absolute;right:12px;top:8px;color:#31527b;text-decoration:none;font-size:22px;font-weight:700}.wf-popup-panel p{margin:8px 0;font-size:12px;font-weight:400}.mini-table{width:100%;margin-top:10px;border-collapse:separate;border-spacing:0;font-size:11px}.mini-table th{background:#0f6fa7;color:#fff;padding:7px;border-right:1px solid #d6e2f2;text-align:left}.mini-table th:first-child{border-top-left-radius:5px}.mini-table th:last-child{border-top-right-radius:5px;border-right:0}.mini-table td{border-top:1px solid #cbd8ea;border-right:1px solid #cbd8ea;padding:7px;background:#fff;font-weight:700}.mini-table td:last-child{border-right:0}.mini-table .cell-ok,.mini-table .cell-warning,.mini-table .cell-critical,.mini-table .cell-muted{font-weight:700}.wf-badge-mini{display:inline-block;border-radius:999px;padding:3px 8px;font-size:9px;text-transform:uppercase;letter-spacing:.04em}.cell-ok{background:#e6f6ed!important;color:#006b35}.cell-warning{background:#fff2cc!important;color:#946000}.cell-critical{background:#fde2e2!important;color:#a01818}.cell-muted{background:#eceff5!important;color:#33466b}@media(max-width:900px){.summary-grid{grid-template-columns:1fr 1fr}.wf-report{padding:18px}.health-table{min-width:920px}.table-scroll{overflow-x:auto}}'
+            .'.wf-report{font-family:Arial,sans-serif;color:#06163a;background:#fff;padding:24px 30px;--brand-primary:#0f6fa7}.wf-head{display:flex;justify-content:space-between;align-items:flex-start;gap:16px}.wf-eyebrow,.v2-eyebrow{font-size:11px;color:#25446d}.wf-title{margin:0 0 12px;color:#00509d;font-size:20px}.wf-rule{border:0;border-top:1px solid #dce5f2;margin:8px 0 18px}.summary-grid{display:grid;grid-template-columns:repeat(5,1fr);gap:6px;margin:14px 0 28px}.summary-card{border-radius:6px;padding:12px 10px;text-align:center;font-weight:700}.summary-card strong{display:block;font-size:26px;line-height:1;color:#00509d}.summary-card span{display:block;margin-top:6px;font-size:10px;text-transform:uppercase;letter-spacing:.04em}.summary-blue{background:#eaf1fb}.summary-green{background:#e7f6ed}.summary-yellow{background:#fff3d6}.summary-red{background:#fde3e0}.summary-gray{background:#ecf0f6}.status-panel{border:1px solid #d6e2f2;border-radius:8px;padding:14px 16px;margin-bottom:38px}.legend{display:flex;gap:10px;align-items:center;font-size:11px;color:#173b67}.legend i{display:inline-block;width:7px;height:7px;margin-right:3px}.pie-wrap{display:flex;justify-content:center;padding:20px 0 6px}.pie{width:170px;height:170px;border-radius:50%;background:conic-gradient(#1aa34a 0 '.$normalSlice.'%,#f2ad00 '.$normalSlice.'% '.$goodSlice.'%,#b91c1c '.$goodSlice.'% '.$criticalSlice.'%,#d8dde8 '.$criticalSlice.'% 100%);box-shadow:inset 0 0 0 2px rgba(255,255,255,.75)}.detail-head{display:flex;justify-content:space-between;align-items:center}.health-title{font-weight:700;margin:24px 0 10px}.health-summary{font-size:12px;font-weight:700;color:#4a6082}.filters{display:flex;flex-wrap:wrap;gap:7px;margin:12px 0}.filters input{border:1px solid #d6e2f2;border-radius:7px;padding:7px 10px;font-size:11px;min-width:220px}.pill{border:1px solid #d6e2f2;border-radius:999px;padding:7px 12px;font-size:11px;font-weight:700;background:#fff}.pill.active{background:#0f6fa7;color:#fff;border-color:#0f6fa7}.table-scroll{border:1px solid #cbd8ea;border-radius:6px;overflow:hidden}.health-table{width:100%;border-collapse:separate;border-spacing:0;table-layout:fixed;font-size:10.5px;line-height:1.25}.health-table th{background:#0f6fa7;color:#fff;text-align:left;padding:7px 6px;border-right:1px solid #d6e2f2}.health-table th:first-child{border-top-left-radius:6px}.health-table th:last-child{border-top-right-radius:6px;border-right:0}.health-table th:nth-child(1){width:24%}.health-table th:nth-child(2){width:8%}.health-table th:nth-child(3){width:15%}.health-table th:nth-child(4){width:17%}.health-table th:nth-child(5){width:18%}.health-table th:nth-child(6){width:18%}.health-table td{border-top:1px solid #d1dceb;border-right:1px solid #d1dceb;padding:6px;vertical-align:top;font-weight:700;word-break:break-word}.health-table td:last-child{border-right:0}.health-table tr:first-child td{border-top:0}.health-table tr:nth-child(even) td{background:#f4f7fb}.health-table small{font-size:10px;font-weight:400;color:#264365}.wf-detail-link,.v2-cell-detail-btn{border:0;background:transparent;color:#00509d;font:inherit;font-weight:700;cursor:pointer;padding:0;text-decoration:underline;text-underline-offset:2px}.v2-insight-popover{position:fixed;z-index:80;width:min(420px,calc(100vw - 32px));border:1px solid #cbd8ea;border-radius:14px;background:#fff;padding:16px 18px 18px;box-shadow:0 18px 55px rgba(15,42,94,.25)}.v2-insight-popover h3{margin:0 24px 6px 0;color:#171a2b;font-size:14px}.v2-insight-popover p{margin:5px 0;font-size:12px;line-height:1.4}.v2-insight-status{display:inline-block;margin:2px 0 8px;padding:2px 9px;border-radius:100px;font-size:10px;font-weight:700;letter-spacing:.02em;text-transform:uppercase}.v2-insight-status-ok{background:#e3f5ea;color:#1b7a43}.v2-insight-status-warning{background:#fdf1d8;color:#92620a}.v2-insight-status-critical{background:#fbe4e1;color:#a3241f}.v2-insight-status-info{background:#e8edf9;color:#2a4a9e}.v2-insight-close{position:absolute;top:7px;right:10px;border:0;background:transparent;color:#64748b;cursor:pointer;font-size:24px;line-height:1}.wf-template{display:none}.mini-table{width:100%;margin-top:10px;border-collapse:separate;border-spacing:0;font-size:11px}.mini-table th{background:#0f6fa7;color:#fff;padding:7px;border-right:1px solid #d6e2f2;text-align:left}.mini-table th:first-child{border-top-left-radius:5px}.mini-table th:last-child{border-top-right-radius:5px;border-right:0}.mini-table td{border-top:1px solid #cbd8ea;border-right:1px solid #cbd8ea;padding:7px;background:#fff;font-weight:700}.mini-table td:last-child{border-right:0}.wf-badge-mini{display:inline-block;border-radius:999px;padding:3px 8px;font-size:9px;text-transform:uppercase;letter-spacing:.04em}.cell-ok{background:#e6f6ed!important;color:#006b35}.cell-warning{background:#fff2cc!important;color:#946000}.cell-critical{background:#fde2e2!important;color:#a01818}.cell-muted{background:#eceff5!important;color:#33466b}@media(max-width:900px){.summary-grid{grid-template-columns:1fr 1fr}.wf-report{padding:18px}.health-table{min-width:920px}.table-scroll{overflow-x:auto}}'
             .'</style>'
             .'<div class="wf-report">'
             .'<div class="wf-head"><div><h2 class="wf-title">Riepilogo PC</h2><hr class="wf-rule"></div><span class="wf-eyebrow">Composizione tecnica del parco monitorato</span></div>'
@@ -140,7 +140,7 @@ class UpdateZabbixMonitoringReport
             .'<div class="filters"><input type="text" placeholder="Cerca per nome, stato, note..."><span class="pill active">Tutti</span><span class="pill">Da verificare</span><span class="pill">Da monitorare</span><span class="pill">Regolari</span><span class="pill">Dati non disponibili</span><span class="pill">Con note attive</span><span class="pill">Rete sotto 1 Gbps</span></div>'
             .'<div class="table-scroll"><table class="health-table"><thead><tr><th>Nome PC</th><th>Punteggio</th><th>Aggiornamenti</th><th>Velocita rete</th><th>Ore acceso e sbloccato</th><th>Logout</th></tr></thead><tbody>'
             .$rows
-            .'</tbody></table></div>'.$popupHtml.'</div>',
+            .'</tbody></table></div>'.$popupHtml.$this->insightPopover().$this->insightScript().'</div>',
         );
     }
 
@@ -178,7 +178,7 @@ class UpdateZabbixMonitoringReport
      */
     private function popupLink(string $id, string $label): string
     {
-        return '<a class="wf-detail-link" href="#'.e($id).'">'.e($label).'</a>';
+        return '<button type="button" class="v2-cell-detail-btn" data-wf-popup-id="'.e($id).'">'.e($label).'</button>';
     }
 
     /**
@@ -198,7 +198,7 @@ class UpdateZabbixMonitoringReport
         $ram = $this->metricPercent($pc, 'ram_used_percent');
         $cpu = $this->metricPercent($pc, 'cpu_used_percent');
 
-        return '<div id="'.e($id).'" class="wf-popup"><div class="wf-popup-panel"><a class="wf-popup-close" href="#">×</a>'
+        return '<div id="'.e($id).'" class="wf-template" data-wf-title="Punteggio PC" data-wf-status="'.e($status[0]).'" data-wf-severity="'.e($this->severityFromClass($status[1])).'">'
             .'<strong>• Punteggio PC</strong><br><span class="wf-badge-mini '.$status[1].'">'.e($status[0]).'</span>'
             .'<p>Il punteggio nasce dai parametri tecnici raccolti da Zabbix: stato rete, logout forzati, ore effettive, CPU, RAM e disco.</p>'
             .'<table class="mini-table"><thead><tr><th>Parametro</th><th>Valore</th><th>Esito</th></tr></thead><tbody>'
@@ -207,7 +207,7 @@ class UpdateZabbixMonitoringReport
             .$this->metricRow('Disco libero', $disk, $this->lowerIsWorseClass($disk))
             .'</tbody></table>'
             .'<p><strong>Azione:</strong> se il valore scende sotto il normale, verificare i parametri evidenziati e la nota della velocita rete/logout.</p>'
-            .'</div></div>';
+            .'</div>';
     }
 
     /**
@@ -222,14 +222,14 @@ class UpdateZabbixMonitoringReport
             : 'Dato non disponibile';
         $days = $this->periodDaysFromActivity($pc);
 
-        return '<div id="'.e($id).'" class="wf-popup"><div class="wf-popup-panel"><a class="wf-popup-close" href="#">×</a>'
+        return '<div id="'.e($id).'" class="wf-template" data-wf-title="Ore accensione · '.e($name).'" data-wf-status="Regolare" data-wf-severity="ok">'
             .'<strong>• Ore accensione · '.e($name).'</strong><br><span class="wf-badge-mini cell-ok">Regolare</span>'
             .'<p>Indica per quante ore la postazione risulta davvero usata nel periodo analizzato, esclusi sospensione, blocco schermo e logout.</p>'
             .'<table class="mini-table"><thead><tr><th>Giorni</th><th>Ore totali</th><th>Media giornaliera</th></tr></thead><tbody>'
             .'<tr><td>'.e($days).'</td><td class="cell-ok">'.e($hours).'</td><td class="cell-ok">'.e($average).'</td></tr>'
             .'</tbody></table>'
             .'<p><strong>Azione:</strong> un valore molto alto o molto basso rispetto all’atteso puo meritare una verifica.</p>'
-            .'</div></div>';
+            .'</div>';
     }
 
     /**
@@ -244,11 +244,13 @@ class UpdateZabbixMonitoringReport
             $detail = 'Nessuna anomalia di rete rilevata rispetto ai dati disponibili.';
         }
 
-        return '<div id="'.e($id).'" class="wf-popup"><div class="wf-popup-panel"><a class="wf-popup-close" href="#">×</a>'
+        $severity = str_contains((string) data_get($pc, 'network.status', ''), 'yellow') ? 'warning' : 'ok';
+
+        return '<div id="'.e($id).'" class="wf-template" data-wf-title="Velocita rete" data-wf-status="'.e($speed).'" data-wf-severity="'.e($severity).'">'
             .'<strong>• Velocita rete</strong><br><span class="wf-badge-mini cell-warning">'.$speed.'</span>'
             .'<p>'.e((string) $detail).'</p>'
             .'<p><strong>Azione:</strong> se la scheda supporta velocita superiori, verificare cavo, porta o switch.</p>'
-            .'</div></div>';
+            .'</div>';
     }
 
     /**
@@ -269,11 +271,11 @@ class UpdateZabbixMonitoringReport
                 return '<tr><td>'.e($time?->format('d/m/Y') ?? 'N/D').'</td><td>'.e($time?->format('H:i') ?? 'N/D').'</td><td class="'.$class.'">'.e($type).'</td></tr>';
             })->implode('').'</tbody></table>';
 
-        return '<div id="'.e($id).'" class="wf-popup"><div class="wf-popup-panel"><a class="wf-popup-close" href="#">×</a>'
+        return '<div id="'.e($id).'" class="wf-template" data-wf-title="Logout" data-wf-status="'.e($this->logoutLabel($pc)).'" data-wf-severity="'.($forced > 0 ? 'critical' : 'ok').'">'
             .'<strong>• Logout</strong><p>Rosso = logout forzato da WiFire/GPO. Verde = logout volontario dell’utente.</p>'
             .$detail
             .'<p><strong>Totale:</strong> '.e("{$forced} forzati / {$voluntary} volontari").'</p>'
-            .'</div></div>';
+            .'</div>';
     }
 
     /**
@@ -285,6 +287,93 @@ class UpdateZabbixMonitoringReport
         $voluntary = (int) data_get($pc, 'logouts.voluntary_count', 0);
 
         return "{$forced} forzati / {$voluntary} volontari";
+    }
+
+    private function insightPopover(): string
+    {
+        return '<aside class="v2-insight-popover" data-wf-popover hidden role="dialog" aria-live="polite">'
+            .'<button type="button" class="v2-insight-close" data-wf-popover-close aria-label="Chiudi">×</button>'
+            .'<h3 data-wf-popover-title></h3>'
+            .'<span class="v2-insight-status" data-wf-popover-status></span>'
+            .'<div data-wf-popover-body></div>'
+            .'</aside>';
+    }
+
+    private function insightScript(): string
+    {
+        return <<<'HTML'
+<script>
+(function () {
+    var report = document.currentScript.closest('.wf-report');
+    if (!report) return;
+    var popover = report.querySelector('[data-wf-popover]');
+    if (!popover) return;
+    var title = popover.querySelector('[data-wf-popover-title]');
+    var status = popover.querySelector('[data-wf-popover-status]');
+    var body = popover.querySelector('[data-wf-popover-body]');
+    var close = popover.querySelector('[data-wf-popover-close]');
+
+    function closePopover() {
+        popover.hidden = true;
+    }
+
+    function openPopover(button) {
+        var template = report.querySelector('#' + button.getAttribute('data-wf-popup-id'));
+        if (!template) return;
+
+        title.textContent = template.getAttribute('data-wf-title') || 'Dettaglio';
+        status.textContent = template.getAttribute('data-wf-status') || 'Informativo';
+        status.className = 'v2-insight-status v2-insight-status-' + (template.getAttribute('data-wf-severity') || 'info');
+        body.innerHTML = template.innerHTML;
+        popover.hidden = false;
+
+        var rect = button.getBoundingClientRect();
+        var margin = 12;
+        var width = popover.offsetWidth || 420;
+        var height = popover.offsetHeight || 260;
+        var left = Math.max(margin, Math.min(rect.left, window.innerWidth - width - margin));
+        var below = rect.bottom + 10;
+        var above = rect.top - height - 10;
+        var top = below + height + margin <= window.innerHeight ? below : Math.max(margin, above);
+
+        if (top + height + margin > window.innerHeight) {
+            top = Math.max(margin, window.innerHeight - height - margin);
+        }
+
+        popover.style.left = left + 'px';
+        popover.style.top = top + 'px';
+    }
+
+    report.addEventListener('click', function (event) {
+        var button = event.target.closest('[data-wf-popup-id]');
+        if (button) {
+            event.preventDefault();
+            openPopover(button);
+            return;
+        }
+
+        if (!event.target.closest('[data-wf-popover]')) {
+            closePopover();
+        }
+    });
+
+    close.addEventListener('click', closePopover);
+    document.addEventListener('keydown', function (event) {
+        if (event.key === 'Escape') closePopover();
+    });
+}());
+</script>
+HTML;
+    }
+
+    private function severityFromClass(string $class): string
+    {
+        return match ($class) {
+            'cell-ok' => 'ok',
+            'cell-warning' => 'warning',
+            'cell-critical' => 'critical',
+            default => 'info',
+        };
     }
 
     /**

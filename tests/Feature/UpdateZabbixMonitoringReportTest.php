@@ -75,8 +75,8 @@ class UpdateZabbixMonitoringReportTest extends TestCase
         $this->assertStringContainsString('PC-01', $report->html);
         $this->assertStringContainsString('Dato non configurato', $report->html);
         $this->assertStringContainsString('1 forzati', $report->html);
-        $this->assertStringContainsString('class="wf-popup"', $report->html);
-        $this->assertStringContainsString('href="#wf-score-0"', $report->html);
+        $this->assertStringContainsString('class="v2-insight-popover"', $report->html);
+        $this->assertStringContainsString('data-wf-popup-id="wf-score-0"', $report->html);
         $this->assertStringContainsString('CPU media', $report->html);
         $this->assertStringContainsString('RAM media', $report->html);
         $this->assertStringContainsString('Disco libero', $report->html);
@@ -84,6 +84,7 @@ class UpdateZabbixMonitoringReportTest extends TestCase
         $this->assertStringContainsString('17/09/2026', $report->html);
         $this->assertStringContainsString('17:00', $report->html);
         $this->assertStringContainsString('Forzato da WiFire', $report->html);
+        $this->assertStringNotContainsString('Assistente Wi-Fire', $report->html);
         $this->assertStringNotContainsString('IP/DNS', $report->html);
         $this->assertStringNotContainsString('DESCRIZIONE STATO', $report->html);
         $this->assertSame('zabbix_native', $report->source_data['source']);
