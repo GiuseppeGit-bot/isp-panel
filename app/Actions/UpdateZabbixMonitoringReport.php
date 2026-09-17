@@ -77,8 +77,8 @@ class UpdateZabbixMonitoringReport
 
         $rows = collect($snapshot['pcs'])
             ->map(function (array $pc): string {
-                $hostname = (string) ($pc['technical_hostname'] ?? 'PC sconosciuto');
-                $habitualUser = filled($pc['habitual_user'] ?? null) ? '<br><small>'.e((string) $pc['habitual_user']).'</small>' : '';
+                $name = filled($pc['habitual_user'] ?? null) ? (string) $pc['habitual_user'] : (string) ($pc['technical_hostname'] ?? 'PC sconosciuto');
+                $hostname = filled($pc['habitual_user'] ?? null) ? '<br><small>'.e((string) ($pc['technical_hostname'] ?? '')).'</small>' : '';
                 $score = isset($pc['score']) ? (int) $pc['score'] : null;
                 $scoreClass = match (true) {
                     $score === null => 'cell-muted',
@@ -86,18 +86,8 @@ class UpdateZabbixMonitoringReport
                     $score >= 3 => 'cell-warning',
                     default => 'cell-critical',
                 };
-                $description = match (true) {
-                    $score === null => 'Dato non disponibile',
-                    $score >= 5 => 'Stato regolare',
-                    $score >= 3 => 'Da monitorare',
-                    default => 'Da verificare',
-                };
-                $diskFree = $this->percent($pc, 'disk_free_percent');
-                $ramUsed = $this->percent($pc, 'ram_used_percent');
-                $cpuUsed = $this->percent($pc, 'cpu_used_percent');
+                $updates = ($pc['updates']['status'] ?? 'unknown') === 'unknown' ? 'Dato non configurato' : (string) $pc['updates']['status'];
                 $hours = $this->hoursLabel($pc);
-                $anomalousShutdowns = $this->anomalousShutdownsLabel($pc);
-                $windowsEvents = $this->windowsEventsLabel($pc);
                 $networkStatus = (string) ($pc['network']['status'] ?? 'unknown');
                 $networkClass = match ($networkStatus) {
                     'green' => 'cell-ok',
@@ -106,19 +96,17 @@ class UpdateZabbixMonitoringReport
                     default => 'cell-muted',
                 };
                 $networkDetail = filled($pc['network']['detail'] ?? null) ? '<br><small>'.e((string) $pc['network']['detail']).'</small>' : '';
+                $forced = (int) data_get($pc, 'logouts.forced_count', 0);
+                $voluntary = (int) data_get($pc, 'logouts.voluntary_count', 0);
+                $logoutClass = $forced > 0 ? 'cell-critical' : 'cell-ok';
 
                 return '<tr>'
-                    .'<td><strong>'.e($hostname).'</strong>'.$habitualUser.'</td>'
-                    .'<td>'.e((string) ($pc['ip_dns'] ?? 'Dato non disponibile')).'</td>'
+                    .'<td><strong>'.e($name).'</strong>'.$hostname.'</td>'
                     .'<td class="'.$scoreClass.'"><strong>'.e((string) ($score ?? '-')).'</strong></td>'
-                    .'<td class="'.$this->metricClass($diskFree, false).'">'.e($diskFree).'</td>'
-                    .'<td class="'.$this->metricClass($ramUsed, true).'">'.e($ramUsed).'</td>'
-                    .'<td class="'.$this->metricClass($cpuUsed, true).'">'.e($cpuUsed).'</td>'
-                    .'<td class="cell-ok">'.e($hours).'</td>'
-                    .'<td class="'.$this->eventClass($anomalousShutdowns).'">'.e($anomalousShutdowns).'</td>'
-                    .'<td class="'.$this->eventClass($windowsEvents).'">'.e($windowsEvents).'</td>'
+                    .'<td>'.e($updates).'</td>'
                     .'<td class="'.$networkClass.'"><strong>'.e($pc['network']['negotiated_speed'] ?? 'Dato non disponibile').'</strong>'.$networkDetail.'</td>'
-                    .'<td><a href="#">'.e($description).' · Dettaglio</a></td>'
+                    .'<td class="cell-ok">'.e($hours).'</td>'
+                    .'<td class="'.$logoutClass.'"><strong>'.e("{$forced} forzati").'</strong><br><small>'.e("{$voluntary} volontari").'</small></td>'
                     .'</tr>';
             })
             ->implode('');
@@ -140,8 +128,8 @@ class UpdateZabbixMonitoringReport
             .'<div class="detail-head"><h2 class="wf-title">Dettagli tecnici</h2><span class="wf-eyebrow">Approfondimento operativo</span></div><hr class="wf-rule">'
             .'<p class="health-title">• Salute PC ('.e((string) $total).')</p>'
             .'<p class="health-summary">'.e((string) $total).' PC totali · '.e((string) $toVerify).' da verificare · '.e((string) $toMonitor).' da monitorare · '.e((string) $regular).' regolari</p>'
-            .'<div class="filters"><input type="text" placeholder="Cerca per nome, IP, stato, note..."><span class="pill active">Tutti</span><span class="pill">Da verificare</span><span class="pill">Da monitorare</span><span class="pill">Regolari</span><span class="pill">Dati non disponibili</span><span class="pill">Con note attive</span><span class="pill">Spegnimenti anomali</span><span class="pill">Eventi Windows</span><span class="pill">Rete sotto 1 Gbps</span><span class="pill">Disco basso</span><span class="pill">RAM alta</span><span class="pill">CPU alta</span></div>'
-            .'<div class="table-scroll"><table class="health-table"><thead><tr><th>Nome</th><th>IP/DNS</th><th>Stato</th><th>Disco libero</th><th>RAM media</th><th>CPU media</th><th>Ore accensione</th><th>Spegnimenti anomali</th><th>Eventi Windows</th><th>Velocita rete</th><th>DESCRIZIONE STATO</th></tr></thead><tbody>'
+            .'<div class="filters"><input type="text" placeholder="Cerca per nome, stato, note..."><span class="pill active">Tutti</span><span class="pill">Da verificare</span><span class="pill">Da monitorare</span><span class="pill">Regolari</span><span class="pill">Dati non disponibili</span><span class="pill">Con note attive</span><span class="pill">Rete sotto 1 Gbps</span></div>'
+            .'<div class="table-scroll"><table class="health-table"><thead><tr><th>Nome PC</th><th>Punteggio</th><th>Aggiornamenti</th><th>Velocita rete</th><th>Ore acceso e sbloccato</th><th>Logout</th></tr></thead><tbody>'
             .$rows
             .'</tbody></table></div></div>',
         );
@@ -154,35 +142,6 @@ class UpdateZabbixMonitoringReport
         }
 
         return number_format(($value / $total) * 100, 2, '.', '');
-    }
-
-    /**
-     * @param  array<string, mixed>  $pc
-     */
-    private function percent(array $pc, string $metric): string
-    {
-        $value = data_get($pc, 'raw.metrics.'.$metric);
-
-        if (! is_numeric($value)) {
-            return 'Dato non disponibile';
-        }
-
-        return number_format((float) $value, 1, ',', '').'%';
-    }
-
-    private function metricClass(string $value, bool $higherIsWorse): string
-    {
-        if (! preg_match('/([0-9]+(?:[,.][0-9]+)?)/', $value, $matches)) {
-            return 'cell-muted';
-        }
-
-        $number = (float) str_replace(',', '.', $matches[1]);
-
-        if ($higherIsWorse) {
-            return $number >= 80 ? 'cell-critical' : 'cell-ok';
-        }
-
-        return $number < 20 ? 'cell-warning' : 'cell-ok';
     }
 
     /**
@@ -203,39 +162,5 @@ class UpdateZabbixMonitoringReport
         }
 
         return number_format((float) $hours, 1, ',', '').' h';
-    }
-
-    /**
-     * @param  array<string, mixed>  $pc
-     */
-    private function anomalousShutdownsLabel(array $pc): string
-    {
-        $cycles = data_get($pc, 'raw.activity.cycles');
-
-        if (is_numeric($cycles) && (int) $cycles > 0) {
-            return (string) (int) $cycles;
-        }
-
-        return 'Non rilevato al momento della scansione';
-    }
-
-    /**
-     * @param  array<string, mixed>  $pc
-     */
-    private function windowsEventsLabel(array $pc): string
-    {
-        $forced = (int) data_get($pc, 'logouts.forced_count', 0);
-        $voluntary = (int) data_get($pc, 'logouts.voluntary_count', 0);
-
-        if ($forced === 0 && $voluntary === 0) {
-            return 'Non rilevato al momento della scansione';
-        }
-
-        return "{$forced} logout forzati / {$voluntary} volontari";
-    }
-
-    private function eventClass(string $value): string
-    {
-        return $value === 'Non rilevato al momento della scansione' ? 'cell-ok' : 'cell-warning';
     }
 }

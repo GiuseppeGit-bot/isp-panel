@@ -66,10 +66,13 @@ class UpdateZabbixMonitoringReportTest extends TestCase
         $this->assertSame('zabbix_native_pc_report', $report->content['type']);
         $this->assertStringContainsString('Riepilogo PC', $report->html);
         $this->assertStringContainsString('Salute PC', $report->html);
-        $this->assertStringContainsString('DESCRIZIONE STATO', $report->html);
+        $this->assertStringContainsString('Ore acceso e sbloccato', $report->html);
+        $this->assertStringContainsString('Logout', $report->html);
         $this->assertStringContainsString('PC-01', $report->html);
-        $this->assertStringContainsString('192.168.1.10', $report->html);
-        $this->assertStringContainsString('Da monitorare', $report->html);
+        $this->assertStringContainsString('Dato non configurato', $report->html);
+        $this->assertStringContainsString('1 forzati', $report->html);
+        $this->assertStringNotContainsString('IP/DNS', $report->html);
+        $this->assertStringNotContainsString('DESCRIZIONE STATO', $report->html);
         $this->assertSame('zabbix_native', $report->source_data['source']);
     }
 }
