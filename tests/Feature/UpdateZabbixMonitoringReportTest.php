@@ -75,7 +75,8 @@ class UpdateZabbixMonitoringReportTest extends TestCase
         $this->assertStringContainsString('PC-01', $report->html);
         $this->assertStringContainsString('Dato non configurato', $report->html);
         $this->assertStringContainsString('1 forzati', $report->html);
-        $this->assertStringContainsString('<details class="wf-cell-details">', $report->html);
+        $this->assertStringContainsString('class="wf-popup"', $report->html);
+        $this->assertStringContainsString('href="#wf-score-0"', $report->html);
         $this->assertStringContainsString('CPU media', $report->html);
         $this->assertStringContainsString('RAM media', $report->html);
         $this->assertStringContainsString('Disco libero', $report->html);
