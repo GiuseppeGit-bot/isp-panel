@@ -378,31 +378,44 @@ class ZabbixNativePcReportBuilder
             ->values();
         $markers = $events
             ->where('Type', 'forced_logoff_marker')
-            ->map(fn (array $event): Carbon => Carbon::parse($event['Time']))
+            ->map(fn (array $event): array => [
+                'time' => Carbon::parse($event['Time']),
+                'event' => $event,
+            ])
             ->values();
 
-        // Solo 'logout' (Event 4647, "Disconnessione richiesta") - il
-        // segnale autoritativo di un vero logoff. 'session_end' (4634)
-        // volutamente escluso (corretto 17/09/2026, richiesto
-        // esplicitamente): nei dati reali compare molto più spesso del
-        // logout vero per motivi tecnici interni di Windows (chiusura di
-        // sessioni tecniche, non l'utente che si disconnette) - contarlo
-        // insieme a 'logout' avrebbe mostrato lo stesso logoff due volte
-        // nell'elenco e gonfiato i conteggi forzati/volontari.
-        $items = $events
-            ->where('Type', 'logout')
-            ->map(function (array $event) use ($markers): array {
-                $time = Carbon::parse($event['Time']);
-                $forced = $markers->contains(
-                    fn (Carbon $marker): bool => abs($marker->diffInSeconds($time, false)) <= 120,
-                );
+        // Il marker 999 scritto dallo script WiFire è già, da solo, il
+        // logout forzato (richiesto esplicitamente, 17/09/2026): non può
+        // dipendere dalla presenza del 4647 perché in alcuni PC Windows non
+        // lo registra/forwarda. Se esiste anche un 4647 ravvicinato, non va
+        // contato una seconda volta.
+        $forcedItems = $markers
+            ->map(fn (array $marker): array => [
+                'time' => $marker['event']['Time'],
+                'type' => 'forced',
+                'event_id' => $marker['event']['EventId'],
+            ]);
 
+        $voluntaryItems = $events
+            ->where('Type', 'logout')
+            ->reject(function (array $event) use ($markers): bool {
+                $time = Carbon::parse($event['Time']);
+
+                return $markers->contains(
+                    fn (array $marker): bool => abs($marker['time']->diffInSeconds($time, false)) <= 120,
+                );
+            })
+            ->map(function (array $event): array {
                 return [
                     'time' => $event['Time'],
-                    'type' => $forced ? 'forced' : 'voluntary',
+                    'type' => 'voluntary',
                     'event_id' => $event['EventId'],
                 ];
-            })
+            });
+
+        $items = $forcedItems
+            ->concat($voluntaryItems)
+            ->sortBy('time')
             ->values()
             ->all();
 

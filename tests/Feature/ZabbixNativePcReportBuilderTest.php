@@ -245,6 +245,43 @@ class ZabbixNativePcReportBuilderTest extends TestCase
         $this->assertSame(0, $logouts['voluntary_count']);
     }
 
+    public function test_a_wifire_marker_without_windows_logout_event_still_counts_as_forced_logout(): void
+    {
+        $customer = Customer::factory()->create();
+        $site = CustomerSite::factory()->for($customer)->create([
+            'zabbix_url' => 'http://zabbix.internal/api_jsonrpc.php',
+            'zabbix_host_group' => 'Cliente',
+        ]);
+
+        $zabbix = Mockery::mock(ZabbixApiService::class);
+        $zabbix->shouldReceive('findAllHostsInGroup')->once()->with(Mockery::on(fn (CustomerSite $argument): bool => $argument->is($site)))->andReturn([
+            [
+                'hostid' => '101',
+                'host' => 'DESKTOP-U0O2OTM',
+                'name' => 'DESKTOP-U0O2OTM',
+                'is_network_device' => false,
+                'metrics' => [],
+            ],
+        ]);
+        $zabbix->shouldReceive('findWindowsSessionEventsForGroup')->once()->andReturn([
+            ['Computer' => 'DESKTOP-U0O2OTM', 'Type' => 'forced_logoff_marker', 'Time' => '2026-09-17T09:56:32+00:00', 'EventId' => 999, 'Source' => 'WifireGPO', 'Channel' => 'application', 'User' => null],
+        ]);
+        $zabbix->shouldReceive('findActivityHoursForGroup')->once()->andReturn([]);
+
+        $report = (new ZabbixNativePcReportBuilder($zabbix))->build(
+            $customer->fresh('sites'),
+            Carbon::parse('2026-09-01'),
+            Carbon::parse('2026-09-30'),
+        );
+
+        $logouts = $report['pcs'][0]['logouts'];
+
+        $this->assertCount(1, $logouts['items']);
+        $this->assertSame('forced', $logouts['items'][0]['type']);
+        $this->assertSame(1, $logouts['forced_count']);
+        $this->assertSame(0, $logouts['voluntary_count']);
+    }
+
     /**
      * Il report è "solo PC" (richiesto esplicitamente, 17/09/2026, caso
      * reale: "[SERVER] WIN-PROD-RDP") - un host rinominato con "[SERVER]"
