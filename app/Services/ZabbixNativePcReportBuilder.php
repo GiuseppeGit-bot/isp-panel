@@ -424,6 +424,10 @@ class ZabbixNativePcReportBuilder
             $score -= 1;
         }
 
+        if (($this->updatesSummary($metrics)['status'] ?? 'unknown') === 'red') {
+            $score -= 1;
+        }
+
         if ($this->logoutSummary($events)['forced_count'] > 0) {
             $score -= 1;
         }

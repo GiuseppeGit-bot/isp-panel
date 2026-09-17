@@ -227,6 +227,35 @@ class ZabbixApiServiceTest extends TestCase
         $this->assertSame('1,0 Gbps', $host['metrics']['network_adapter_max_speed']);
     }
 
+    public function test_zabbix_metrics_are_matched_by_the_new_template_item_names(): void
+    {
+        $site = CustomerSite::factory()->create([
+            'zabbix_url' => 'http://zabbix.internal/api_jsonrpc.php',
+            'zabbix_host_group' => 'De Vivo s.r.l.',
+        ]);
+
+        Http::fake(fn ($request) => match (true) {
+            str_contains($request->body(), '"hostgroup.get"') => Http::response(['jsonrpc' => '2.0', 'result' => [['groupid' => '31']], 'id' => 1]),
+            str_contains($request->body(), '"host.get"') => Http::response(['jsonrpc' => '2.0', 'result' => [[
+                'hostid' => '101', 'host' => 'RINO', 'name' => 'RINO', 'status' => '0',
+                'interfaces' => [['ip' => '192.168.1.10']], 'groups' => [['name' => 'De Vivo s.r.l.']],
+            ]], 'id' => 1]),
+            str_contains($request->body(), '"item.get"') => Http::response(['jsonrpc' => '2.0', 'result' => [
+                ['name' => 'Host name of Zabbix agent running', 'key_' => 'system.hostname', 'lastvalue' => 'RINO'],
+                ['name' => 'Aggiornamenti Windows in sospeso', 'key_' => 'wifire.windows.updates.pending', 'lastvalue' => '[{"Title":"Security Update","Severity":"Critical","KB":"5040001"}]'],
+                ['name' => 'Velocità link Ethernet', 'key_' => 'wifire.network.link.speed', 'lastvalue' => '100 Mbps'],
+                ['name' => 'Velocità massima scheda Ethernet', 'key_' => 'vfs.file.contents["C:\ProgramData\WifireTools\network-adapter-max-speed.txt"]', 'lastvalue' => '1,0 Gbps'],
+            ], 'id' => 1]),
+            default => Http::response(['jsonrpc' => '2.0', 'result' => [], 'id' => 1]),
+        });
+
+        $host = $this->service()->findHostForMachine($site, 'RINO');
+
+        $this->assertSame('100 Mbps', $host['metrics']['network_link_speed']);
+        $this->assertSame('1,0 Gbps', $host['metrics']['network_adapter_max_speed']);
+        $this->assertSame('Security Update', $host['metrics']['windows_updates_pending'][0]['title']);
+    }
+
     /**
      * Lo script PowerShell ora rileva anche lui se la scheda trovata è
      * WiFi e aggiunge "(WiFi)" al valore (richiesto esplicitamente,

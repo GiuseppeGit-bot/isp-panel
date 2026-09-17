@@ -956,6 +956,23 @@ class ZabbixApiService
 
             return null;
         };
+        $findByName = function (string ...$needles) use ($items): ?string {
+            foreach ($items as $item) {
+                $normalized = $this->normalizedSearchText((string) ($item['name'] ?? ''));
+                $matchesAll = true;
+                foreach ($needles as $needle) {
+                    if (! str_contains($normalized, $this->normalizedSearchText($needle))) {
+                        $matchesAll = false;
+                        break;
+                    }
+                }
+                if ($matchesAll) {
+                    return $item['lastvalue'] ?? null;
+                }
+            }
+
+            return null;
+        };
         $findExact = function (string $wanted) use ($values): ?string {
             foreach ($values as $key => $value) {
                 if (strtolower(str_replace('"', '', $key)) === strtolower($wanted)) {
@@ -1053,14 +1070,16 @@ class ZabbixApiService
         // esplicitamente, 17/09/2026: "voglio che riconoscesse se usava
         // wifi e scrivesse wifi") - va tolto prima di fare il parsing del
         // numero, altrimenti la regex non matcha più e il dato si perde.
-        $powershellLinkSpeedRaw = $find('system.run[', 'get-netadapter');
+        $powershellLinkSpeedRaw = $findByName('velocita link ethernet')
+            ?? $find('system.run[', 'get-netadapter');
         $isWifi = $powershellLinkSpeedRaw !== null && str_contains(strtolower($powershellLinkSpeedRaw), '(wifi)');
         $powershellLinkSpeed = $this->parseLinkSpeedString($powershellLinkSpeedRaw);
         if ($powershellLinkSpeed !== null) {
             $networkSpeed = $powershellLinkSpeed;
         }
         $networkAdapterMaxSpeed = $this->parseLinkSpeedString(
-            $find('network.adapter.max.speed')
+            $findByName('velocita massima scheda ethernet')
+                ?? $find('network.adapter.max.speed')
                 ?? $find('vfs.file.contents', 'network-adapter-max-speed.txt')
                 ?? $find('velocita massima scheda')
                 ?? $find('velocità massima scheda')
@@ -1075,7 +1094,9 @@ class ZabbixApiService
         // (array vuoto, non stringa vuota) è un valore vero - PC senza
         // aggiornamenti in sospeso -, non lo stesso di "dato non arrivato".
         $windowsUpdatesPending = $this->parseWindowsUpdatesPending(
-            $find('system.run[', 'microsoft.update.session'),
+            $findByName('aggiornamenti windows in sospeso')
+                ?? $find('system.run[', 'microsoft.update.session')
+                ?? $find('windows.updates.pending'),
         );
 
         $hostname = $find('system.hostname');
@@ -1172,6 +1193,26 @@ class ZabbixApiService
         $normalized = strtoupper(preg_replace('/[^0-9A-Fa-f]/', '', $value) ?? '');
 
         return strlen($normalized) === 12 ? $normalized : null;
+    }
+
+    private function normalizedSearchText(string $value): string
+    {
+        $value = strtr($value, [
+            'à' => 'a',
+            'è' => 'e',
+            'é' => 'e',
+            'ì' => 'i',
+            'ò' => 'o',
+            'ù' => 'u',
+            'À' => 'a',
+            'È' => 'e',
+            'É' => 'e',
+            'Ì' => 'i',
+            'Ò' => 'o',
+            'Ù' => 'u',
+        ]);
+
+        return strtolower($value);
     }
 
     /**

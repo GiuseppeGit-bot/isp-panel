@@ -343,6 +343,7 @@ class ZabbixNativePcReportBuilderTest extends TestCase
         $this->assertSame('orange', $pcs['PC-FACOLTATIVO']['updates']['status']);
         $this->assertSame('green', $pcs['PC-AGGIORNATO']['updates']['status']);
         $this->assertSame('unknown', $pcs['PC-SENZA-DATO']['updates']['status']);
+        $this->assertLessThan(5, $pcs['PC-CRITICO']['score']);
     }
 
     /**

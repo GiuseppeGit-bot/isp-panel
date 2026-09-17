@@ -104,7 +104,7 @@
             <table class="w-full min-w-[900px] text-left text-sm">
                 <thead>
                     <tr class="border-b border-ink-100 bg-ink-50/70 text-xs font-semibold uppercase tracking-wide text-ink-500">
-                        <th class="px-5 py-3">Utente / PC</th>
+                        <th class="px-5 py-3">Nome PC</th>
                         <th class="px-5 py-3">Punteggio</th>
                         <th class="px-5 py-3">Aggiornamenti</th>
                         <th class="px-5 py-3">Rete</th>
@@ -115,7 +115,7 @@
                 <tbody class="divide-y divide-ink-100">
                     @forelse (data_get($report->content, 'pcs', []) as $pc)
                         @php
-                            $displayName = filled($pc['habitual_user'] ?? null) ? $pc['habitual_user'] : ($pc['technical_hostname'] ?? 'PC sconosciuto');
+                            $displayName = $pc['technical_hostname'] ?? 'PC sconosciuto';
                             $networkStatus = data_get($pc, 'network.status', 'unknown');
                             $forcedLogoutCount = (int) data_get($pc, 'logouts.forced_count', 0);
                             $voluntaryLogoutCount = (int) data_get($pc, 'logouts.voluntary_count', 0);
@@ -123,11 +123,11 @@
                             $updatesStatus = data_get($pc, 'updates.status', 'unknown');
                             $pendingUpdates = data_get($pc, 'updates.items', []);
                         @endphp
-                        <tr x-data="{ open: false, updatesOpen: false }" class="hover:bg-ink-50/60">
+                        <tr x-data="{ open: false, updatesOpen: false, hoursOpen: false }" class="hover:bg-ink-50/60">
                             <td class="px-5 py-3.5">
                                 <p class="font-semibold text-ink-900">{{ $displayName }}</p>
                                 @if (filled($pc['habitual_user'] ?? null))
-                                    <p class="text-xs text-ink-500">{{ $pc['technical_hostname'] ?? '-' }}</p>
+                                    <p class="text-xs text-ink-500">Utente: {{ $pc['habitual_user'] }}</p>
                                 @endif
                             </td>
                             <td class="px-5 py-3.5">
