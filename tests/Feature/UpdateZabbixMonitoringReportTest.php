@@ -76,7 +76,13 @@ class UpdateZabbixMonitoringReportTest extends TestCase
         $this->assertStringContainsString('Dato non configurato', $report->html);
         $this->assertStringContainsString('1 forzati', $report->html);
         $this->assertStringContainsString('<details class="wf-cell-details">', $report->html);
-        $this->assertStringContainsString('17/09/2026 17:00 - Forzato', $report->html);
+        $this->assertStringContainsString('CPU media', $report->html);
+        $this->assertStringContainsString('RAM media', $report->html);
+        $this->assertStringContainsString('Disco libero', $report->html);
+        $this->assertStringContainsString('Giorno', $report->html);
+        $this->assertStringContainsString('17/09/2026', $report->html);
+        $this->assertStringContainsString('17:00', $report->html);
+        $this->assertStringContainsString('Forzato da WiFire', $report->html);
         $this->assertStringNotContainsString('IP/DNS', $report->html);
         $this->assertStringNotContainsString('DESCRIZIONE STATO', $report->html);
         $this->assertSame('zabbix_native', $report->source_data['source']);
