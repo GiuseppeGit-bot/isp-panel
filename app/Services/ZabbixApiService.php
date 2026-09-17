@@ -1268,6 +1268,16 @@ class ZabbixApiService
         // sopra) va tolto prima del match numerico - non fa parte del
         // valore di velocità in sé.
         $normalized = trim((string) preg_replace('/\(\s*wifi\s*\)$/i', '', $normalized));
+
+        // Alcuni item PowerShell custom, in particolare "Velocità massima
+        // scheda Ethernet", restituiscono solo il numero in Mbps
+        // (es. "1000" o "10000") invece della stringa "1 Gbps". Se non lo
+        // interpretiamo, il report mostra falsamente "capacita massima non
+        // rilevata" pur avendo il dato Zabbix.
+        if (is_numeric($normalized)) {
+            return (float) $normalized * 1_000_000;
+        }
+
         if (! preg_match('/^([0-9]+(?:\.[0-9]+)?)\s*(gbps|mbps|kbps|bps)$/i', $normalized, $matches)) {
             return null;
         }
