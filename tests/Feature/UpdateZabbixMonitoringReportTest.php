@@ -1,0 +1,65 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\Actions\UpdateZabbixMonitoringReport;
+use App\Models\Customer;
+use App\Models\MonitoringReport;
+use App\Models\User;
+use App\Services\ZabbixNativePcReportBuilder;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Carbon;
+use Mockery;
+use Tests\TestCase;
+
+class UpdateZabbixMonitoringReportTest extends TestCase
+{
+    use RefreshDatabase;
+
+    public function test_it_updates_the_existing_monthly_report_without_resetting_approval_fields(): void
+    {
+        $customer = Customer::factory()->create();
+        $preparedBy = User::factory()->create();
+        $approvedBy = User::factory()->create();
+
+        $existing = MonitoringReport::create([
+            'customer_id' => $customer->id,
+            'period_start' => '2026-09-01',
+            'period_end' => '2026-09-30',
+            'status' => 'approved',
+            'approved_by' => $approvedBy->id,
+            'approved_at' => Carbon::parse('2026-09-10 10:00:00'),
+            'content' => ['old' => true],
+        ]);
+
+        $builder = Mockery::mock(ZabbixNativePcReportBuilder::class);
+        $builder->shouldReceive('build')->once()->andReturn([
+            'period' => ['from' => '2026-09-01', 'to' => '2026-09-30'],
+            'totals' => ['pcs' => 1, 'forced_logouts' => 1, 'voluntary_logouts' => 0],
+            'pcs' => [[
+                'technical_hostname' => 'PC-01',
+                'habitual_user' => 'mario',
+                'score' => 4,
+                'updates' => ['status' => 'unknown'],
+                'network' => ['negotiated_speed' => '1,0 Gbps'],
+                'active_unlocked_hours' => 40.0,
+                'logouts' => ['forced_count' => 1, 'voluntary_count' => 0],
+            ]],
+        ]);
+
+        $report = (new UpdateZabbixMonitoringReport($builder))->execute(
+            $customer,
+            Carbon::parse('2026-09-01'),
+            Carbon::parse('2026-09-30'),
+            $preparedBy,
+        )->fresh();
+
+        $this->assertTrue($report->is($existing));
+        $this->assertSame('approved', $report->status);
+        $this->assertSame($approvedBy->id, $report->approved_by);
+        $this->assertSame($preparedBy->id, $report->prepared_by);
+        $this->assertSame('zabbix_native_pc_report', $report->content['type']);
+        $this->assertStringContainsString('PC-01', $report->html);
+        $this->assertSame('zabbix_native', $report->source_data['source']);
+    }
+}

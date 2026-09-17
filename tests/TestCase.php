@@ -2,8 +2,6 @@
 
 namespace Tests;
 
-use App\Jobs\RegenerateMonitoringReportJob;
-use App\Jobs\UpdateMonthlyMonitoringReportJob;
 use Database\Seeders\PermissionSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Foundation\Testing\TestCase as BaseTestCase;
@@ -44,7 +42,12 @@ abstract class TestCase extends BaseTestCase
         // UpdateMonthlyMonitoringReport::regenerate() già escluso sopra,
         // Zabbix già mockato), e i test che verificano il pulsante manuale
         // si aspettano il risultato SUBITO dopo la richiesta HTTP.
-        Queue::fake()->except([UpdateMonthlyMonitoringReportJob::class, RegenerateMonitoringReportJob::class]);
+        $jobsToRunSynchronously = array_values(array_filter([
+            'App\\Jobs\\UpdateMonthlyMonitoringReportJob',
+            'App\\Jobs\\RegenerateMonitoringReportJob',
+        ], class_exists(...)));
+
+        Queue::fake()->except($jobsToRunSynchronously);
 
         // I permessi (clients.view, work_orders.create, ecc. - vedi
         // App\Support\PermissionCatalog) devono esistere nel DB di test

@@ -1,0 +1,207 @@
+<?php
+
+namespace App\Services;
+
+use App\Models\Customer;
+use Carbon\Carbon;
+use Carbon\CarbonInterface;
+
+class ZabbixNativePcReportBuilder
+{
+    public function __construct(private readonly ZabbixApiService $zabbix) {}
+
+    /**
+     * @return array{period: array{from: string, to: string}, pcs: list<array<string, mixed>>, totals: array<string, int>}
+     */
+    public function build(Customer $customer, CarbonInterface $from, CarbonInterface $to): array
+    {
+        $pcs = [];
+
+        foreach ($customer->sites as $site) {
+            if (! $site->zabbix_url || ! $site->zabbix_host_group) {
+                continue;
+            }
+
+            $hosts = collect($this->zabbix->findAllHostsInGroup($site))
+                ->reject(fn (array $host): bool => (bool) ($host['is_network_device'] ?? false))
+                ->values();
+
+            if ($hosts->isEmpty()) {
+                continue;
+            }
+
+            $sessionEvents = collect($this->zabbix->findWindowsSessionEventsForGroup($site, $from, $to))
+                ->groupBy('Computer');
+            $activityHours = $this->zabbix->findActivityHoursForGroup($site, $from, $to);
+
+            foreach ($hosts as $host) {
+                $hostname = (string) ($host['name'] ?: $host['host']);
+                $events = $sessionEvents->get($hostname, collect());
+                $hostId = (string) ($host['hostid'] ?? '');
+                $metrics = $host['metrics'] ?? [];
+
+                $pcs[] = [
+                    'site_id' => $site->id,
+                    'site_name' => $site->name,
+                    'host_id' => $hostId,
+                    'technical_hostname' => $hostname,
+                    'habitual_user' => $this->habitualUser($events),
+                    'score' => $this->score($metrics, $events, $activityHours[$hostId] ?? null),
+                    'updates' => [
+                        'status' => 'unknown',
+                        'detail' => 'Nessun item Zabbix Windows Update configurato per questo snapshot.',
+                    ],
+                    'network' => $this->networkSummary($metrics),
+                    'active_unlocked_hours' => $this->activeUnlockedHours($activityHours[$hostId] ?? null, $events),
+                    'logouts' => $this->logoutSummary($events),
+                    'raw' => [
+                        'metrics' => $metrics,
+                        'activity' => $activityHours[$hostId] ?? null,
+                    ],
+                ];
+            }
+        }
+
+        return [
+            'period' => [
+                'from' => $from->toDateString(),
+                'to' => $to->toDateString(),
+            ],
+            'pcs' => $pcs,
+            'totals' => [
+                'pcs' => count($pcs),
+                'forced_logouts' => array_sum(array_map(fn (array $pc): int => $pc['logouts']['forced_count'], $pcs)),
+                'voluntary_logouts' => array_sum(array_map(fn (array $pc): int => $pc['logouts']['voluntary_count'], $pcs)),
+            ],
+        ];
+    }
+
+    private function habitualUser(iterable $events): ?string
+    {
+        $counts = collect($events)
+            ->whereIn('Type', ['login', 'unlock'])
+            ->pluck('User')
+            ->filter()
+            ->countBy()
+            ->sortDesc();
+
+        return $counts->keys()->first();
+    }
+
+    /**
+     * @param  array<string, mixed>  $metrics
+     * @return array{status: string, negotiated_speed: string|null, connection_type: string, detail: string|null}
+     */
+    private function networkSummary(array $metrics): array
+    {
+        $speed = $metrics['network_speed'] ?? null;
+        $mbps = $this->speedToMbps(is_string($speed) ? $speed : null);
+        $status = match (true) {
+            $mbps === null => 'unknown',
+            $mbps >= 1000 => 'green',
+            $mbps >= 100 => 'yellow',
+            default => 'red',
+        };
+
+        return [
+            'status' => $status,
+            'negotiated_speed' => is_string($speed) ? $speed : null,
+            'connection_type' => 'unknown',
+            'detail' => $mbps !== null && $mbps < 1000
+                ? 'Velocita negoziata sotto 1 Gbps; verificare cavo, porta o switch se la scheda supporta velocita superiori.'
+                : null,
+        ];
+    }
+
+    /**
+     * @param  array<string, mixed>|null  $activity
+     */
+    private function activeUnlockedHours(?array $activity, iterable $events): ?float
+    {
+        if ($activity === null || ! isset($activity['hours'])) {
+            return null;
+        }
+
+        $lockedMinutes = collect($events)
+            ->filter(fn (array $event): bool => $event['Type'] === 'lock')
+            ->count() * 15;
+
+        return round(max(0, ((float) $activity['hours']) - ($lockedMinutes / 60)), 1);
+    }
+
+    /**
+     * @return array{forced_count: int, voluntary_count: int, items: list<array{time: string, type: string, event_id: int}>}
+     */
+    private function logoutSummary(iterable $events): array
+    {
+        $events = collect($events)
+            ->sortBy('Time')
+            ->values();
+        $markers = $events
+            ->where('Type', 'forced_logoff_marker')
+            ->map(fn (array $event): Carbon => Carbon::parse($event['Time']))
+            ->values();
+
+        $items = $events
+            ->whereIn('Type', ['logout', 'session_end'])
+            ->map(function (array $event) use ($markers): array {
+                $time = Carbon::parse($event['Time']);
+                $forced = $markers->contains(
+                    fn (Carbon $marker): bool => abs($marker->diffInSeconds($time, false)) <= 120,
+                );
+
+                return [
+                    'time' => $event['Time'],
+                    'type' => $forced ? 'forced' : 'voluntary',
+                    'event_id' => $event['EventId'],
+                ];
+            })
+            ->values()
+            ->all();
+
+        return [
+            'forced_count' => collect($items)->where('type', 'forced')->count(),
+            'voluntary_count' => collect($items)->where('type', 'voluntary')->count(),
+            'items' => $items,
+        ];
+    }
+
+    /**
+     * @param  array<string, mixed>  $metrics
+     * @param  array<string, mixed>|null  $activity
+     */
+    private function score(array $metrics, iterable $events, ?array $activity): int
+    {
+        $score = 5;
+
+        if (($this->networkSummary($metrics)['status'] ?? 'unknown') === 'red') {
+            $score -= 1;
+        }
+
+        if ($this->logoutSummary($events)['forced_count'] > 0) {
+            $score -= 1;
+        }
+
+        if ($activity !== null && ($activity['hours'] ?? 0) < 20) {
+            $score -= 1;
+        }
+
+        return max(1, min(5, $score));
+    }
+
+    private function speedToMbps(?string $speed): ?float
+    {
+        if ($speed === null || ! preg_match('/([0-9]+(?:[,.][0-9]+)?)\s*([GMK]?bps)/i', $speed, $matches)) {
+            return null;
+        }
+
+        $value = (float) str_replace(',', '.', $matches[1]);
+
+        return match (strtolower($matches[2])) {
+            'gbps' => $value * 1000,
+            'mbps' => $value,
+            'kbps' => $value / 1000,
+            default => null,
+        };
+    }
+}

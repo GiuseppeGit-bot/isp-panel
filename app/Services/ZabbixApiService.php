@@ -747,6 +747,112 @@ class ZabbixApiService
         }
     }
 
+    /**
+     * Eventi sessione Windows letti solo dagli item nativi Zabbix eventlog[].
+     *
+     * @return list<array{Computer: string, Type: string, Time: string, EventId: int, Source: string|null, Channel: string|null, User: string|null}>
+     */
+    public function findWindowsSessionEventsForGroup(CustomerSite $site, CarbonInterface $from, CarbonInterface $to): array
+    {
+        if (! $site->zabbix_url || ! $site->zabbix_host_group) {
+            return [];
+        }
+
+        try {
+            $groupId = $this->findGroupId($site, $site->zabbix_host_group);
+            if ($groupId === null) {
+                return [];
+            }
+
+            $hosts = $this->call($site, 'host.get', [
+                'output' => ['hostid', 'host', 'name'],
+                'groupids' => [$groupId],
+            ]) ?? [];
+            if ($hosts === []) {
+                return [];
+            }
+
+            $hostNameById = collect($hosts)
+                ->mapWithKeys(fn (array $host): array => [
+                    (string) $host['hostid'] => (string) ($host['name'] ?: $host['host']),
+                ])
+                ->all();
+
+            $items = $this->call($site, 'item.get', [
+                'output' => ['itemid', 'hostid', 'key_'],
+                'hostids' => array_keys($hostNameById),
+                'search' => ['key_' => 'eventlog['],
+                'searchWildcardsEnabled' => true,
+                'filter' => ['status' => 0, 'value_type' => 2],
+            ]) ?? [];
+
+            $items = collect($items)
+                ->filter(fn (array $item): bool => in_array($this->eventlogChannel((string) ($item['key_'] ?? '')), ['security', 'application'], true))
+                ->values()
+                ->all();
+            if ($items === []) {
+                return [];
+            }
+
+            $itemContextById = collect($items)
+                ->mapWithKeys(fn (array $item): array => [(string) $item['itemid'] => [
+                    'host_id' => (string) $item['hostid'],
+                    'channel' => $this->eventlogChannel((string) ($item['key_'] ?? '')),
+                ]])
+                ->all();
+
+            $history = $this->call($site, 'history.get', [
+                'output' => 'extend',
+                'itemids' => array_keys($itemContextById),
+                'history' => 2,
+                'time_from' => $from->clone()->startOfDay()->timestamp,
+                'time_till' => $to->clone()->endOfDay()->timestamp,
+                'sortfield' => 'clock',
+                'sortorder' => 'ASC',
+                'limit' => 20000,
+            ]) ?? [];
+
+            return collect($history)
+                ->map(function (array $entry) use ($itemContextById, $hostNameById): ?array {
+                    $eventId = (int) ($entry['logeventid'] ?? 0);
+                    $source = (string) ($entry['source'] ?? '');
+                    $channel = $itemContextById[(string) ($entry['itemid'] ?? '')]['channel'] ?? null;
+                    $type = $this->windowsSessionEventType($eventId, $source, $channel);
+                    if ($type === null) {
+                        return null;
+                    }
+
+                    $hostId = $itemContextById[(string) ($entry['itemid'] ?? '')]['host_id'] ?? null;
+                    $computer = $hostId !== null ? ($hostNameById[$hostId] ?? null) : null;
+                    if ($computer === null || $computer === '') {
+                        return null;
+                    }
+
+                    $message = (string) ($entry['value'] ?? '');
+
+                    return [
+                        'Computer' => $computer,
+                        'Type' => $type,
+                        'Time' => Carbon::createFromTimestamp((int) $entry['clock'])->toIso8601String(),
+                        'EventId' => $eventId,
+                        'Source' => $source !== '' ? $source : null,
+                        'Channel' => $channel,
+                        'User' => $this->windowsEventUser($message),
+                    ];
+                })
+                ->filter()
+                ->values()
+                ->all();
+        } catch (Throwable $exception) {
+            Log::warning('Zabbix non raggiungibile per gli eventi sessione Windows.', [
+                'customer_site_id' => $site->id,
+                'error' => $exception->getMessage(),
+            ]);
+
+            return [];
+        }
+    }
+
     private function windowsSystemEventType(int $eventId, string $source): ?string
     {
         return match ($eventId) {
@@ -758,6 +864,59 @@ class ZabbixApiService
             6008 => 'unexpected_shutdown',
             default => null,
         };
+    }
+
+    private function windowsSessionEventType(int $eventId, string $source, ?string $channel): ?string
+    {
+        $source = strtolower($source);
+
+        if ($channel === 'application' && $eventId === 999 && $source === 'wifiregpo') {
+            return 'forced_logoff_marker';
+        }
+
+        return match ($eventId) {
+            4624 => 'login',
+            4634 => 'session_end',
+            4647 => 'logout',
+            4800 => 'lock',
+            4801 => 'unlock',
+            default => null,
+        };
+    }
+
+    private function eventlogChannel(string $key): ?string
+    {
+        if (! str_starts_with(strtolower($key), 'eventlog[')) {
+            return null;
+        }
+
+        $channel = strtolower(trim(strtok(substr($key, strlen('eventlog[')), ',]') ?: ''));
+
+        return $channel !== '' ? $channel : null;
+    }
+
+    private function windowsEventUser(string $message): ?string
+    {
+        if ($message === '') {
+            return null;
+        }
+
+        foreach (['Account Name:', 'User Name:', 'Nome account:', 'Nome utente:'] as $label) {
+            if (preg_match('/'.preg_quote($label, '/').'\s*([^\r\n]+)/i', $message, $matches) !== 1) {
+                continue;
+            }
+
+            $user = trim($matches[1]);
+            if ($user !== '' && $user !== '-' && ! str_ends_with($user, '$')) {
+                return $user;
+            }
+        }
+
+        if (preg_match('/utente\s+([^,\s]+)/i', $message, $matches) === 1) {
+            return trim($matches[1]);
+        }
+
+        return null;
     }
 
     private function findMetricsForHostId(CustomerSite $site, string $hostId, array $inventory = [], array $macros = []): ?array
