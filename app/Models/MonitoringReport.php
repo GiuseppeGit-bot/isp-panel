@@ -30,6 +30,7 @@ class MonitoringReport extends Model
         'auto_send_authorized_by',
         'auto_send_authorized_at',
         'last_send_error',
+        'archive_error',
     ];
 
     protected function casts(): array

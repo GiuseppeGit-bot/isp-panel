@@ -7,15 +7,39 @@ use App\Mail\MonitoringReportMail;
 use App\Models\Customer;
 use App\Models\MonitoringReport;
 use App\Models\User;
+use App\Support\MonitoringReportArchiver;
 use Carbon\CarbonInterface;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Mail;
+use Illuminate\Support\Str;
 use Mockery;
 use Tests\TestCase;
 
 class MonitoringReportsControllerTest extends TestCase
 {
     use RefreshDatabase;
+
+    private string $driveRoot;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+
+        // Il documento inviato viene archiviato nelle Cartelle del cliente
+        // (richiesto esplicitamente, 18/09/2026) - stesso pattern di
+        // CustomerFolderControllerTest: il disco è costruito con
+        // Storage::build() su un root assoluto da config, Storage::fake()
+        // non lo intercetta.
+        $this->driveRoot = sys_get_temp_dir().DIRECTORY_SEPARATOR.'wifire-monitoring-reports-controller-'.Str::uuid();
+        config(['filesystems.customer_drive_root' => $this->driveRoot]);
+    }
+
+    protected function tearDown(): void
+    {
+        File::deleteDirectory($this->driveRoot);
+        parent::tearDown();
+    }
 
     public function test_a_user_with_monitoring_reports_view_can_open_the_report_index(): void
     {
@@ -213,6 +237,36 @@ class MonitoringReportsControllerTest extends TestCase
         $this->assertSame('sent', $report->status);
         $this->assertSame($user->id, $report->sent_by);
         $this->assertNotNull($report->sent_at);
+    }
+
+    public function test_sending_a_report_archives_it_in_the_customer_folders(): void
+    {
+        Mail::fake();
+
+        $user = User::factory()->create();
+        $user->givePermissionTo(['monitoring_reports.view', 'monitoring_reports.send']);
+        $customer = Customer::factory()->create(['email' => 'cliente@example.com']);
+        $report = MonitoringReport::create([
+            'customer_id' => $customer->id,
+            'period_start' => '2026-09-01',
+            'period_end' => '2026-09-30',
+            'status' => 'approved',
+            'approved_at' => now(),
+            'content' => ['totals' => ['pcs' => 0], 'pcs' => []],
+            'html' => '<div class="wf-report"><h2>Riepilogo PC</h2></div>',
+        ]);
+
+        $this->actingAs($user)->post(route('monitoring-reports.send', [$customer, $report]));
+
+        $item = app(MonitoringReportArchiver::class)->findArchivedItem($report->fresh());
+        $this->assertNotNull($item);
+        $this->assertSame('Report-PC-2026-09.html', $item->name);
+        $this->assertNull($report->fresh()->archive_error);
+
+        $this->actingAs($user)
+            ->get(route('monitoring-reports.show', [$customer, $report]))
+            ->assertOk()
+            ->assertSee('Cartelle · Report · PC · 2026');
     }
 
     public function test_a_report_cannot_be_sent_before_it_is_approved(): void

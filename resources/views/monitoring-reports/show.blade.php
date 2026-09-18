@@ -94,6 +94,14 @@
                 @if ($report->last_send_error)
                     <p class="mt-1 text-xs font-medium text-critical-700">Ultimo invio fallito: {{ $report->last_send_error }}</p>
                 @endif
+                @if ($archivedItem)
+                    <p class="mt-1 text-xs text-ink-500">
+                        Archiviato in
+                        <a href="{{ route('customer-folders.show', [$customer, $archivedItem->parent_id]) }}" class="font-medium text-brand-600 hover:underline">Cartelle · Report · PC · {{ $report->period_start->format('Y') }}</a>
+                    </p>
+                @elseif ($report->archive_error)
+                    <p class="mt-1 text-xs font-medium text-critical-700">Archiviazione nelle Cartelle fallita: {{ $report->archive_error }}</p>
+                @endif
 
                 <div class="mt-4 flex flex-wrap items-center gap-3">
                     <a href="{{ route('monitoring-reports.preview', [$customer, $report]) }}" class="inline-flex items-center gap-2 rounded-xl bg-brand-600 px-4 py-2 text-sm font-semibold text-white shadow-sm transition hover:bg-brand-700">

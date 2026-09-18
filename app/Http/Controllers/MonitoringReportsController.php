@@ -7,6 +7,7 @@ use App\Http\Requests\GenerateMonitoringReportRequest;
 use App\Mail\MonitoringReportMail;
 use App\Models\Customer;
 use App\Models\MonitoringReport;
+use App\Support\MonitoringReportArchiver;
 use Carbon\Carbon;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -49,13 +50,14 @@ class MonitoringReportsController extends Controller
             ->with('status', 'Report Zabbix rigenerato.');
     }
 
-    public function show(Customer $customer, MonitoringReport $monitoringReport): View
+    public function show(Customer $customer, MonitoringReport $monitoringReport, MonitoringReportArchiver $archiver): View
     {
         abort_unless($monitoringReport->customer_id === $customer->id, 404);
 
         return view('monitoring-reports.show', [
             'customer' => $customer,
             'report' => $monitoringReport,
+            'archivedItem' => $archiver->findArchivedItem($monitoringReport),
         ]);
     }
 
@@ -86,7 +88,7 @@ class MonitoringReportsController extends Controller
             ->with('status', 'Report approvato.');
     }
 
-    public function send(Customer $customer, MonitoringReport $monitoringReport, Request $request): RedirectResponse
+    public function send(Customer $customer, MonitoringReport $monitoringReport, Request $request, MonitoringReportArchiver $archiver): RedirectResponse
     {
         abort_unless($monitoringReport->customer_id === $customer->id, 404);
 
@@ -124,6 +126,19 @@ class MonitoringReportsController extends Controller
             'sent_at' => now(),
             'last_send_error' => null,
         ]);
+
+        // Archiviazione nelle Cartelle del cliente separata dall'invio
+        // (richiesto esplicitamente, 18/09/2026: "il report deve stare
+        // anche qui... nella cartella del cliente") - un problema qui non
+        // deve mai far risultare come "fallita" un'email già consegnata,
+        // quindi l'errore va in un campo dedicato (archive_error), non in
+        // last_send_error.
+        try {
+            $archiver->archive($monitoringReport, (string) $monitoringReport->html);
+            $monitoringReport->update(['archive_error' => null]);
+        } catch (\Throwable $e) {
+            $monitoringReport->update(['archive_error' => $e->getMessage()]);
+        }
 
         return redirect()
             ->route('monitoring-reports.show', [$customer, $monitoringReport])
