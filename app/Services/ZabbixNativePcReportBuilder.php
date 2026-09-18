@@ -341,7 +341,14 @@ class ZabbixNativePcReportBuilder
         $periodStart = $events !== []
             ? $this->effectivePeriodStart($events, $from)
             : Carbon::parse($from)->startOfDay();
-        $periodEnd = Carbon::parse($to)->addDay()->startOfDay()->min(Carbon::now());
+        // Fermo a "oggi a mezzanotte" (non "adesso"), non a metà giornata
+        // in corso - bug reale corretto il 18/09/2026 ("9,1h totali ma se
+        // apro il dettaglio vedo solo 5,2h"): il totale includeva le ore
+        // parziali di oggi anche se il dettaglio giornaliero (sotto) non
+        // mostra ancora il giorno in corso finché non è finito, quindi i
+        // due numeri non tornavano mai. Ora il totale è sempre la somma
+        // esatta delle righe che si vedono cliccando.
+        $periodEnd = Carbon::parse($to)->addDay()->startOfDay()->min(Carbon::now()->startOfDay());
         $periodMinutes = max(0, $periodStart->diffInMinutes($periodEnd));
 
         $awayMinutes = $this->minutesOverlapping($this->awayIntervals($events, $activity), $periodStart, $periodEnd);

@@ -438,8 +438,8 @@ class ZabbixNativePcReportBuilderTest extends TestCase
             ['hostid' => '101', 'host' => 'PC-ITEM-NUOVO', 'name' => 'PC-ITEM-NUOVO', 'is_network_device' => false, 'metrics' => []],
         ]);
         $zabbix->shouldReceive('findWindowsSessionEventsForGroup')->once()->andReturn([
-            ['Computer' => 'PC-ITEM-NUOVO', 'Type' => 'lock', 'Time' => '2026-09-17T22:00:00+00:00', 'EventId' => 4800, 'Source' => 'Security', 'Channel' => 'security', 'User' => 'mario'],
-            ['Computer' => 'PC-ITEM-NUOVO', 'Type' => 'unlock', 'Time' => '2026-09-18T06:00:00+00:00', 'EventId' => 4801, 'Source' => 'Security', 'Channel' => 'security', 'User' => 'mario'],
+            ['Computer' => 'PC-ITEM-NUOVO', 'Type' => 'lock', 'Time' => '2026-09-17T12:00:00+00:00', 'EventId' => 4800, 'Source' => 'Security', 'Channel' => 'security', 'User' => 'mario'],
+            ['Computer' => 'PC-ITEM-NUOVO', 'Type' => 'unlock', 'Time' => '2026-09-17T14:00:00+00:00', 'EventId' => 4801, 'Source' => 'Security', 'Channel' => 'security', 'User' => 'mario'],
         ]);
         // Primo evento System arrivato il 17 alle 08:00 - l'item non esisteva prima.
         $zabbix->shouldReceive('findWindowsSystemEventsForGroup')->once()->andReturn([
@@ -454,8 +454,11 @@ class ZabbixNativePcReportBuilderTest extends TestCase
             Carbon::parse('2026-09-30'),
         );
 
-        // Da 17/09 08:00 a 18/09 12:00 = 28h osservate, - 8h bloccate = 20h (non ~400h).
-        $this->assertSame(20.0, $report['pcs'][0]['active_unlocked_hours']);
+        // Da 17/09 08:00 a 18/09 00:00 (oggi, ore 12:00, non ancora finito
+        // e quindi non incluso - vedi test successivo) = 16h osservate,
+        // - 2h bloccate = 14h (non ~400h, e coerente col dettaglio
+        // giornaliero che non mostra ancora il 18).
+        $this->assertSame(14.0, $report['pcs'][0]['active_unlocked_hours']);
     }
 
     /**
@@ -959,5 +962,52 @@ class ZabbixNativePcReportBuilderTest extends TestCase
         $this->assertNotContains('2026-09-18', $dates);
         $this->assertNotContains('2026-09-23', $dates);
         $this->assertNotContains('2026-09-30', $dates);
+    }
+
+    /**
+     * Bug reale corretto il 18/09/2026 ("mi dice 9 ore totali e se apro
+     * mi esce solo 1 giorno da 5,2h"): il totale arrivava fino ad
+     * "adesso" (incluse le ore parziali di oggi), ma il dettaglio
+     * giornaliero esclude il giorno in corso finché non è finito - i due
+     * numeri non coincidevano mai. Il totale deve essere sempre la somma
+     * esatta dei giorni realmente mostrati nel dettaglio, mai di più.
+     */
+    public function test_active_unlocked_hours_total_matches_the_sum_of_the_visible_daily_rows(): void
+    {
+        $this->travelTo('2026-09-18 12:00:00');
+
+        $customer = Customer::factory()->create();
+        $site = CustomerSite::factory()->for($customer)->create([
+            'zabbix_url' => 'http://zabbix.internal/api_jsonrpc.php',
+            'zabbix_host_group' => 'Cliente',
+        ]);
+
+        $zabbix = Mockery::mock(ZabbixApiService::class);
+        $zabbix->shouldReceive('findAllHostsInGroup')->once()->andReturn([
+            ['hostid' => '101', 'host' => 'PC-B1PUOTS', 'name' => 'PC-B1PUOTS', 'is_network_device' => false, 'metrics' => []],
+        ]);
+        $zabbix->shouldReceive('findWindowsSessionEventsForGroup')->once()->andReturn([
+            // Blocco di 2h il 17/09 (giorno completo) - oggi (18/09, ore
+            // 12:00) non ha ancora nessun evento: non è ancora finito.
+            ['Computer' => 'PC-B1PUOTS', 'Type' => 'lock', 'Time' => '2026-09-17T12:00:00+00:00', 'EventId' => 4800, 'Source' => 'Security', 'Channel' => 'security', 'User' => 'mario'],
+            ['Computer' => 'PC-B1PUOTS', 'Type' => 'unlock', 'Time' => '2026-09-17T14:00:00+00:00', 'EventId' => 4801, 'Source' => 'Security', 'Channel' => 'security', 'User' => 'mario'],
+        ]);
+        $zabbix->shouldReceive('findWindowsSystemEventsForGroup')->once()->andReturn([
+            ['Computer' => 'PC-B1PUOTS', 'Type' => 'boot', 'Time' => '2026-09-17T00:00:00+00:00', 'EventId' => 6005, 'Source' => 'EventLog'],
+        ]);
+        $zabbix->shouldReceive('findActivityHoursForGroup')->once()->andReturn([]);
+        $zabbix->shouldReceive('findAverageCpuRamForGroup')->once()->andReturn([]);
+
+        $report = (new ZabbixNativePcReportBuilder($zabbix))->build(
+            $customer->fresh('sites'),
+            Carbon::parse('2026-09-01'),
+            Carbon::parse('2026-09-30'),
+        );
+
+        $pc = $report['pcs'][0];
+        $dailySum = collect($pc['active_unlocked_hours_daily'])->sum('hours');
+
+        $this->assertSame(['2026-09-17'], collect($pc['active_unlocked_hours_daily'])->pluck('date')->all());
+        $this->assertSame($dailySum, $pc['active_unlocked_hours']);
     }
 }
