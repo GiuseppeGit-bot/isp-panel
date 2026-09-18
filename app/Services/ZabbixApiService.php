@@ -679,22 +679,22 @@ class ZabbixApiService
                 return [];
             }
 
-            // Nomi degli host del gruppo (non gli hostid): richiesto
-            // esplicitamente il 18/09/2026 dopo un caso reale (cliente "De
-            // Vivo") in cui l'item era visibile e con dati veri su Zabbix
-            // ma il report continuava a leggere zero eventi - l'hostid
-            // restituito da host.get per il gruppo non corrispondeva a
-            // quello a cui l'item risultava effettivamente assegnato
-            // (doppione host o disallineamento gruppo/host su Zabbix). Non
-            // filtriamo più item.get per hostid del gruppo: chiediamo a
-            // ogni item il SUO host (selectHosts) e lo accoppiamo per nome,
-            // esattamente come il resto del report identifica i PC.
+            // Bug reale corretto il 18/09/2026: un item.get senza hostids
+            // (per accoppiare per nome host, non per hostid - vedi sotto)
+            // fa rispondere l'API Zabbix con un errore HTTP 500 su questa
+            // installazione - il try/catch lo inghiottiva silenziosamente
+            // e il report tornava zero eventi anche con dati veri
+            // disponibili. La query resta ristretta agli hostid del
+            // gruppo (come sempre), ma l'accoppiamento finale usa il nome
+            // host restituito da ogni item (selectHosts), non la sua
+            // posizione nella lista per hostid.
             $groupHostNames = collect($hosts)
                 ->map(fn (array $host): string => strtolower((string) ($host['name'] ?: $host['host'])))
                 ->all();
 
             $items = $this->call($site, 'item.get', [
                 'output' => ['itemid', 'key_'],
+                'hostids' => array_column($hosts, 'hostid'),
                 'selectHosts' => ['host', 'name'],
                 'search' => ['key_' => 'eventlog[System'],
                 'searchWildcardsEnabled' => true,
@@ -790,19 +790,23 @@ class ZabbixApiService
                 return [];
             }
 
-            // Nomi degli host del gruppo (non gli hostid) - stesso motivo di
-            // findWindowsSystemEventsForGroup(): il join per hostid può
-            // disallinearsi (doppione host o gruppo su Zabbix), il join per
-            // nome resta comunque ristretto SOLO agli host di questo
-            // gruppo, ma non dipende dal fatto che l'hostid restituito da
-            // host.get per il gruppo sia lo stesso a cui l'item risulta
-            // assegnato.
+            // Bug reale corretto il 18/09/2026: un item.get senza hostids
+            // fa rispondere l'API Zabbix con un errore HTTP 500 su questa
+            // installazione - il try/catch lo inghiottiva silenziosamente
+            // e il report tornava zero eventi. La query resta ristretta
+            // agli hostid del gruppo (come sempre), ma l'accoppiamento
+            // finale usa il nome host restituito da ogni item
+            // (selectHosts), non la sua posizione nella lista per hostid -
+            // così un disallineamento hostid/gruppo lato Zabbix non fa
+            // sparire un item che esiste davvero.
             $groupHostNames = collect($hosts)
                 ->map(fn (array $host): string => strtolower((string) ($host['name'] ?: $host['host'])))
                 ->all();
+            $groupHostIds = array_column($hosts, 'hostid');
 
             $itemsByKey = $this->call($site, 'item.get', [
                 'output' => ['itemid', 'key_'],
+                'hostids' => $groupHostIds,
                 'selectHosts' => ['host', 'name'],
                 'search' => ['key_' => 'eventlog['],
                 'searchWildcardsEnabled' => true,
@@ -816,6 +820,7 @@ class ZabbixApiService
             // dipende dal match testuale della key.
             $securityItemsByName = $this->call($site, 'item.get', [
                 'output' => ['itemid', 'key_'],
+                'hostids' => $groupHostIds,
                 'selectHosts' => ['host', 'name'],
                 'search' => ['name' => 'Windows Security session events'],
                 'searchWildcardsEnabled' => true,
@@ -823,6 +828,7 @@ class ZabbixApiService
             ]) ?? [];
             $markerItemsByName = $this->call($site, 'item.get', [
                 'output' => ['itemid', 'key_'],
+                'hostids' => $groupHostIds,
                 'selectHosts' => ['host', 'name'],
                 'search' => ['name' => 'Wifire GPO forced logout marker'],
                 'searchWildcardsEnabled' => true,
