@@ -679,15 +679,23 @@ class ZabbixApiService
                 return [];
             }
 
-            $hostNameById = collect($hosts)
-                ->mapWithKeys(fn (array $host): array => [
-                    (string) $host['hostid'] => (string) ($host['name'] ?: $host['host']),
-                ])
+            // Nomi degli host del gruppo (non gli hostid): richiesto
+            // esplicitamente il 18/09/2026 dopo un caso reale (cliente "De
+            // Vivo") in cui l'item era visibile e con dati veri su Zabbix
+            // ma il report continuava a leggere zero eventi - l'hostid
+            // restituito da host.get per il gruppo non corrispondeva a
+            // quello a cui l'item risultava effettivamente assegnato
+            // (doppione host o disallineamento gruppo/host su Zabbix). Non
+            // filtriamo più item.get per hostid del gruppo: chiediamo a
+            // ogni item il SUO host (selectHosts) e lo accoppiamo per nome,
+            // esattamente come il resto del report identifica i PC.
+            $groupHostNames = collect($hosts)
+                ->map(fn (array $host): string => strtolower((string) ($host['name'] ?: $host['host'])))
                 ->all();
 
             $items = $this->call($site, 'item.get', [
-                'output' => ['itemid', 'hostid', 'key_'],
-                'hostids' => array_keys($hostNameById),
+                'output' => ['itemid', 'key_'],
+                'selectHosts' => ['host', 'name'],
                 'search' => ['key_' => 'eventlog[System'],
                 'searchWildcardsEnabled' => true,
                 'filter' => ['status' => 0, 'value_type' => 2],
@@ -696,13 +704,24 @@ class ZabbixApiService
                 return [];
             }
 
-            $hostIdByItemId = collect($items)
-                ->mapWithKeys(fn (array $item): array => [(string) $item['itemid'] => (string) $item['hostid']])
+            $computerByItemId = collect($items)
+                ->mapWithKeys(function (array $item) use ($groupHostNames): array {
+                    $hostRow = $item['hosts'][0] ?? null;
+                    $computer = $hostRow !== null ? (string) ($hostRow['name'] ?: $hostRow['host']) : null;
+                    if ($computer === null || ! in_array(strtolower($computer), $groupHostNames, true)) {
+                        return [];
+                    }
+
+                    return [(string) $item['itemid'] => $computer];
+                })
                 ->all();
+            if ($computerByItemId === []) {
+                return [];
+            }
 
             $history = $this->call($site, 'history.get', [
                 'output' => 'extend',
-                'itemids' => array_keys($hostIdByItemId),
+                'itemids' => array_keys($computerByItemId),
                 'history' => 2,
                 'time_from' => $from->clone()->startOfDay()->timestamp,
                 'time_till' => $to->clone()->endOfDay()->timestamp,
@@ -712,7 +731,7 @@ class ZabbixApiService
             ]) ?? [];
 
             return collect($history)
-                ->map(function (array $entry) use ($hostIdByItemId, $hostNameById): ?array {
+                ->map(function (array $entry) use ($computerByItemId): ?array {
                     $eventId = (int) ($entry['logeventid'] ?? 0);
                     $source = (string) ($entry['source'] ?? '');
                     $type = $this->windowsSystemEventType($eventId, $source);
@@ -720,8 +739,7 @@ class ZabbixApiService
                         return null;
                     }
 
-                    $hostId = $hostIdByItemId[(string) ($entry['itemid'] ?? '')] ?? null;
-                    $computer = $hostId !== null ? ($hostNameById[$hostId] ?? null) : null;
+                    $computer = $computerByItemId[(string) ($entry['itemid'] ?? '')] ?? null;
                     if ($computer === null || $computer === '') {
                         return null;
                     }
@@ -772,15 +790,20 @@ class ZabbixApiService
                 return [];
             }
 
-            $hostNameById = collect($hosts)
-                ->mapWithKeys(fn (array $host): array => [
-                    (string) $host['hostid'] => (string) ($host['name'] ?: $host['host']),
-                ])
+            // Nomi degli host del gruppo (non gli hostid) - stesso motivo di
+            // findWindowsSystemEventsForGroup(): il join per hostid può
+            // disallinearsi (doppione host o gruppo su Zabbix), il join per
+            // nome resta comunque ristretto SOLO agli host di questo
+            // gruppo, ma non dipende dal fatto che l'hostid restituito da
+            // host.get per il gruppo sia lo stesso a cui l'item risulta
+            // assegnato.
+            $groupHostNames = collect($hosts)
+                ->map(fn (array $host): string => strtolower((string) ($host['name'] ?: $host['host'])))
                 ->all();
 
             $itemsByKey = $this->call($site, 'item.get', [
-                'output' => ['itemid', 'hostid', 'key_'],
-                'hostids' => array_keys($hostNameById),
+                'output' => ['itemid', 'key_'],
+                'selectHosts' => ['host', 'name'],
                 'search' => ['key_' => 'eventlog['],
                 'searchWildcardsEnabled' => true,
                 'filter' => ['status' => 0, 'value_type' => 2],
@@ -792,15 +815,15 @@ class ZabbixApiService
             // leggiamoli anche per nome, così il collegamento al report non
             // dipende dal match testuale della key.
             $securityItemsByName = $this->call($site, 'item.get', [
-                'output' => ['itemid', 'hostid', 'name', 'key_'],
-                'hostids' => array_keys($hostNameById),
+                'output' => ['itemid', 'key_'],
+                'selectHosts' => ['host', 'name'],
                 'search' => ['name' => 'Windows Security session events'],
                 'searchWildcardsEnabled' => true,
                 'filter' => ['status' => 0, 'value_type' => 2],
             ]) ?? [];
             $markerItemsByName = $this->call($site, 'item.get', [
-                'output' => ['itemid', 'hostid', 'name', 'key_'],
-                'hostids' => array_keys($hostNameById),
+                'output' => ['itemid', 'key_'],
+                'selectHosts' => ['host', 'name'],
                 'search' => ['name' => 'Wifire GPO forced logout marker'],
                 'searchWildcardsEnabled' => true,
                 'filter' => ['status' => 0, 'value_type' => 2],
@@ -818,11 +841,22 @@ class ZabbixApiService
             }
 
             $itemContextById = collect($items)
-                ->mapWithKeys(fn (array $item): array => [(string) $item['itemid'] => [
-                    'host_id' => (string) $item['hostid'],
-                    'channel' => $this->eventlogChannel((string) ($item['key_'] ?? '')),
-                ]])
+                ->mapWithKeys(function (array $item) use ($groupHostNames): array {
+                    $hostRow = $item['hosts'][0] ?? null;
+                    $computer = $hostRow !== null ? (string) ($hostRow['name'] ?: $hostRow['host']) : null;
+                    if ($computer === null || ! in_array(strtolower($computer), $groupHostNames, true)) {
+                        return [];
+                    }
+
+                    return [(string) $item['itemid'] => [
+                        'computer' => $computer,
+                        'channel' => $this->eventlogChannel((string) ($item['key_'] ?? '')),
+                    ]];
+                })
                 ->all();
+            if ($itemContextById === []) {
+                return [];
+            }
 
             $history = $this->call($site, 'history.get', [
                 'output' => 'extend',
@@ -836,7 +870,7 @@ class ZabbixApiService
             ]) ?? [];
 
             return collect($history)
-                ->map(function (array $entry) use ($itemContextById, $hostNameById): ?array {
+                ->map(function (array $entry) use ($itemContextById): ?array {
                     $eventId = (int) ($entry['logeventid'] ?? 0);
                     $source = (string) ($entry['source'] ?? '');
                     $channel = $itemContextById[(string) ($entry['itemid'] ?? '')]['channel'] ?? null;
@@ -845,8 +879,7 @@ class ZabbixApiService
                         return null;
                     }
 
-                    $hostId = $itemContextById[(string) ($entry['itemid'] ?? '')]['host_id'] ?? null;
-                    $computer = $hostId !== null ? ($hostNameById[$hostId] ?? null) : null;
+                    $computer = $itemContextById[(string) ($entry['itemid'] ?? '')]['computer'] ?? null;
                     if ($computer === null || $computer === '') {
                         return null;
                     }
