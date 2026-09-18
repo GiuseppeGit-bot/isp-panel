@@ -1490,17 +1490,25 @@ class ZabbixApiService
         return collect($decoded)
             ->filter(fn ($item): bool => is_array($item) && filled($item['Title'] ?? null))
             ->map(function (array $item): array {
-                // Il numero KB non è sempre presente per davvero (molti
-                // aggiornamenti facoltativi/driver non hanno un articolo
-                // KB, per come li restituisce Windows Update) - qui
-                // accettiamo anche varianti di maiuscole/minuscole della
-                // chiave così un dato che arriva davvero non va perso per
-                // un confronto case-sensitive.
-                $kb = $item['KB'] ?? $item['Kb'] ?? $item['kb'] ?? $item['KBArticleID'] ?? $item['KbArticleId'] ?? null;
+                // Bug reale corretto il 18/09/2026 (caso reale: "prima
+                // usciva" - il KB non era mai stato assente per davvero,
+                // era un mismatch di nomi campo) - lo script PowerShell
+                // scrive "KBArticleIds" (plurale, un ARRAY di stringhe tipo
+                // ["2267602"], la forma nativa dell'API Windows Update),
+                // non "KB"/"KBArticleID" come cercavamo. Stesso discorso
+                // per la gravità: il campo reale è "MsrcSeverity", non
+                // "Severity" (funzionava "per caso" solo perché il
+                // ripiego a "Facoltativo" nascondeva il mismatch).
+                $kbRaw = $item['KBArticleIds'] ?? $item['KB'] ?? $item['Kb'] ?? $item['kb'] ?? $item['KBArticleID'] ?? $item['KbArticleId'] ?? null;
+                $kb = is_array($kbRaw)
+                    ? collect($kbRaw)->filter(fn ($value): bool => filled($value))->implode(', ')
+                    : $kbRaw;
+
+                $severity = $item['MsrcSeverity'] ?? $item['Severity'] ?? null;
 
                 return [
                     'title' => (string) $item['Title'],
-                    'severity' => filled($item['Severity'] ?? null) ? (string) $item['Severity'] : null,
+                    'severity' => filled($severity) ? (string) $severity : null,
                     'kb' => filled($kb) ? (string) $kb : null,
                 ];
             })

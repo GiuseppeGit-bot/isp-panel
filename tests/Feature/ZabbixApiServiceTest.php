@@ -504,6 +504,46 @@ class ZabbixApiServiceTest extends TestCase
         $this->assertNull($pending[1]['severity']);
     }
 
+    /**
+     * Bug reale corretto il 18/09/2026 (caso reale: "prima usciva [il
+     * KB]" - il campo non era mai stato assente per davvero, la vera API
+     * Windows Update lo restituisce come "KBArticleIds", un ARRAY di
+     * stringhe, non "KB"/"KBArticleID" come cercava il parsing prima; la
+     * gravità reale è "MsrcSeverity", non "Severity").
+     */
+    public function test_windows_updates_pending_item_reads_the_real_windows_update_field_names(): void
+    {
+        $site = CustomerSite::factory()->create([
+            'zabbix_url' => 'http://zabbix.internal/api_jsonrpc.php',
+            'zabbix_host_group' => 'De Vivo s.r.l.',
+        ]);
+
+        Http::fake(fn ($request) => match (true) {
+            str_contains($request->body(), '"hostgroup.get"') => Http::response(['jsonrpc' => '2.0', 'result' => [['groupid' => '31']], 'id' => 1]),
+            str_contains($request->body(), '"host.get"') => Http::response(['jsonrpc' => '2.0', 'result' => [[
+                'hostid' => '101', 'host' => 'DESKTOP-TRAMONTANO', 'name' => 'DESKTOP-TRAMONTANO', 'status' => '0',
+                'interfaces' => [['ip' => '192.168.1.10']], 'groups' => [['name' => 'De Vivo s.r.l.']],
+            ]], 'id' => 1]),
+            str_contains($request->body(), '"item.get"') => Http::response(['jsonrpc' => '2.0', 'result' => [
+                ['name' => 'Host name of Zabbix agent running', 'key_' => 'system.hostname', 'lastvalue' => 'DESKTOP-TRAMONTANO'],
+                [
+                    'name' => 'Aggiornamenti Windows in sospeso',
+                    'key_' => 'system.run[powershell.exe -NoProfile -Command "$s=New-Object -ComObject Microsoft.Update.Session;..."]',
+                    'lastvalue' => '[{"Title":"Aggiornamento dell\'intelligence sulla sicurezza per Microsoft Defender Antivirus -2267602 KB","MsrcSeverity":null,"KBArticleIds":["2267602"]},{"Title":"HP Inc. - Firmware - Driver Update (2.33.0.0)","MsrcSeverity":null,"KBArticleIds":[]}]',
+                ],
+            ], 'id' => 1]),
+            default => Http::response(['jsonrpc' => '2.0', 'result' => [], 'id' => 1]),
+        });
+
+        $host = $this->service()->findHostForMachine($site, 'DESKTOP-TRAMONTANO');
+
+        $pending = $host['metrics']['windows_updates_pending'];
+        $this->assertCount(2, $pending);
+        $this->assertSame('2267602', $pending[0]['kb']);
+        $this->assertNull($pending[0]['severity']);
+        $this->assertNull($pending[1]['kb']);
+    }
+
     public function test_windows_updates_pending_item_with_an_empty_array_means_no_updates_not_missing_data(): void
     {
         $site = CustomerSite::factory()->create([
