@@ -200,6 +200,69 @@ class ZabbixApiServiceTest extends TestCase
         $this->assertSame('100 Mbps', $host['metrics']['network_speed']);
     }
 
+    /**
+     * Bug reale corretto il 18/09/2026: lo script "Velocità link
+     * Ethernet" è stato aggiornato per leggere separatamente
+     * $a.ReceiveLinkSpeed/$a.TransmitLinkSpeed invece del solo
+     * $a.LinkSpeed, restituendo "1000/1000 Mbps" - il vecchio parser si
+     * aspettava un solo numero e sarebbe tornato null per tutti (capacità
+     * "non rilevata" pur avendo il dato). Se mai risultassero asimmetrici,
+     * vince il più basso (il vero collo di bottiglia), non una media.
+     */
+    public function test_powershell_link_speed_item_parses_the_receive_transmit_format(): void
+    {
+        $site = CustomerSite::factory()->create([
+            'zabbix_url' => 'http://zabbix.internal/api_jsonrpc.php',
+            'zabbix_host_group' => 'De Vivo s.r.l.',
+        ]);
+
+        Http::fake(fn ($request) => match (true) {
+            str_contains($request->body(), '"hostgroup.get"') => Http::response(['jsonrpc' => '2.0', 'result' => [['groupid' => '31']], 'id' => 1]),
+            str_contains($request->body(), '"host.get"') => Http::response(['jsonrpc' => '2.0', 'result' => [[
+                'hostid' => '101', 'host' => 'PC-RX-TX', 'name' => 'PC-RX-TX', 'status' => '0',
+                'interfaces' => [['ip' => '192.168.1.10']], 'groups' => [['name' => 'De Vivo s.r.l.']],
+            ]], 'id' => 1]),
+            str_contains($request->body(), '"item.get"') => Http::response(['jsonrpc' => '2.0', 'result' => [
+                ['name' => 'Host name of Zabbix agent running', 'key_' => 'system.hostname', 'lastvalue' => 'PC-RX-TX'],
+                ['name' => 'Velocità link Ethernet', 'key_' => 'system.run[get-netadapter linkspeed]', 'lastvalue' => '100/100 Mbps'],
+            ], 'id' => 1]),
+            default => Http::response(['jsonrpc' => '2.0', 'result' => [], 'id' => 1]),
+        });
+
+        $host = $this->service()->findHostForMachine($site, 'PC-RX-TX');
+
+        $this->assertSame('100 Mbps', $host['metrics']['network_speed']);
+    }
+
+    /**
+     * Se ricezione e trasmissione risultassero asimmetrici, deve vincere
+     * il più basso (il vero collo di bottiglia del collegamento).
+     */
+    public function test_powershell_link_speed_item_uses_the_lower_of_asymmetric_receive_transmit_values(): void
+    {
+        $site = CustomerSite::factory()->create([
+            'zabbix_url' => 'http://zabbix.internal/api_jsonrpc.php',
+            'zabbix_host_group' => 'De Vivo s.r.l.',
+        ]);
+
+        Http::fake(fn ($request) => match (true) {
+            str_contains($request->body(), '"hostgroup.get"') => Http::response(['jsonrpc' => '2.0', 'result' => [['groupid' => '31']], 'id' => 1]),
+            str_contains($request->body(), '"host.get"') => Http::response(['jsonrpc' => '2.0', 'result' => [[
+                'hostid' => '101', 'host' => 'PC-ASIMMETRICO', 'name' => 'PC-ASIMMETRICO', 'status' => '0',
+                'interfaces' => [['ip' => '192.168.1.10']], 'groups' => [['name' => 'De Vivo s.r.l.']],
+            ]], 'id' => 1]),
+            str_contains($request->body(), '"item.get"') => Http::response(['jsonrpc' => '2.0', 'result' => [
+                ['name' => 'Host name of Zabbix agent running', 'key_' => 'system.hostname', 'lastvalue' => 'PC-ASIMMETRICO'],
+                ['name' => 'Velocità link Ethernet', 'key_' => 'system.run[get-netadapter linkspeed]', 'lastvalue' => '1000/100 Mbps'],
+            ], 'id' => 1]),
+            default => Http::response(['jsonrpc' => '2.0', 'result' => [], 'id' => 1]),
+        });
+
+        $host = $this->service()->findHostForMachine($site, 'PC-ASIMMETRICO');
+
+        $this->assertSame('100 Mbps', $host['metrics']['network_speed']);
+    }
+
     public function test_zabbix_metrics_keep_link_speed_and_adapter_max_speed_separate(): void
     {
         $site = CustomerSite::factory()->create([

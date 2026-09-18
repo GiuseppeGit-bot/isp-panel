@@ -1378,18 +1378,36 @@ class ZabbixApiService
             return (float) $normalized * 1_000_000;
         }
 
+        // Formato "ricezione/trasmissione" (richiesto esplicitamente,
+        // 18/09/2026: lo script "Velocità link Ethernet" ora legge
+        // $a.ReceiveLinkSpeed/$a.TransmitLinkSpeed separatamente invece
+        // del solo $a.LinkSpeed, es. "1000/1000 Mbps" o "100/100 Mbps" -
+        // senza questo ramo il parser sarebbe tornato null per tutti dopo
+        // l'aggiornamento. Prendiamo il più basso dei due: è il vero
+        // collo di bottiglia del collegamento se mai risultassero
+        // asimmetrici, non una media che nasconderebbe il problema.
+        if (preg_match('/^([0-9]+(?:\.[0-9]+)?)\s*\/\s*([0-9]+(?:\.[0-9]+)?)\s*(gbps|mbps|kbps|bps)$/i', $normalized, $matches)) {
+            $multiplier = $this->speedUnitMultiplier($matches[3]);
+
+            return min((float) $matches[1], (float) $matches[2]) * $multiplier;
+        }
+
         if (! preg_match('/^([0-9]+(?:\.[0-9]+)?)\s*(gbps|mbps|kbps|bps)$/i', $normalized, $matches)) {
             return null;
         }
 
-        $multiplier = match (strtolower($matches[2])) {
+        return (float) $matches[1] * $this->speedUnitMultiplier($matches[2]);
+    }
+
+    private function speedUnitMultiplier(string $unit): int
+    {
+        return match (strtolower($unit)) {
             'gbps' => 1_000_000_000,
             'mbps' => 1_000_000,
             'kbps' => 1_000,
             'bps' => 1,
+            default => 1,
         };
-
-        return (float) $matches[1] * $multiplier;
     }
 
     /**
