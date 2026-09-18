@@ -756,8 +756,8 @@ class ZabbixApiServiceTest extends TestCase
 
         $events = $this->service()->findWindowsSystemEventsForGroup(
             $site,
-            Carbon::parse('2026-09-01'),
-            Carbon::parse('2026-09-30'),
+            Carbon::parse('2026-09-15'),
+            Carbon::parse('2026-09-19'),
         );
 
         $this->assertCount(3, $events);
@@ -765,6 +765,59 @@ class ZabbixApiServiceTest extends TestCase
         $this->assertSame('bsod_crash', $events[1]['Type']);
         $this->assertSame('PC-01', $events[1]['Computer']);
         $this->assertSame('unexpected_shutdown', $events[2]['Type']);
+    }
+
+    /**
+     * Bug reale corretto il 18/09/2026: un history.get per un mese intero
+     * su molti host (cliente "De Vivo", ~29 PC) faceva rispondere il
+     * frontend Zabbix con un errore HTTP 500 a corpo vuoto - troppa
+     * query in un colpo solo. Ora viene spezzata in blocchi settimanali;
+     * qui si verifica che un periodo di 3 settimane generi esattamente 3
+     * chiamate history.get (non un loop infinito, non duplicati) e che
+     * gli eventi di ogni blocco vengano tutti raccolti.
+     */
+    public function test_find_windows_system_events_splits_a_long_period_into_weekly_history_get_calls(): void
+    {
+        $site = CustomerSite::factory()->create([
+            'zabbix_url' => 'http://zabbix.internal/api_jsonrpc.php',
+            'zabbix_host_group' => 'De Vivo s.r.l.',
+        ]);
+
+        $historyCalls = 0;
+
+        Http::fake(function ($request) use (&$historyCalls) {
+            if (str_contains($request->body(), '"hostgroup.get"')) {
+                return Http::response(['jsonrpc' => '2.0', 'result' => [['groupid' => '22']], 'id' => 1]);
+            }
+            if (str_contains($request->body(), '"host.get"')) {
+                return Http::response(['jsonrpc' => '2.0', 'result' => [
+                    ['hostid' => '101', 'host' => 'PC-01', 'name' => 'PC-01'],
+                ], 'id' => 1]);
+            }
+            if (str_contains($request->body(), '"item.get"')) {
+                return Http::response(['jsonrpc' => '2.0', 'result' => [
+                    ['itemid' => '9001', 'hostid' => '101', 'key_' => 'eventlog[System,,,,skip]'],
+                ], 'id' => 1]);
+            }
+            if (str_contains($request->body(), '"history.get"')) {
+                $historyCalls++;
+
+                return Http::response(['jsonrpc' => '2.0', 'result' => [
+                    ['itemid' => '9001', 'clock' => (string) Carbon::parse('2026-09-01 08:00:00')->addWeeks($historyCalls - 1)->timestamp, 'logeventid' => '6005', 'source' => 'EventLog'],
+                ], 'id' => 1]);
+            }
+
+            return Http::response(['jsonrpc' => '2.0', 'result' => [], 'id' => 1]);
+        });
+
+        $events = $this->service()->findWindowsSystemEventsForGroup(
+            $site,
+            Carbon::parse('2026-09-01'),
+            Carbon::parse('2026-09-21'),
+        );
+
+        $this->assertSame(3, $historyCalls);
+        $this->assertCount(3, $events);
     }
 
     public function test_find_windows_session_events_for_group_reads_security_and_wifire_marker_events(): void
@@ -793,8 +846,8 @@ class ZabbixApiServiceTest extends TestCase
 
         $events = $this->service()->findWindowsSessionEventsForGroup(
             $site,
-            Carbon::parse('2026-09-01'),
-            Carbon::parse('2026-09-30'),
+            Carbon::parse('2026-09-15'),
+            Carbon::parse('2026-09-19'),
         );
 
         $this->assertSame(['unlock', 'forced_logoff_marker', 'logout'], array_column($events, 'Type'));
@@ -827,8 +880,8 @@ class ZabbixApiServiceTest extends TestCase
 
         $events = $this->service()->findWindowsSessionEventsForGroup(
             $site,
-            Carbon::parse('2026-09-01'),
-            Carbon::parse('2026-09-30'),
+            Carbon::parse('2026-09-15'),
+            Carbon::parse('2026-09-19'),
         );
 
         $this->assertCount(1, $events);
