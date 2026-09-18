@@ -50,7 +50,7 @@ class UpdateZabbixMonitoringReportTest extends TestCase
                     'items' => [['time' => '2026-09-17T17:00:00+00:00', 'type' => 'forced', 'event_id' => 4647]],
                 ],
                 'raw' => [
-                    'metrics' => ['disk_free_percent' => 83.5, 'ram_used_percent' => 23.8, 'cpu_used_percent' => 19.0],
+                    'metrics' => ['disk_free_percent' => 83.5, 'disk_free_gb' => 186.4, 'ram_used_percent' => 23.8, 'cpu_used_percent' => 19.0],
                     'activity' => ['daily_average' => 1.9, 'cycles' => 1],
                 ],
             ]],
@@ -69,6 +69,7 @@ class UpdateZabbixMonitoringReportTest extends TestCase
         $this->assertSame($preparedBy->id, $report->prepared_by);
         $this->assertSame('zabbix_native_pc_report', $report->content['type']);
         $this->assertStringContainsString('Riepilogo PC', $report->html);
+        $this->assertStringContainsString('01/09/2026 - 30/09/2026', $report->html);
         $this->assertStringContainsString('Salute PC', $report->html);
         $this->assertStringContainsString('Ore acceso e sbloccato', $report->html);
         $this->assertStringContainsString('Logout', $report->html);
@@ -77,13 +78,16 @@ class UpdateZabbixMonitoringReportTest extends TestCase
         $this->assertStringContainsString('1 forzati', $report->html);
         $this->assertStringContainsString('class="v2-insight-popover"', $report->html);
         $this->assertStringContainsString('data-wf-popup-id="wf-0-score"', $report->html);
+        $this->assertStringContainsString('<span class="score-value">4</span>', $report->html);
+        $this->assertStringContainsString('<span class="score-stars" aria-hidden="true">★★★★</span>', $report->html);
         $this->assertStringContainsString('CPU media', $report->html);
         $this->assertStringContainsString('RAM media', $report->html);
         $this->assertStringContainsString('Disco libero', $report->html);
+        $this->assertStringContainsString('83,5% (186,4 GB liberi)', $report->html);
         $this->assertStringContainsString('Giorno', $report->html);
         $this->assertStringContainsString('17/09/2026', $report->html);
         $this->assertStringContainsString('17:00', $report->html);
-        $this->assertStringContainsString('Forzato da WiFire', $report->html);
+        $this->assertStringContainsString('Forzata da policy', $report->html);
         $this->assertStringNotContainsString('Assistente Wi-Fire', $report->html);
         $this->assertStringNotContainsString('IP/DNS', $report->html);
         $this->assertStringNotContainsString('DESCRIZIONE STATO', $report->html);
@@ -112,8 +116,8 @@ class UpdateZabbixMonitoringReportTest extends TestCase
                 'network' => ['status' => 'green', 'negotiated_speed' => '1 Gbps'],
                 'active_unlocked_hours' => 15.0,
                 'active_unlocked_hours_daily' => [
-                    ['date' => '2026-09-01', 'hours' => 10.0],
-                    ['date' => '2026-09-02', 'hours' => 20.0],
+                    ['date' => '2026-09-01', 'hours' => 10.0, 'standby_hours' => 14.0],
+                    ['date' => '2026-09-02', 'hours' => 20.0, 'standby_hours' => 4.0],
                 ],
                 'logouts' => ['forced_count' => 0, 'voluntary_count' => 0, 'items' => []],
                 // Valore volutamente diverso e vecchio: non deve essere usato.
@@ -129,6 +133,8 @@ class UpdateZabbixMonitoringReportTest extends TestCase
 
         // Media reale (10+20)/2 = 15,0 h/g, non 999,9.
         $this->assertStringContainsString('15,0 h (media 15,0 h/g)', $report->html);
+        $this->assertStringContainsString('Ore standby', $report->html);
+        $this->assertStringContainsString('14,0 h', $report->html);
         $this->assertStringNotContainsString('999,9', $report->html);
     }
 
@@ -172,7 +178,7 @@ class UpdateZabbixMonitoringReportTest extends TestCase
         $this->assertSame(2, substr_count($report->html, '<th>Punteggio</th>'));
         $this->assertSame(2, substr_count($report->html, '<th>Logout</th>'));
         // Il punteggio reale (4) resta visibile anche se il PC e' "parziale".
-        $this->assertStringContainsString('data-wf-popup-id="wf-incomplete-0-score">4<', $report->html);
+        $this->assertStringContainsString('data-wf-popup-id="wf-incomplete-0-score"><span class="score-value">4</span>', $report->html);
         $this->assertStringContainsString('2 da utente', $report->html);
         $this->assertStringContainsString('Dati parziali', $report->html);
     }
@@ -364,6 +370,8 @@ class UpdateZabbixMonitoringReportTest extends TestCase
         )->fresh();
 
         $this->assertStringContainsString('Senza evidenze critiche', $report->html);
+        $this->assertStringContainsString('<span class="score-value">5</span>', $report->html);
+        $this->assertStringContainsString('<span class="score-stars" aria-hidden="true">★★★★★</span>', $report->html);
         $this->assertStringContainsString('campioni raccolti dal monitoraggio', $report->html);
         $this->assertStringContainsString('non su una rilevazione continua di tutte le 24 ore', $report->html);
         $this->assertStringContainsString('Nei dati della scansione più recente non emergono evidenze di anomalia di rete; la valutazione resta limitata ai campioni ricevuti.', $report->html);

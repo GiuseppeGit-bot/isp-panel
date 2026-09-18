@@ -73,6 +73,8 @@ class UpdateZabbixMonitoringReport
         $normalSlice = $this->slicePercent($normal, $total);
         $goodSlice = $this->slicePercent($normal + $good, $total);
         $criticalSlice = $this->slicePercent($normal + $good + $critical, $total);
+        $periodLabel = Carbon::parse((string) data_get($snapshot, 'period.from'))->format('d/m/Y')
+            .' - '.Carbon::parse((string) data_get($snapshot, 'period.to'))->format('d/m/Y');
 
         // Stesse colonne per entrambe le tabelle (richiesto esplicitamente,
         // 18/09/2026: "la tabella deve essere uguale solo che nelle
@@ -110,7 +112,7 @@ class UpdateZabbixMonitoringReport
 
         return new HtmlString(
             '<style>'
-            .'.wf-report{font-family:Arial,sans-serif;color:#06163a;background:#fff;padding:24px 30px;--brand-primary:#0f6fa7}.wf-head{display:flex;justify-content:space-between;align-items:flex-start;gap:16px}.wf-eyebrow,.v2-eyebrow{font-size:11px;color:#25446d}.wf-title{margin:0 0 12px;color:#00509d;font-size:20px}.wf-rule{border:0;border-top:1px solid #dce5f2;margin:8px 0 18px}.summary-grid{display:grid;grid-template-columns:repeat(5,1fr);gap:6px;margin:14px 0 28px}.summary-card{border-radius:6px;padding:12px 10px;text-align:center;font-weight:700}.summary-card strong{display:block;font-size:26px;line-height:1;color:#00509d}.summary-card span{display:block;margin-top:6px;font-size:10px;text-transform:uppercase;letter-spacing:.04em}.summary-blue{background:#eaf1fb}.summary-green{background:#e7f6ed}.summary-yellow{background:#fff3d6}.summary-red{background:#fde3e0}.summary-gray{background:#ecf0f6}.status-panel{border:1px solid #d6e2f2;border-radius:8px;padding:14px 16px;margin-bottom:38px}.legend{display:flex;gap:10px;align-items:center;font-size:11px;color:#173b67}.legend i{display:inline-block;width:7px;height:7px;margin-right:3px}.pie-wrap{display:flex;justify-content:center;padding:20px 0 6px}.pie{width:170px;height:170px;border-radius:50%;background:conic-gradient(#1aa34a 0 '.$normalSlice.'%,#f2ad00 '.$normalSlice.'% '.$goodSlice.'%,#b91c1c '.$goodSlice.'% '.$criticalSlice.'%,#d8dde8 '.$criticalSlice.'% 100%);box-shadow:inset 0 0 0 2px rgba(255,255,255,.75)}.detail-head{display:flex;justify-content:space-between;align-items:center}.health-title{font-weight:700;margin:24px 0 10px}.health-summary{font-size:12px;font-weight:700;color:#4a6082}.filters{display:flex;flex-wrap:wrap;gap:7px;margin:12px 0}.filters input{border:1px solid #d6e2f2;border-radius:7px;padding:7px 10px;font-size:11px;min-width:220px}.pill{border:1px solid #d6e2f2;border-radius:999px;padding:7px 12px;font-size:11px;font-weight:700;background:#fff}.pill.active{background:#0f6fa7;color:#fff;border-color:#0f6fa7}.table-scroll{border:1px solid #cbd8ea;border-radius:6px;overflow:hidden}.health-table{width:100%;border-collapse:separate;border-spacing:0;table-layout:fixed;font-size:10.5px;line-height:1.25}.health-table th{background:#0f6fa7;color:#fff;text-align:left;padding:7px 6px;border-right:1px solid #d6e2f2}.health-table th:first-child{border-top-left-radius:6px}.health-table th:last-child{border-top-right-radius:6px;border-right:0}.health-table th:nth-child(1){width:28%}.health-table th:nth-child(2){width:6%;text-align:center}.health-table th:nth-child(3){width:16%}.health-table th:nth-child(4){width:17%}.health-table th:nth-child(5){width:17%}.health-table th:nth-child(6){width:16%}.health-table td{border-top:1px solid #d1dceb;border-right:1px solid #d1dceb;padding:6px;vertical-align:top;font-weight:700;word-break:break-word}.health-table td:last-child{border-right:0}.health-table tr:first-child td{border-top:0}.health-table tr:nth-child(even) td{background:#f4f7fb}.health-table small{font-size:10px;font-weight:400;color:#264365}.wf-detail-link,.v2-cell-detail-btn{border:0;background:transparent;color:#00509d;font:inherit;font-weight:700;cursor:pointer;padding:0;text-decoration:underline;text-underline-offset:2px}.score-cell{padding:0!important;text-align:center;vertical-align:middle!important}.score-button{display:block;width:100%;height:100%;min-height:28px;color:inherit!important;text-decoration:none!important;font-size:14px;line-height:28px}.click-cell{padding:0!important;vertical-align:stretch!important}.cell-button{display:block;width:100%;min-height:34px;padding:6px;color:inherit!important;text-align:left;text-decoration:none!important}.score-cell.cell-ok{background:#15803d!important;color:#fff}.score-cell.cell-warning{background:#f2a51a!important;color:#fff}.score-cell.cell-critical{background:#b42318!important;color:#fff}.score-cell.cell-muted{background:#d8dde8!important;color:#26324a}.v2-insight-popover{position:fixed;z-index:80;width:min(420px,calc(100vw - 32px));border:1px solid #cbd8ea;border-radius:14px;background:#fff;padding:16px 18px 18px;box-shadow:0 18px 55px rgba(15,42,94,.25)}.v2-insight-popover h3{margin:0 24px 6px 0;color:#171a2b;font-size:14px}.v2-insight-popover p{margin:5px 0;font-size:12px;line-height:1.4}.v2-insight-status{display:inline-block;margin:2px 0 8px;padding:2px 9px;border-radius:100px;font-size:10px;font-weight:700;letter-spacing:.02em;text-transform:uppercase}.v2-insight-status-ok{background:#e3f5ea;color:#1b7a43}.v2-insight-status-warning{background:#fdf1d8;color:#92620a}.v2-insight-status-critical{background:#fbe4e1;color:#a3241f}.v2-insight-status-info{background:#e8edf9;color:#2a4a9e}.v2-insight-close{position:absolute;top:7px;right:10px;border:0;background:transparent;color:#64748b;cursor:pointer;font-size:24px;line-height:1}.wf-template{display:none}.mini-table{width:100%;margin-top:10px;border-collapse:separate;border-spacing:0;font-size:11px}.mini-table th{background:#0f6fa7;color:#fff;padding:7px;border-right:1px solid #d6e2f2;text-align:left}.mini-table th:first-child{border-top-left-radius:5px}.mini-table th:last-child{border-top-right-radius:5px;border-right:0}.mini-table td{border-top:1px solid #cbd8ea;border-right:1px solid #cbd8ea;padding:7px;background:#fff;font-weight:700}.mini-table td:last-child{border-right:0}.wf-badge-mini{display:inline-block;border-radius:999px;padding:3px 8px;font-size:9px;text-transform:uppercase;letter-spacing:.04em}.cell-ok{background:#e6f6ed!important;color:#006b35}.cell-warning{background:#fff2cc!important;color:#946000}.cell-critical{background:#fde2e2!important;color:#a01818}.cell-muted{background:#eceff5!important;color:#33466b}.cell-info{background:#e8edf9!important;color:#2a4a9e}@media screen and (max-width:900px){.summary-grid{grid-template-columns:1fr 1fr}.wf-report{padding:18px}.health-table{min-width:920px}.table-scroll{overflow-x:auto}}'
+            .'.wf-report{font-family:Arial,sans-serif;color:#06163a;background:#fff;padding:24px 30px;--brand-primary:#0f6fa7}.wf-head{display:flex;justify-content:space-between;align-items:flex-start;gap:16px}.wf-eyebrow,.v2-eyebrow{font-size:11px;color:#25446d}.wf-title{margin:0 0 12px;color:#00509d;font-size:20px}.wf-title-period{display:inline-block;margin-left:8px;color:#4a6082;font-size:12px;font-weight:700;vertical-align:middle}.wf-rule{border:0;border-top:1px solid #dce5f2;margin:8px 0 18px}.summary-grid{display:grid;grid-template-columns:repeat(5,1fr);gap:6px;margin:14px 0 28px}.summary-card{border-radius:6px;padding:12px 10px;text-align:center;font-weight:700}.summary-card strong{display:block;font-size:26px;line-height:1;color:#00509d}.summary-card span{display:block;margin-top:6px;font-size:10px;text-transform:uppercase;letter-spacing:.04em}.summary-blue{background:#eaf1fb}.summary-green{background:#e7f6ed}.summary-yellow{background:#fff3d6}.summary-red{background:#fde3e0}.summary-gray{background:#ecf0f6}.status-panel{border:1px solid #d6e2f2;border-radius:8px;padding:14px 16px;margin-bottom:38px}.legend{display:flex;gap:10px;align-items:center;font-size:11px;color:#173b67}.legend i{display:inline-block;width:7px;height:7px;margin-right:3px}.pie-wrap{display:flex;justify-content:center;padding:20px 0 6px}.pie{width:170px;height:170px;border-radius:50%;background:conic-gradient(#1aa34a 0 '.$normalSlice.'%,#f2ad00 '.$normalSlice.'% '.$goodSlice.'%,#b91c1c '.$goodSlice.'% '.$criticalSlice.'%,#d8dde8 '.$criticalSlice.'% 100%);box-shadow:inset 0 0 0 2px rgba(255,255,255,.75)}.detail-head{display:flex;justify-content:space-between;align-items:center}.health-title{font-weight:700;margin:24px 0 10px}.health-summary{font-size:12px;font-weight:700;color:#4a6082}.filters{display:flex;flex-wrap:wrap;gap:7px;margin:12px 0}.filters input{border:1px solid #d6e2f2;border-radius:7px;padding:7px 10px;font-size:11px;min-width:220px}.pill{border:1px solid #d6e2f2;border-radius:999px;padding:7px 12px;font-size:11px;font-weight:700;background:#fff}.pill.active{background:#0f6fa7;color:#fff;border-color:#0f6fa7}.table-scroll{border:1px solid #cbd8ea;border-radius:6px;overflow:hidden}.health-table{width:100%;border-collapse:separate;border-spacing:0;table-layout:fixed;font-size:10.5px;line-height:1.25}.health-table th{background:#0f6fa7;color:#fff;text-align:left;padding:7px 6px;border-right:1px solid #d6e2f2}.health-table th:first-child{border-top-left-radius:6px}.health-table th:last-child{border-top-right-radius:6px;border-right:0}.health-table th:nth-child(1){width:23%}.health-table th:nth-child(2){width:11%;text-align:center}.health-table th:nth-child(3){width:16%}.health-table th:nth-child(4){width:17%}.health-table th:nth-child(5){width:17%}.health-table th:nth-child(6){width:16%}.health-table td{border-top:1px solid #d1dceb;border-right:1px solid #d1dceb;padding:6px;vertical-align:top;font-weight:700;word-break:break-word}.health-table td:last-child{border-right:0}.health-table tr:first-child td{border-top:0}.health-table tr:nth-child(even) td{background:#f4f7fb}.health-table small{font-size:10px;font-weight:400;color:#264365}.wf-detail-link,.v2-cell-detail-btn{border:0;background:transparent;color:#00509d;font:inherit;font-weight:700;cursor:pointer;padding:0;text-decoration:underline;text-underline-offset:2px}.score-cell{padding:0!important;text-align:center;vertical-align:middle!important}.score-button{display:flex;width:100%;height:100%;min-height:34px;color:inherit!important;text-decoration:none!important;font-size:14px;line-height:1;align-items:center;justify-content:center;gap:5px}.score-value{font-size:15px;font-weight:800}.score-stars{color:#ffe082;font-size:11px;letter-spacing:1px;text-shadow:0 1px 1px rgba(0,0,0,.22);white-space:nowrap}.click-cell{padding:0!important;vertical-align:stretch!important}.cell-button{display:block;width:100%;min-height:34px;padding:6px;color:inherit!important;text-align:left;text-decoration:none!important}.score-cell.cell-ok{background:#15803d!important;color:#fff}.score-cell.cell-warning{background:#f2a51a!important;color:#fff}.score-cell.cell-critical{background:#b42318!important;color:#fff}.score-cell.cell-muted{background:#d8dde8!important;color:#26324a}.v2-insight-popover{position:fixed;z-index:80;width:min(420px,calc(100vw - 32px));border:1px solid #cbd8ea;border-radius:14px;background:#fff;padding:16px 18px 18px;box-shadow:0 18px 55px rgba(15,42,94,.25)}.v2-insight-popover h3{margin:0 24px 6px 0;color:#171a2b;font-size:14px}.v2-insight-popover p{margin:5px 0;font-size:12px;line-height:1.4}.v2-insight-status{display:inline-block;margin:2px 0 8px;padding:2px 9px;border-radius:100px;font-size:10px;font-weight:700;letter-spacing:.02em;text-transform:uppercase}.v2-insight-status-ok{background:#e3f5ea;color:#1b7a43}.v2-insight-status-warning{background:#fdf1d8;color:#92620a}.v2-insight-status-critical{background:#fbe4e1;color:#a3241f}.v2-insight-status-info{background:#e8edf9;color:#2a4a9e}.v2-insight-close{position:absolute;top:7px;right:10px;border:0;background:transparent;color:#64748b;cursor:pointer;font-size:24px;line-height:1}.wf-template{display:none}.mini-table{width:100%;margin-top:10px;border-collapse:separate;border-spacing:0;font-size:11px}.mini-table th{background:#0f6fa7;color:#fff;padding:7px;border-right:1px solid #d6e2f2;text-align:left}.mini-table th:first-child{border-top-left-radius:5px}.mini-table th:last-child{border-top-right-radius:5px;border-right:0}.mini-table td{border-top:1px solid #cbd8ea;border-right:1px solid #cbd8ea;padding:7px;background:#fff;font-weight:700}.mini-table td:last-child{border-right:0}.wf-badge-mini{display:inline-block;border-radius:999px;padding:3px 8px;font-size:9px;text-transform:uppercase;letter-spacing:.04em}.cell-ok{background:#e6f6ed!important;color:#006b35}.cell-warning{background:#fff2cc!important;color:#946000}.cell-critical{background:#fde2e2!important;color:#a01818}.cell-muted{background:#eceff5!important;color:#33466b}.cell-info{background:#e8edf9!important;color:#2a4a9e}@media screen and (max-width:900px){.summary-grid{grid-template-columns:1fr 1fr}.wf-report{padding:18px}.health-table{min-width:920px}.table-scroll{overflow-x:auto}}'
             // Animazioni d'ingresso (richiesto esplicitamente, 18/09/2026:
             // "il report html deve essere animato") - lo stato di PARTENZA
             // invisibile vive SOLO dentro @keyframes, mai come regola CSS
@@ -118,7 +120,7 @@ class UpdateZabbixMonitoringReport
             // animazioni, l'elemento resta sulla sua opacità normale (1),
             // mai bloccato invisibile. Sfalsate per sezione così il report
             // "si compone" invece di comparire tutto insieme.
-            .'@media(prefers-reduced-motion:no-preference){@keyframes wfFadeUp{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:translateY(0)}}.wf-head,.status-panel,.detail-head,.table-scroll,.summary-card{animation:wfFadeUp .5s cubic-bezier(.16,.84,.44,1) both}.wf-head{animation-delay:.02s}.summary-card:nth-child(1){animation-delay:.08s}.summary-card:nth-child(2){animation-delay:.14s}.summary-card:nth-child(3){animation-delay:.2s}.summary-card:nth-child(4){animation-delay:.26s}.summary-card:nth-child(5){animation-delay:.32s}.status-panel{animation-delay:.3s}.detail-head{animation-delay:.4s}.table-scroll{animation-delay:.46s}.health-table tbody tr{animation:wfFadeUp .4s ease both}.health-table tbody tr:nth-child(1){animation-delay:.5s}.health-table tbody tr:nth-child(2){animation-delay:.53s}.health-table tbody tr:nth-child(3){animation-delay:.56s}.health-table tbody tr:nth-child(4){animation-delay:.59s}.health-table tbody tr:nth-child(5){animation-delay:.62s}.health-table tbody tr:nth-child(n+6){animation-delay:.65s}}'
+            .'@media(prefers-reduced-motion:no-preference){@keyframes wfFadeUp{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:translateY(0)}}@keyframes wfStarGlow{0%,100%{filter:brightness(1);transform:translateY(0)}50%{filter:brightness(1.22);transform:translateY(-1px)}}.wf-head,.status-panel,.detail-head,.table-scroll,.summary-card{animation:wfFadeUp .5s cubic-bezier(.16,.84,.44,1) both}.wf-head{animation-delay:.02s}.summary-card:nth-child(1){animation-delay:.08s}.summary-card:nth-child(2){animation-delay:.14s}.summary-card:nth-child(3){animation-delay:.2s}.summary-card:nth-child(4){animation-delay:.26s}.summary-card:nth-child(5){animation-delay:.32s}.status-panel{animation-delay:.3s}.detail-head{animation-delay:.4s}.table-scroll{animation-delay:.46s}.score-cell.cell-ok .score-stars{display:inline-block;animation:wfStarGlow 2.4s ease-in-out infinite}.health-table tbody tr{animation:wfFadeUp .4s ease both}.health-table tbody tr:nth-child(1){animation-delay:.5s}.health-table tbody tr:nth-child(2){animation-delay:.53s}.health-table tbody tr:nth-child(3){animation-delay:.56s}.health-table tbody tr:nth-child(4){animation-delay:.59s}.health-table tbody tr:nth-child(5){animation-delay:.62s}.health-table tbody tr:nth-child(n+6){animation-delay:.65s}}'
             // Apertura/chiusura popover con una transizione morbida invece
             // di un semplice scatto tra "hidden" e "visibile" - lo stato
             // .is-open lo aggiunge il JS, non è mai il default statico.
@@ -139,7 +141,7 @@ class UpdateZabbixMonitoringReport
             .'@page{size:A4 landscape;margin:0}'
             .'</style>'
             .'<div class="wf-report">'
-            .'<div class="wf-head"><div><h2 class="wf-title">Riepilogo PC</h2><hr class="wf-rule"></div><span class="wf-eyebrow">Composizione tecnica del parco monitorato</span></div>'
+            .'<div class="wf-head"><div><h2 class="wf-title">Riepilogo PC <span class="wf-title-period">'.e($periodLabel).'</span></h2><hr class="wf-rule"></div><span class="wf-eyebrow">Composizione tecnica del parco monitorato</span></div>'
             .'<div class="summary-grid">'
             .'<div class="summary-card summary-blue"><strong>'.e((string) $total).'</strong><span>PC monitorati</span></div>'
             .'<div class="summary-card summary-green"><strong>'.e((string) $normal).'</strong><span>Senza evidenze critiche</span></div>'
@@ -464,7 +466,7 @@ class UpdateZabbixMonitoringReport
 
         return '<tr data-quality="'.e($qualityBucket).'" data-has-note="'.$hasNote.'" data-network-under-1gbps="'.$underOneGbps.'">'
             .'<td><strong>'.e($name).'</strong>'.$user.$qualityNote.'</td>'
-            .'<td class="score-cell '.$scoreClass.'" data-sort-value="'.e((string) $scoreSortValue).'">'.$this->popupLink($scoreId, (string) ($score ?? '-'), 'score-button').'</td>'
+            .'<td class="score-cell '.$scoreClass.'" data-sort-value="'.e((string) $scoreSortValue).'">'.$this->scorePopupLink($scoreId, $score).'</td>'
             .'<td class="click-cell '.$updatesClass.'">'.$this->popupLink($updatesId, $updatesLabel, 'cell-button').'</td>'
             .'<td class="click-cell '.$networkClass.'" data-sort-value="'.e((string) $networkSortValue).'">'.$this->popupLink($networkId, $networkLabel, 'cell-button').'</td>'
             .'<td class="click-cell cell-ok" data-sort-value="'.e((string) $hoursSortValue).'">'.$this->popupLink($hoursId, $hours, 'cell-button').'</td>'
@@ -534,6 +536,19 @@ class UpdateZabbixMonitoringReport
         return '<button type="button" class="'.e($classes).'" data-wf-popup-id="'.e($id).'">'.e($label).'</button>';
     }
 
+    private function scorePopupLink(string $id, ?int $score): string
+    {
+        $scoreText = $score === null ? '-' : (string) $score;
+        $stars = $score !== null && $score > 0
+            ? str_repeat('★', min(5, $score))
+            : '';
+
+        return '<button type="button" class="v2-cell-detail-btn score-button" data-wf-popup-id="'.e($id).'">'
+            .'<span class="score-value">'.e($scoreText).'</span>'
+            .($stars !== '' ? '<span class="score-stars" aria-hidden="true">'.e($stars).'</span>' : '')
+            .'</button>';
+    }
+
     /**
      * @param  array<string, mixed>  $pc
      */
@@ -547,7 +562,7 @@ class UpdateZabbixMonitoringReport
             default => ['Da verificare', 'cell-critical'],
         };
 
-        $disk = $this->metricPercent($pc, 'disk_free_percent');
+        $disk = $this->diskFreeMetric($pc);
         $ram = $this->metricPercent($pc, 'ram_used_percent');
         $cpu = $this->metricPercent($pc, 'cpu_used_percent');
 
@@ -577,15 +592,16 @@ class UpdateZabbixMonitoringReport
         // giornata") - orari reali (login/sblocco più presto, blocco/
         // logout più tardi), non stimati.
         $rows = $daily->isEmpty()
-            ? '<tr><td colspan="4">Dato non disponibile</td></tr>'
+            ? '<tr><td colspan="5">Dato non disponibile</td></tr>'
             : $daily->map(fn (array $day): string => '<tr><td>'.e(Carbon::parse($day['date'])->format('d/m/Y')).'</td>'
                 .'<td>'.e($day['first_access'] ?? '-').'</td>'
                 .'<td>'.e($day['last_access'] ?? '-').'</td>'
-                .'<td class="cell-ok">'.e(number_format((float) $day['hours'], 1, ',', '')).' h</td></tr>')->implode('');
+                .'<td class="cell-ok">'.e(number_format((float) $day['hours'], 1, ',', '')).' h</td>'
+                .'<td class="cell-muted">'.e(is_numeric($day['standby_hours'] ?? null) ? number_format((float) $day['standby_hours'], 1, ',', '').' h' : '-').'</td></tr>')->implode('');
 
         return '<div id="'.e($id).'" class="wf-template" data-wf-title="Ore accensione · '.e($name).'" data-wf-status="Senza evidenze critiche" data-wf-severity="ok">'
             .'<p>Indica le ore di utilizzo ricostruite dai dati disponibili per ciascun giorno del periodo analizzato; il valore dipende dai campioni e dagli eventi ricevuti dal monitoraggio.</p>'
-            .'<table class="mini-table"><thead><tr><th>Giorno</th><th>Accesso</th><th>Ultimo</th><th>Ore</th></tr></thead><tbody>'
+            .'<table class="mini-table"><thead><tr><th>Giorno</th><th>Accesso</th><th>Ultimo</th><th>Ore</th><th>Ore standby</th></tr></thead><tbody>'
             .$rows
             .'</tbody></table>'
             .'<p><strong>Azione:</strong> un giorno con un valore molto alto o molto basso rispetto agli altri puo meritare una verifica.</p>'
@@ -655,14 +671,14 @@ class UpdateZabbixMonitoringReport
             ? '<p>Nei dati disponibili non sono presenti orari di logout per il periodo selezionato.</p>'
             : '<table class="mini-table"><thead><tr><th>Giorno</th><th>Ora</th><th>Tipo</th></tr></thead><tbody>'.$items->map(function (array $logout): string {
                 $time = filled($logout['time'] ?? null) ? Carbon::parse($logout['time']) : null;
-                $type = ($logout['type'] ?? null) === 'forced' ? 'Forzato da WiFire' : 'Da utente';
+                $type = ($logout['type'] ?? null) === 'forced' ? 'Forzata da policy' : 'Da utente';
                 $class = ($logout['type'] ?? null) === 'forced' ? 'cell-critical' : 'cell-ok';
 
                 return '<tr><td>'.e($time?->format('d/m/Y') ?? 'N/D').'</td><td>'.e($time?->format('H:i') ?? 'N/D').'</td><td class="'.$class.'">'.e($type).'</td></tr>';
             })->implode('').'</tbody></table>';
 
         return '<div id="'.e($id).'" class="wf-template" data-wf-title="Logout" data-wf-status="'.e($this->logoutLabel($pc)).'" data-wf-severity="'.($forced > 0 ? 'critical' : 'ok').'">'
-            .'<p>Rosso = logout forzato da WiFire. Verde = logout da utente, secondo gli eventi disponibili.</p>'
+            .'<p>Rosso = uscita forzata da policy. Verde = logout da utente, secondo gli eventi disponibili.</p>'
             .$detail
             .'<p><strong>Totale:</strong> '.e("{$forced} forzati / {$voluntary} da utente").'</p>'
             .'</div>';
@@ -969,6 +985,27 @@ HTML;
         }
 
         return number_format((float) $value, 1, ',', '').'%';
+    }
+
+    /**
+     * @param  array<string, mixed>  $pc
+     */
+    private function diskFreeMetric(array $pc): string
+    {
+        $percent = data_get($pc, 'raw.metrics.disk_free_percent');
+
+        if (! is_numeric($percent)) {
+            return 'Dato non disponibile';
+        }
+
+        $value = number_format((float) $percent, 1, ',', '').'%';
+        $freeGb = data_get($pc, 'raw.metrics.disk_free_gb');
+
+        if (is_numeric($freeGb)) {
+            $value .= ' ('.number_format((float) $freeGb, 1, ',', '').' GB liberi)';
+        }
+
+        return $value;
     }
 
     private function metricRow(string $label, string $value, string $class): string

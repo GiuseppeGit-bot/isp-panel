@@ -1051,10 +1051,13 @@ class ZabbixNativePcReportBuilderTest extends TestCase
 
         // 1 settembre: 24h - 2h bloccate (22:00-24:00) = 22h.
         $this->assertSame(22.0, $daily['2026-09-01']['hours']);
+        $this->assertSame(2.0, $daily['2026-09-01']['standby_hours']);
         // 2 settembre: 24h - 6h bloccate (00:00-06:00) = 18h.
         $this->assertSame(18.0, $daily['2026-09-02']['hours']);
+        $this->assertSame(6.0, $daily['2026-09-02']['standby_hours']);
         // 3 settembre: 24h - 5h spente = 19h.
         $this->assertSame(19.0, $daily['2026-09-03']['hours']);
+        $this->assertSame(5.0, $daily['2026-09-03']['standby_hours']);
     }
 
     /**
