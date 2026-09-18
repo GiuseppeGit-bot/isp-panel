@@ -700,16 +700,7 @@ class ZabbixApiService
                 ->mapWithKeys(fn (array $item): array => [(string) $item['itemid'] => (string) $item['hostid']])
                 ->all();
 
-            $history = $this->call($site, 'history.get', [
-                'output' => 'extend',
-                'itemids' => array_keys($hostIdByItemId),
-                'history' => 2,
-                'time_from' => $from->clone()->startOfDay()->timestamp,
-                'time_till' => $to->clone()->endOfDay()->timestamp,
-                'sortfield' => 'clock',
-                'sortorder' => 'ASC',
-                'limit' => 5000,
-            ]) ?? [];
+            $history = $this->historyGetChunked($site, array_keys($hostIdByItemId), $from, $to, 5000);
 
             return collect($history)
                 ->map(function (array $entry) use ($hostIdByItemId, $hostNameById): ?array {
@@ -824,16 +815,7 @@ class ZabbixApiService
                 ]])
                 ->all();
 
-            $history = $this->call($site, 'history.get', [
-                'output' => 'extend',
-                'itemids' => array_keys($itemContextById),
-                'history' => 2,
-                'time_from' => $from->clone()->startOfDay()->timestamp,
-                'time_till' => $to->clone()->endOfDay()->timestamp,
-                'sortfield' => 'clock',
-                'sortorder' => 'ASC',
-                'limit' => 20000,
-            ]) ?? [];
+            $history = $this->historyGetChunked($site, array_keys($itemContextById), $from, $to, 20000);
 
             return collect($history)
                 ->map(function (array $entry) use ($itemContextById, $hostNameById): ?array {
@@ -1423,25 +1405,82 @@ class ZabbixApiService
     /** @param  array<string, mixed>  $params */
     private function call(CustomerSite $site, string $method, array $params): mixed
     {
-        $response = Http::acceptJson()
+        $httpResponse = Http::acceptJson()
             ->withHeaders(['Content-Type' => 'application/json-rpc'])
             ->when($site->zabbix_auth_token, fn ($http) => $http->withToken($site->zabbix_auth_token))
             ->connectTimeout(5)
-            ->timeout(15)
+            ->timeout(30)
             ->post($site->zabbix_url, [
                 'jsonrpc' => '2.0',
                 'method' => $method,
                 'params' => $params,
                 'id' => 1,
-            ])
-            ->throw()
-            ->json();
+            ]);
 
+        $response = $httpResponse->json();
+
+        // Zabbix scrive il vero motivo dell'errore nel corpo JSON-RPC
+        // anche quando risponde con uno status HTTP non-2xx - ->throw()
+        // prima di leggere il corpo perdeva quel messaggio.
         if (isset($response['error'])) {
             throw new \RuntimeException("Zabbix API error [{$method}]: ".($response['error']['data'] ?? $response['error']['message'] ?? 'errore sconosciuto'));
         }
 
+        if ($httpResponse->failed()) {
+            throw new \RuntimeException("Zabbix HTTP error [{$method}] status={$httpResponse->status()}: ".substr($httpResponse->body(), 0, 500));
+        }
+
         return $response['result'] ?? null;
+    }
+
+    /**
+     * history.get() suddiviso in blocchi GIORNALIERI - bug reale corretto
+     * il 18/09/2026 (cliente "De Vivo", host RINO): Zabbix salva la
+     * descrizione COMPLETA (decine di righe di testo) per ogni evento
+     * Security, e un host rumoroso può generarne centinaia al giorno
+     * (autenticazioni macchina/servizio automatiche, non solo utenti
+     * reali) - una query di un mese intero su più host esauriva la
+     * memoria del frontend Zabbix (HTTP 500 a corpo vuoto, riprodotto con
+     * curl diretto bypassando l'app). Blocchi settimanali non bastavano;
+     * quelli giornalieri restano sotto il limite.
+     *
+     * @param  list<string>  $itemIds
+     * @return list<array<string, mixed>>
+     */
+    private function historyGetChunked(CustomerSite $site, array $itemIds, CarbonInterface $from, CarbonInterface $to, int $limit): array
+    {
+        if ($itemIds === []) {
+            return [];
+        }
+
+        $history = [];
+        $chunkStart = $from->clone()->startOfDay();
+        $periodEnd = $to->clone()->endOfDay();
+
+        while ($chunkStart->lessThanOrEqualTo($periodEnd)) {
+            // Carbon::min() restituisce lo STESSO oggetto (non una copia)
+            // quando è quello minore - un clone() qui è obbligatorio,
+            // altrimenti l'addSecond() sotto muta $periodEnd stesso
+            // sull'ultimo blocco e il ciclo non termina mai.
+            $dayEnd = $chunkStart->clone()->endOfDay();
+            $chunkEnd = ($dayEnd->lessThan($periodEnd) ? $dayEnd : $periodEnd)->clone();
+
+            $chunk = $this->call($site, 'history.get', [
+                'output' => 'extend',
+                'itemids' => $itemIds,
+                'history' => 2,
+                'time_from' => $chunkStart->timestamp,
+                'time_till' => $chunkEnd->timestamp,
+                'sortfield' => 'clock',
+                'sortorder' => 'ASC',
+                'limit' => $limit,
+            ]) ?? [];
+
+            array_push($history, ...$chunk);
+            $chunkStart = $chunkEnd->addSecond();
+        }
+
+        return $history;
     }
 
     private function notConfigured(): array
