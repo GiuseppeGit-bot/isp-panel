@@ -1453,7 +1453,13 @@ class ZabbixApiService
             throw new \RuntimeException("Zabbix API error [{$method}]: ".($response['error']['data'] ?? $response['error']['message'] ?? 'errore sconosciuto'));
         }
 
-        $httpResponse->throw();
+        // Il corpo non era un JSON-RPC con 'error' - la risposta non-2xx
+        // non viene dallo strato applicativo di Zabbix (es. proxy, WAF,
+        // errore PHP nel frontend). ->throw() da solo scarta il corpo,
+        // qui lo includiamo per vedere cosa risponde davvero il server.
+        if ($httpResponse->failed()) {
+            throw new \RuntimeException("Zabbix HTTP error [{$method}] status={$httpResponse->status()}: ".substr($httpResponse->body(), 0, 500));
+        }
 
         return $response['result'] ?? null;
     }
