@@ -324,6 +324,49 @@ class ZabbixNativePcReportBuilderTest extends TestCase
     }
 
     /**
+     * Bug reale corretto il 18/09/2026 ("non è possibile che uno abbia
+     * 415 ore"): un report da 1 a 18 settembre (18 giorni, max 432h) su
+     * un PC i cui eventi sono arrivati solo dal 17 (item Zabbix attivato
+     * a metà mese) mostrava quasi tutte le 432h come "lavorate", perché i
+     * 16 giorni SENZA nessun evento venivano contati come 24h piene di
+     * default invece che esclusi. Le ore vanno contate solo dal primo
+     * evento realmente arrivato per questo PC.
+     */
+    public function test_active_unlocked_hours_only_counts_from_the_first_event_actually_received(): void
+    {
+        $this->travelTo('2026-09-18 12:00:00');
+
+        $customer = Customer::factory()->create();
+        $site = CustomerSite::factory()->for($customer)->create([
+            'zabbix_url' => 'http://zabbix.internal/api_jsonrpc.php',
+            'zabbix_host_group' => 'Cliente',
+        ]);
+
+        $zabbix = Mockery::mock(ZabbixApiService::class);
+        $zabbix->shouldReceive('findAllHostsInGroup')->once()->andReturn([
+            ['hostid' => '101', 'host' => 'PC-ITEM-NUOVO', 'name' => 'PC-ITEM-NUOVO', 'is_network_device' => false, 'metrics' => []],
+        ]);
+        $zabbix->shouldReceive('findWindowsSessionEventsForGroup')->once()->andReturn([
+            ['Computer' => 'PC-ITEM-NUOVO', 'Type' => 'lock', 'Time' => '2026-09-17T22:00:00+00:00', 'EventId' => 4800, 'Source' => 'Security', 'Channel' => 'security', 'User' => 'mario'],
+            ['Computer' => 'PC-ITEM-NUOVO', 'Type' => 'unlock', 'Time' => '2026-09-18T06:00:00+00:00', 'EventId' => 4801, 'Source' => 'Security', 'Channel' => 'security', 'User' => 'mario'],
+        ]);
+        // Primo evento System arrivato il 17 alle 08:00 - l'item non esisteva prima.
+        $zabbix->shouldReceive('findWindowsSystemEventsForGroup')->once()->andReturn([
+            ['Computer' => 'PC-ITEM-NUOVO', 'Type' => 'boot', 'Time' => '2026-09-17T08:00:00+00:00', 'EventId' => 6005, 'Source' => 'EventLog'],
+        ]);
+        $zabbix->shouldReceive('findActivityHoursForGroup')->once()->andReturn([]);
+
+        $report = (new ZabbixNativePcReportBuilder($zabbix))->build(
+            $customer->fresh('sites'),
+            Carbon::parse('2026-09-01'),
+            Carbon::parse('2026-09-30'),
+        );
+
+        // Da 17/09 08:00 a 18/09 12:00 = 28h osservate, - 8h bloccate = 20h (non ~400h).
+        $this->assertSame(20.0, $report['pcs'][0]['active_unlocked_hours']);
+    }
+
+    /**
      * Bug reale corretto il 17/09/2026 (richiesto esplicitamente, con lo
      * script GPO reale wifire-idle-logoff.ps1 mostrato dall'utente): un
      * vero logoff forzato da GPO genera SEMPRE una coppia di eventi

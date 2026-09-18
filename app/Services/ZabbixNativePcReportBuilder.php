@@ -300,6 +300,15 @@ class ZabbixNativePcReportBuilder
      * una stima inventata, solo meno preciso del taglio esatto by-evento.
      * Senza NESSUna delle due fonti => null, mai inventare un dato.
      *
+     * Bug reale corretto il 18/09/2026 ("non è possibile che uno abbia
+     * 415 ore" su un report iniziato il 1 settembre con item Zabbix
+     * attivati solo dal 17): il conteggio partiva sempre dal primo del
+     * mese, quindi i giorni PRIMA che l'item esistesse (nessun evento
+     * arrivato, non "PC sempre acceso") venivano contati come 24h piene
+     * di lavoro per default. Se si usano gli eventi (non il trigger, che
+     * copre già l'intero periodo configurato), il conteggio parte dal
+     * primo evento realmente arrivato per questo PC, mai da prima.
+     *
      * @param  iterable<array<string, mixed>>  $events
      * @param  array<string, mixed>|null  $activity
      */
@@ -311,13 +320,39 @@ class ZabbixNativePcReportBuilder
             return null;
         }
 
-        $periodStart = Carbon::parse($from)->startOfDay();
+        $periodStart = $this->hasPowerEvents($events)
+            ? $this->effectivePeriodStart($events, $from)
+            : Carbon::parse($from)->startOfDay();
         $periodEnd = Carbon::parse($to)->addDay()->startOfDay()->min(Carbon::now());
         $periodMinutes = max(0, $periodStart->diffInMinutes($periodEnd));
 
         $awayMinutes = $this->minutesOverlapping($this->awayIntervals($events, $activity), $periodStart, $periodEnd);
 
         return round(max(0, ($periodMinutes - $awayMinutes) / 60), 1);
+    }
+
+    /**
+     * Inizio REALE da cui contare le ore: il primo del periodo richiesto,
+     * a meno che gli eventi di questo PC comincino più tardi (item Zabbix
+     * attivato a metà periodo) - in quel caso i giorni prima non hanno
+     * nessun dato arrivato, e vanno esclusi, non contati come "24h
+     * lavorate" di default.
+     *
+     * @param  list<array<string, mixed>>  $events
+     */
+    private function effectivePeriodStart(array $events, CarbonInterface $from): Carbon
+    {
+        $periodStart = Carbon::parse($from)->startOfDay();
+
+        $firstEvent = collect($events)
+            ->map(fn (array $event): Carbon => Carbon::parse($event['Time']))
+            ->min();
+
+        if ($firstEvent !== null && $firstEvent->greaterThan($periodStart)) {
+            return $firstEvent;
+        }
+
+        return $periodStart;
     }
 
     /**
@@ -559,9 +594,16 @@ class ZabbixNativePcReportBuilder
         }
 
         $awayIntervals = $this->awayIntervals($events, $activity);
+        // Stesso bug del 18/09/2026 di activeUnlockedHours(): un giorno
+        // prima del primo evento arrivato per questo PC non ha nessun
+        // dato, non va contato come "24h lavorate" di default - se si usa
+        // il trigger (che copre già l'intero periodo), resta $from.
+        $effectiveStart = $this->hasPowerEvents($events)
+            ? $this->effectivePeriodStart($events, $from)
+            : Carbon::parse($from)->startOfDay();
 
         $days = [];
-        $cursor = Carbon::parse($from)->startOfDay();
+        $cursor = $effectiveStart->copy()->startOfDay();
         // Mai un giorno futuro (bug reale, 17/09/2026: un report del mese
         // in corso mostrava "24,0h" anche per il 23/09 con oggi 17/09 -
         // nessun dato reale può esistere per un giorno non ancora
@@ -571,13 +613,14 @@ class ZabbixNativePcReportBuilder
         $end = Carbon::parse($to)->startOfDay()->min(Carbon::now()->startOfDay());
 
         while ($cursor->lessThanOrEqualTo($end)) {
-            $dayStart = $cursor->copy();
+            $dayStart = $cursor->copy()->max($effectiveStart);
             $dayEnd = $cursor->copy()->addDay();
+            $observedMinutes = max(0, $dayStart->diffInMinutes($dayEnd));
 
             $awayMinutes = $this->minutesOverlapping($awayIntervals, $dayStart, $dayEnd);
-            $hours = round(max(0, 24 - ($awayMinutes / 60)), 1);
+            $hours = round(max(0, ($observedMinutes - $awayMinutes) / 60), 1);
 
-            $days[] = ['date' => $dayStart->toDateString(), 'hours' => $hours];
+            $days[] = ['date' => $cursor->toDateString(), 'hours' => $hours];
             $cursor->addDay();
         }
 
