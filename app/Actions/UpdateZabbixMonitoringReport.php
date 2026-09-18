@@ -373,18 +373,49 @@ class UpdateZabbixMonitoringReport
      */
     private function networkPopup(string $id, array $pc): string
     {
+        $status = (string) data_get($pc, 'network.status', 'unknown');
         $speed = e((string) data_get($pc, 'network.negotiated_speed', 'Dato non disponibile'));
+        $adapterMaxSpeed = data_get($pc, 'network.adapter_max_speed');
         $detail = data_get($pc, 'network.detail');
 
         if (! filled($detail)) {
             $detail = 'Nessuna anomalia di rete rilevata rispetto ai dati disponibili.';
         }
 
-        $severity = str_contains((string) data_get($pc, 'network.status', ''), 'yellow') ? 'warning' : 'ok';
+        // Severità reale dello stato (richiesto esplicitamente,
+        // 18/09/2026: "in azione spiega sempre la stessa cosa e non va
+        // per niente bene") - prima solo "yellow" diventava un avviso,
+        // "red" risultava "ok" (pallino verde su un PC sotto i 100 Mbps).
+        $severity = match ($status) {
+            'red' => 'critical',
+            'yellow' => 'warning',
+            'blue' => 'info',
+            'green' => 'ok',
+            default => 'info',
+        };
+
+        // Azione che varia davvero con lo stato, non più un unico testo
+        // fisso mostrato anche quando non c'è nulla da verificare.
+        $action = match ($status) {
+            'red' => 'Verificare urgentemente cavo, porta e switch: la velocità rilevata è molto sotto lo standard.',
+            'yellow' => 'Se la scheda supporta velocità superiori, verificare cavo, porta o switch.',
+            'blue' => 'Nessuna azione necessaria: collegamento WiFi, non confrontabile con le soglie di un cavo.',
+            'green' => 'Nessuna azione necessaria: la velocità rilevata è coerente con quanto disponibile.',
+            default => 'Dato non ancora disponibile per questo PC.',
+        };
+
+        // Capacità massima della scheda (richiesto esplicitamente,
+        // 18/09/2026: "qui non dice a quanto può andare la scheda di
+        // rete") - assente dal popup finora, solo usata internamente per
+        // decidere il colore/dettaglio.
+        $adapterMaxRow = filled($adapterMaxSpeed)
+            ? '<p><strong>Velocità massima scheda:</strong> '.e((string) $adapterMaxSpeed).'</p>'
+            : '';
 
         return '<div id="'.e($id).'" class="wf-template" data-wf-title="Velocita rete" data-wf-status="'.e($speed).'" data-wf-severity="'.e($severity).'">'
+            .$adapterMaxRow
             .'<p>'.e((string) $detail).'</p>'
-            .'<p><strong>Azione:</strong> se la scheda supporta velocita superiori, verificare cavo, porta o switch.</p>'
+            .'<p><strong>Azione:</strong> '.e($action).'</p>'
             .'</div>';
     }
 
@@ -443,9 +474,20 @@ class UpdateZabbixMonitoringReport
                     .'<td>'.e(filled($update['kb'] ?? null) ? 'KB'.$update['kb'] : '-').'</td></tr>';
             })->implode('').'</tbody></table>';
 
+        // Azione che varia con lo stato reale, non più un unico testo
+        // fisso mostrato anche su un PC già aggiornato (richiesto
+        // esplicitamente, 18/09/2026: "in azione spiega sempre la stessa
+        // cosa e non va per niente bene").
+        $action = match ($status) {
+            'green' => 'Nessuna azione necessaria: nessun aggiornamento in sospeso.',
+            'orange' => 'Solo facoltativi: possono attendere, ma è consigliato installarli quando possibile.',
+            'red' => 'Installare al più presto gli aggiornamenti critici/importanti; i facoltativi possono attendere.',
+            default => 'Dato non ancora disponibile per questo PC.',
+        };
+
         return '<div id="'.e($id).'" class="wf-template" data-wf-title="Aggiornamenti Windows" data-wf-status="'.e($label).'" data-wf-severity="'.e($severity).'">'
             .$detail
-            .'<p><strong>Azione:</strong> installare al più presto gli aggiornamenti critici/importanti; i facoltativi possono attendere.</p>'
+            .'<p><strong>Azione:</strong> '.e($action).'</p>'
             .'</div>';
     }
 
@@ -529,6 +571,20 @@ class UpdateZabbixMonitoringReport
     });
 
     close.addEventListener('click', closePopover);
+
+    // Chiude anche scorrendo la pagina (richiesto esplicitamente,
+    // 18/09/2026: "non per forza dobbiamo cliccare x... se scrolliamo
+    // esso si chiude") - non solo lo scroll della pagina intera ma anche
+    // quello di un contenitore interno (es. tabella con overflow), per
+    // questo 'scroll' va ascoltato in fase di cattura (non bubble di
+    // default). Lo scroll DENTRO il popover stesso (una lista lunga di
+    // aggiornamenti) non deve chiuderlo - sarebbe impossibile leggerla.
+    document.addEventListener('scroll', function (event) {
+        if (popover.hidden) return;
+        if (event.target === popover || (event.target.nodeType === 1 && popover.contains(event.target))) return;
+        closePopover();
+    }, true);
+
     document.addEventListener('keydown', function (event) {
         if (event.key === 'Escape') closePopover();
     });

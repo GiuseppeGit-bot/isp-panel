@@ -1198,15 +1198,26 @@ class ZabbixApiService
         // della scheda. Quando presente è più affidabile del calcolo sotto
         // (un solo dato pulito, niente bisogno di dedurre la scheda giusta
         // dal nome dell'item), quindi vince su net.if.speed[...].
-        // La chiave dell'item ora rileva anche il WiFi lato script
-        // PowerShell e aggiunge "(WiFi)" al valore restituito (richiesto
-        // esplicitamente, 17/09/2026: "voglio che riconoscesse se usava
-        // wifi e scrivesse wifi") - va tolto prima di fare il parsing del
-        // numero, altrimenti la regex non matcha più e il dato si perde.
+        // La chiave dell'item rileva il WiFi lato script PowerShell
+        // (PhysicalMediaType) e scrive la stringa letterale "WiFi" al
+        // posto del numero quando la scheda attiva è wireless (richiesto
+        // esplicitamente, 18/09/2026: "se legge wifi... scriviamo solo
+        // WiFi") - va riconosciuta PRIMA di provare a fare il parsing
+        // numerico, altrimenti "WiFi" verrebbe scartato come valore non
+        // numerico e il dato andrebbe perso invece di segnalare il WiFi.
+        // "(WiFi)" resta riconosciuto per compatibilità con la versione
+        // precedente dello script (17/09/2026), che accodava l'etichetta
+        // a un numero invece di sostituirlo.
         $powershellLinkSpeedRaw = $findByName('velocita link ethernet')
             ?? $find('system.run[', 'get-netadapter');
-        $isWifi = $powershellLinkSpeedRaw !== null && str_contains(strtolower($powershellLinkSpeedRaw), '(wifi)');
-        $powershellLinkSpeed = $this->parseLinkSpeedString($powershellLinkSpeedRaw);
+        $isLiteralWifi = $powershellLinkSpeedRaw !== null && strtolower(trim($powershellLinkSpeedRaw)) === 'wifi';
+        $isWifi = $isLiteralWifi
+            || ($powershellLinkSpeedRaw !== null && str_contains(strtolower($powershellLinkSpeedRaw), '(wifi)'));
+        // "WiFi" puro (nessun numero, formato attuale dello script) non va
+        // mai passato al parser numerico - "(WiFi)" in coda a un numero
+        // (formato precedente, ancora supportato) invece sì, il numero
+        // resta valido e va tenuto.
+        $powershellLinkSpeed = $isLiteralWifi ? null : $this->parseLinkSpeedString($powershellLinkSpeedRaw);
         if ($powershellLinkSpeed !== null) {
             $networkSpeed = $powershellLinkSpeed;
         }
@@ -1462,11 +1473,21 @@ class ZabbixApiService
 
         return collect($decoded)
             ->filter(fn ($item): bool => is_array($item) && filled($item['Title'] ?? null))
-            ->map(fn (array $item): array => [
-                'title' => (string) $item['Title'],
-                'severity' => filled($item['Severity'] ?? null) ? (string) $item['Severity'] : null,
-                'kb' => filled($item['KB'] ?? null) ? (string) $item['KB'] : null,
-            ])
+            ->map(function (array $item): array {
+                // Il numero KB non è sempre presente per davvero (molti
+                // aggiornamenti facoltativi/driver non hanno un articolo
+                // KB, per come li restituisce Windows Update) - qui
+                // accettiamo anche varianti di maiuscole/minuscole della
+                // chiave così un dato che arriva davvero non va perso per
+                // un confronto case-sensitive.
+                $kb = $item['KB'] ?? $item['Kb'] ?? $item['kb'] ?? $item['KBArticleID'] ?? $item['KbArticleId'] ?? null;
+
+                return [
+                    'title' => (string) $item['Title'],
+                    'severity' => filled($item['Severity'] ?? null) ? (string) $item['Severity'] : null,
+                    'kb' => filled($kb) ? (string) $kb : null,
+                ];
+            })
             ->values()
             ->all();
     }

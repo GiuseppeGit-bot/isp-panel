@@ -382,6 +382,44 @@ class ZabbixApiServiceTest extends TestCase
         $this->assertTrue($host['metrics']['network_is_wifi']);
     }
 
+    /**
+     * Richiesto esplicitamente (18/09/2026: "se legge wifi e prende
+     * quella del wifi (scrive wifi)... se ce la scritta (wifi) allora
+     * nella casella non mettiamo la velocita ma scriviamo solo WiFi") -
+     * lo script PowerShell ora scrive la stringa letterale "WiFi" (senza
+     * numero) quando la scheda attiva è wireless, invece di accodare
+     * "(WiFi)" a un numero come nella versione precedente.
+     */
+    public function test_network_speed_item_reads_the_literal_wifi_value_with_no_number(): void
+    {
+        $site = CustomerSite::factory()->create([
+            'zabbix_url' => 'http://zabbix.internal/api_jsonrpc.php',
+            'zabbix_host_group' => 'De Vivo s.r.l.',
+        ]);
+
+        Http::fake(fn ($request) => match (true) {
+            str_contains($request->body(), '"hostgroup.get"') => Http::response(['jsonrpc' => '2.0', 'result' => [['groupid' => '31']], 'id' => 1]),
+            str_contains($request->body(), '"host.get"') => Http::response(['jsonrpc' => '2.0', 'result' => [[
+                'hostid' => '101', 'host' => 'GIUSEPPEDP-PME9', 'name' => 'GIUSEPPEDP-PME9', 'status' => '0',
+                'interfaces' => [['ip' => '192.168.1.10']], 'groups' => [['name' => 'De Vivo s.r.l.']],
+            ]], 'id' => 1]),
+            str_contains($request->body(), '"item.get"') => Http::response(['jsonrpc' => '2.0', 'result' => [
+                ['name' => 'Host name of Zabbix agent running', 'key_' => 'system.hostname', 'lastvalue' => 'GIUSEPPEDP-PME9'],
+                [
+                    'name' => 'Velocità link Ethernet',
+                    'key_' => 'system.run[get-netadapter linkspeed]',
+                    'lastvalue' => 'WiFi',
+                ],
+            ], 'id' => 1]),
+            default => Http::response(['jsonrpc' => '2.0', 'result' => [], 'id' => 1]),
+        });
+
+        $host = $this->service()->findHostForMachine($site, 'GIUSEPPEDP-PME9');
+
+        $this->assertTrue($host['metrics']['network_is_wifi']);
+        $this->assertNull($host['metrics']['network_link_speed']);
+    }
+
     public function test_network_speed_item_without_the_wifi_marker_is_not_flagged_as_wifi(): void
     {
         $site = CustomerSite::factory()->create([

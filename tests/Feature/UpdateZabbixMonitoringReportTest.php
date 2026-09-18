@@ -238,4 +238,102 @@ class UpdateZabbixMonitoringReportTest extends TestCase
         $this->assertStringContainsString('makeSortable', $report->html);
         $this->assertStringContainsString('applyFilters', $report->html);
     }
+
+    /**
+     * Bug reale corretto il 18/09/2026 ("qui non dice a quanto può
+     * andare la scheda di rete... in azione spiega sempre la stessa
+     * cosa e non va per niente bene") - il popup rete deve mostrare la
+     * capacità massima della scheda (non solo la velocità negoziata) e
+     * l'azione deve cambiare davvero in base allo stato, non restare un
+     * unico testo fisso indipendentemente dal colore.
+     */
+    public function test_the_network_popup_shows_the_adapter_max_speed_and_a_status_specific_action(): void
+    {
+        $customer = Customer::factory()->create();
+
+        $builder = Mockery::mock(ZabbixNativePcReportBuilder::class);
+        $builder->shouldReceive('build')->once()->andReturn([
+            'period' => ['from' => '2026-09-01', 'to' => '2026-09-30'],
+            'totals' => ['pcs' => 3, 'forced_logouts' => 0, 'voluntary_logouts' => 0],
+            'pcs' => [
+                [
+                    'technical_hostname' => 'PC-COERENTE',
+                    'score' => 5,
+                    'updates' => ['status' => 'green'],
+                    'network' => ['status' => 'green', 'negotiated_speed' => '1,0 Gbps', 'adapter_max_speed' => '1,0 Gbps', 'detail' => null],
+                    'active_unlocked_hours' => 10.0,
+                    'active_unlocked_hours_daily' => [],
+                    'logouts' => ['forced_count' => 0, 'voluntary_count' => 0, 'items' => []],
+                    'raw' => ['metrics' => [], 'activity' => null],
+                ],
+                [
+                    'technical_hostname' => 'PC-COLLO-DI-BOTTIGLIA',
+                    'score' => 4,
+                    'updates' => ['status' => 'green'],
+                    'network' => ['status' => 'yellow', 'negotiated_speed' => '100 Mbps', 'adapter_max_speed' => '1,0 Gbps', 'detail' => 'La scheda supporta velocita superiori, ma il link effettivo e piu basso: verificare cavo, porta o switch.'],
+                    'active_unlocked_hours' => 10.0,
+                    'active_unlocked_hours_daily' => [],
+                    'logouts' => ['forced_count' => 0, 'voluntary_count' => 0, 'items' => []],
+                    'raw' => ['metrics' => [], 'activity' => null],
+                ],
+                [
+                    'technical_hostname' => 'PC-CRITICO',
+                    'score' => 2,
+                    'updates' => ['status' => 'green'],
+                    'network' => ['status' => 'red', 'negotiated_speed' => '10 Mbps', 'adapter_max_speed' => '1,0 Gbps', 'detail' => null],
+                    'active_unlocked_hours' => 10.0,
+                    'active_unlocked_hours_daily' => [],
+                    'logouts' => ['forced_count' => 0, 'voluntary_count' => 0, 'items' => []],
+                    'raw' => ['metrics' => [], 'activity' => null],
+                ],
+            ],
+        ]);
+
+        $report = (new UpdateZabbixMonitoringReport($builder))->execute(
+            $customer,
+            Carbon::parse('2026-09-01'),
+            Carbon::parse('2026-09-30'),
+        )->fresh();
+
+        $this->assertStringContainsString('Velocità massima scheda:</strong> 1,0 Gbps', $report->html);
+        $this->assertStringContainsString('Nessuna azione necessaria: la velocità rilevata è coerente con quanto disponibile.', $report->html);
+        $this->assertStringContainsString('Se la scheda supporta velocità superiori, verificare cavo, porta o switch.', $report->html);
+        $this->assertStringContainsString('Verificare urgentemente cavo, porta e switch: la velocità rilevata è molto sotto lo standard.', $report->html);
+    }
+
+    /**
+     * Stesso bug del popup rete, ma per gli aggiornamenti Windows -
+     * l'azione deve dire "nessuna azione necessaria" su un PC già
+     * aggiornato, non lo stesso invito a installare i critici mostrato
+     * anche quando non ce ne sono.
+     */
+    public function test_the_updates_popup_action_varies_with_the_pending_updates_status(): void
+    {
+        $customer = Customer::factory()->create();
+
+        $builder = Mockery::mock(ZabbixNativePcReportBuilder::class);
+        $builder->shouldReceive('build')->once()->andReturn([
+            'period' => ['from' => '2026-09-01', 'to' => '2026-09-30'],
+            'totals' => ['pcs' => 1, 'forced_logouts' => 0, 'voluntary_logouts' => 0],
+            'pcs' => [[
+                'technical_hostname' => 'PC-AGGIORNATO',
+                'score' => 5,
+                'updates' => ['status' => 'green'],
+                'network' => ['status' => 'green', 'negotiated_speed' => '1,0 Gbps'],
+                'active_unlocked_hours' => 10.0,
+                'active_unlocked_hours_daily' => [],
+                'logouts' => ['forced_count' => 0, 'voluntary_count' => 0, 'items' => []],
+                'raw' => ['metrics' => [], 'activity' => null],
+            ]],
+        ]);
+
+        $report = (new UpdateZabbixMonitoringReport($builder))->execute(
+            $customer,
+            Carbon::parse('2026-09-01'),
+            Carbon::parse('2026-09-30'),
+        )->fresh();
+
+        $this->assertStringContainsString('Nessuna azione necessaria: nessun aggiornamento in sospeso.', $report->html);
+        $this->assertStringNotContainsString('installare al più presto gli aggiornamenti critici', $report->html);
+    }
 }
