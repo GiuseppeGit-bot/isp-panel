@@ -89,7 +89,7 @@
                     <p class="mt-1 text-xs text-ink-500">Approvato il {{ $report->approved_at->format('d/m/Y H:i') }} da {{ $report->approvedBy?->name ?? '-' }}</p>
                 @endif
                 @if ($report->sent_at)
-                    <p class="mt-1 text-xs text-ink-500">Inviato il {{ $report->sent_at->format('d/m/Y H:i') }} a {{ $customer->email ?? '-' }} da {{ $report->sentBy?->name ?? '-' }}</p>
+                    <p class="mt-1 text-xs text-ink-500">Inviato il {{ $report->sent_at->format('d/m/Y H:i') }} a {{ $report->sent_to ?? $customer->email ?? '-' }} da {{ $report->sentBy?->name ?? '-' }}</p>
                 @endif
                 @if ($report->last_send_error)
                     <p class="mt-1 text-xs font-medium text-critical-700">Ultimo invio fallito: {{ $report->last_send_error }}</p>
@@ -122,15 +122,38 @@
 
                     @can('monitoring_reports.send')
                         @if ($report->approved_at && ! $report->sent_at)
-                            <form method="POST" action="{{ route('monitoring-reports.send', [$customer, $report]) }}" onsubmit="return confirm('Inviare il report a {{ $customer->email ?? 'indirizzo non configurato' }}?');">
-                                @csrf
-                                <button type="submit" class="inline-flex items-center gap-2 rounded-xl bg-success-600 px-4 py-2 text-sm font-semibold text-white shadow-sm transition hover:bg-success-700" @disabled(blank($customer->email))>
+                            @php $extraRecipients = $customer->additionalReportRecipients(); @endphp
+                            <div x-data="{ open: false }">
+                                <button type="button" @click="open = ! open" class="inline-flex items-center gap-2 rounded-xl bg-success-600 px-4 py-2 text-sm font-semibold text-white shadow-sm transition hover:bg-success-700">
                                     Invia al cliente
                                 </button>
-                            </form>
-                            @if (blank($customer->email))
-                                <p class="text-xs text-critical-700">Nessuna email configurata per questo cliente.</p>
-                            @endif
+                                <div x-show="open" x-cloak class="mt-3 w-full max-w-sm rounded-xl border border-ink-100 bg-ink-50/70 p-4">
+                                    <form method="POST" action="{{ route('monitoring-reports.send', [$customer, $report]) }}">
+                                        @csrf
+                                        <p class="text-xs font-semibold uppercase tracking-wide text-ink-500">Destinatari di questo invio</p>
+                                        @if ($customer->email)
+                                            <p class="mt-2 text-sm text-ink-700">{{ $customer->email }} <span class="text-xs text-ink-400">(principale, sempre inclusa)</span></p>
+                                        @else
+                                            <p class="mt-2 text-xs font-medium text-critical-700">Nessuna email principale configurata per il cliente.</p>
+                                        @endif
+                                        @if ($extraRecipients !== [])
+                                            <div class="mt-2 space-y-1.5">
+                                                @foreach ($extraRecipients as $extraEmail)
+                                                    <label class="flex items-center gap-2 text-sm text-ink-700">
+                                                        <input type="checkbox" name="extra_emails[]" value="{{ $extraEmail }}" class="rounded border-ink-300 text-brand-600 focus:ring-brand-200">
+                                                        {{ $extraEmail }}
+                                                    </label>
+                                                @endforeach
+                                            </div>
+                                        @else
+                                            <p class="mt-2 text-xs text-ink-500">Nessuna email aggiuntiva configurata (scheda cliente → Email disponibili per il report).</p>
+                                        @endif
+                                        <button type="submit" class="mt-3 inline-flex items-center gap-2 rounded-xl bg-success-600 px-3 py-1.5 text-xs font-semibold text-white shadow-sm transition hover:bg-success-700" @disabled(blank($customer->email) && $extraRecipients === [])>
+                                            Conferma invio
+                                        </button>
+                                    </form>
+                                </div>
+                            </div>
                         @endif
                     @endcan
                 </div>

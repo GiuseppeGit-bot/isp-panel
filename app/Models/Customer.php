@@ -55,6 +55,26 @@ class Customer extends Model
     }
 
     /**
+     * Elenco degli indirizzi aggiuntivi tra cui scegliere quando si invia
+     * un report a questo cliente (campo "Email disponibili per il
+     * report" nella scheda cliente) - la SCELTA di chi riceve un invio
+     * specifico si fa al momento dell'invio, questo è solo il magazzino
+     * tra cui pescare. Stringa separata da virgole, ripulita da spazi e
+     * voci vuote.
+     *
+     * @return list<string>
+     */
+    public function additionalReportRecipients(): array
+    {
+        return collect(explode(',', (string) $this->audit_recipients))
+            ->map(fn (string $email): string => trim($email))
+            ->filter(fn (string $email): bool => $email !== '')
+            ->unique()
+            ->values()
+            ->all();
+    }
+
+    /**
      * Sede legale (site_type = 'legal', importata da Danea) - al massimo
      * una per cliente.
      */

@@ -239,6 +239,72 @@ class MonitoringReportsControllerTest extends TestCase
         $this->assertNotNull($report->sent_at);
     }
 
+    public function test_a_sent_report_can_include_selected_additional_recipients(): void
+    {
+        Mail::fake();
+
+        $user = User::factory()->create();
+        $user->givePermissionTo(['monitoring_reports.view', 'monitoring_reports.send']);
+        $customer = Customer::factory()->create([
+            'email' => 'cliente@example.com',
+            'audit_recipients' => 'amministrazione@cliente.it, ufficiotecnico@cliente.it',
+        ]);
+        $report = MonitoringReport::create([
+            'customer_id' => $customer->id,
+            'period_start' => '2026-09-01',
+            'period_end' => '2026-09-30',
+            'status' => 'approved',
+            'approved_at' => now(),
+            'content' => ['totals' => ['pcs' => 0], 'pcs' => []],
+            'html' => '<div class="wf-report"></div>',
+        ]);
+
+        $this->actingAs($user)
+            ->post(route('monitoring-reports.send', [$customer, $report]), [
+                'extra_emails' => ['amministrazione@cliente.it'],
+            ])
+            ->assertSessionHas('status', 'Report inviato a cliente@example.com, amministrazione@cliente.it.');
+
+        Mail::assertSent(MonitoringReportMail::class, fn (MonitoringReportMail $mail): bool => $mail->hasTo('cliente@example.com') && $mail->hasTo('amministrazione@cliente.it') && ! $mail->hasTo('ufficiotecnico@cliente.it'));
+
+        $this->assertSame('cliente@example.com, amministrazione@cliente.it', $report->fresh()->sent_to);
+    }
+
+    /**
+     * Bug di sicurezza latente da evitare: un indirizzo non presente
+     * nell'elenco "Email disponibili per il report" della scheda cliente
+     * non deve mai poter essere aggiunto ai destinatari manipolando il
+     * form - solo il magazzino configurato lì è selezionabile.
+     */
+    public function test_extra_emails_not_in_the_customer_whitelist_are_ignored(): void
+    {
+        Mail::fake();
+
+        $user = User::factory()->create();
+        $user->givePermissionTo(['monitoring_reports.view', 'monitoring_reports.send']);
+        $customer = Customer::factory()->create([
+            'email' => 'cliente@example.com',
+            'audit_recipients' => 'amministrazione@cliente.it',
+        ]);
+        $report = MonitoringReport::create([
+            'customer_id' => $customer->id,
+            'period_start' => '2026-09-01',
+            'period_end' => '2026-09-30',
+            'status' => 'approved',
+            'approved_at' => now(),
+            'content' => ['totals' => ['pcs' => 0], 'pcs' => []],
+            'html' => '<div class="wf-report"></div>',
+        ]);
+
+        $this->actingAs($user)
+            ->post(route('monitoring-reports.send', [$customer, $report]), [
+                'extra_emails' => ['attacker@evil.com'],
+            ])
+            ->assertSessionHas('status', 'Report inviato a cliente@example.com.');
+
+        Mail::assertSent(MonitoringReportMail::class, fn (MonitoringReportMail $mail): bool => ! $mail->hasTo('attacker@evil.com'));
+    }
+
     public function test_sending_a_report_archives_it_in_the_customer_folders(): void
     {
         Mail::fake();
@@ -293,7 +359,7 @@ class MonitoringReportsControllerTest extends TestCase
         $this->assertSame('draft', $report->fresh()->status);
     }
 
-    public function test_a_report_cannot_be_sent_when_the_customer_has_no_email(): void
+    public function test_a_report_cannot_be_sent_when_the_customer_has_no_recipients_at_all(): void
     {
         Mail::fake();
 
@@ -312,7 +378,7 @@ class MonitoringReportsControllerTest extends TestCase
 
         $this->actingAs($user)
             ->post(route('monitoring-reports.send', [$customer, $report]))
-            ->assertSessionHas('status', 'Il cliente non ha un indirizzo email configurato.');
+            ->assertSessionHas('status', 'Nessun destinatario disponibile: configura un\'email per il cliente.');
 
         Mail::assertNothingSent();
         $this->assertSame('approved', $report->fresh()->status);

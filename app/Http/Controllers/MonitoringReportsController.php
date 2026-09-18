@@ -104,14 +104,30 @@ class MonitoringReportsController extends Controller
                 ->with('status', 'Approva il report prima di inviarlo.');
         }
 
-        if (blank($customer->email)) {
+        // La scelta di CHI riceve questo invio specifico si fa qui, non
+        // nella scheda cliente (richiesto esplicitamente, 18/09/2026: "se
+        // c'è email alternativa... deve inviarlo qui") - l'email
+        // principale del cliente resta sempre inclusa quando presente, le
+        // aggiuntive sono quelle selezionate in questo invio tra il
+        // magazzino configurato nella scheda cliente (mai un indirizzo
+        // arbitrario non presente in quell'elenco).
+        $selectedExtras = array_values(array_intersect(
+            (array) $request->input('extra_emails', []),
+            $customer->additionalReportRecipients(),
+        ));
+        $recipients = array_values(array_unique(array_filter([
+            $customer->email,
+            ...$selectedExtras,
+        ])));
+
+        if ($recipients === []) {
             return redirect()
                 ->route('monitoring-reports.show', [$customer, $monitoringReport])
-                ->with('status', 'Il cliente non ha un indirizzo email configurato.');
+                ->with('status', 'Nessun destinatario disponibile: configura un\'email per il cliente.');
         }
 
         try {
-            Mail::to($customer->email)->send(new MonitoringReportMail($monitoringReport));
+            Mail::to($recipients)->send(new MonitoringReportMail($monitoringReport));
         } catch (\Throwable $e) {
             $monitoringReport->update(['last_send_error' => $e->getMessage()]);
 
@@ -124,6 +140,7 @@ class MonitoringReportsController extends Controller
             'status' => 'sent',
             'sent_by' => $request->user()->id,
             'sent_at' => now(),
+            'sent_to' => implode(', ', $recipients),
             'last_send_error' => null,
         ]);
 
@@ -142,6 +159,6 @@ class MonitoringReportsController extends Controller
 
         return redirect()
             ->route('monitoring-reports.show', [$customer, $monitoringReport])
-            ->with('status', 'Report inviato a '.$customer->email.'.');
+            ->with('status', 'Report inviato a '.implode(', ', $recipients).'.');
     }
 }

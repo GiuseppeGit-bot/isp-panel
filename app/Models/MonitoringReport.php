@@ -25,6 +25,7 @@ class MonitoringReport extends Model
         'prepared_at',
         'approved_at',
         'sent_at',
+        'sent_to',
         'scheduled_send_at',
         'scheduled_send_format',
         'auto_send_authorized_by',
