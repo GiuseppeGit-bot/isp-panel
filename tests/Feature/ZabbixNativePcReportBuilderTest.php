@@ -301,6 +301,10 @@ class ZabbixNativePcReportBuilderTest extends TestCase
             ['hostid' => '101', 'host' => 'PC-SENZA-RIAVVIO', 'name' => 'PC-SENZA-RIAVVIO', 'is_network_device' => false, 'metrics' => []],
         ]);
         $zabbix->shouldReceive('findWindowsSessionEventsForGroup')->once()->andReturn([
+            // Login a inizio giornata: serve solo a marcare che il monitoraggio
+            // copriva già questo PC dalle 00:00, cosi' il primo-evento-reale
+            // non sposta in avanti l'inizio del conteggio (vedi effectivePeriodStart()).
+            ['Computer' => 'PC-SENZA-RIAVVIO', 'Type' => 'login', 'Time' => '2026-09-16T00:00:00+00:00', 'EventId' => 4624, 'Source' => 'Security', 'Channel' => 'security', 'User' => 'mario'],
             ['Computer' => 'PC-SENZA-RIAVVIO', 'Type' => 'lock', 'Time' => '2026-09-16T22:00:00+00:00', 'EventId' => 4800, 'Source' => 'Security', 'Channel' => 'security', 'User' => 'mario'],
             ['Computer' => 'PC-SENZA-RIAVVIO', 'Type' => 'unlock', 'Time' => '2026-09-17T00:00:00+00:00', 'EventId' => 4801, 'Source' => 'Security', 'Channel' => 'security', 'User' => 'mario'],
         ]);
@@ -364,6 +368,54 @@ class ZabbixNativePcReportBuilderTest extends TestCase
 
         // Da 17/09 08:00 a 18/09 12:00 = 28h osservate, - 8h bloccate = 20h (non ~400h).
         $this->assertSame(20.0, $report['pcs'][0]['active_unlocked_hours']);
+    }
+
+    /**
+     * Stesso bug del test precedente, riscontrato di nuovo il 18/09/2026
+     * su un PC con SOLO item Security (nessun item System/accensione
+     * configurato): il fallback sul trigger copre l'intero mese, ma senza
+     * questa correzione i giorni precedenti al primo evento di
+     * blocco/logout mostravano comunque "24,0h" invece di partire dal
+     * primo dato di blocco realmente arrivato.
+     */
+    public function test_active_unlocked_hours_daily_starts_from_the_first_lock_event_even_on_trigger_fallback(): void
+    {
+        $this->travelTo('2026-09-18 12:00:00');
+
+        $customer = Customer::factory()->create();
+        $site = CustomerSite::factory()->for($customer)->create([
+            'zabbix_url' => 'http://zabbix.internal/api_jsonrpc.php',
+            'zabbix_host_group' => 'Cliente',
+        ]);
+
+        $zabbix = Mockery::mock(ZabbixApiService::class);
+        $zabbix->shouldReceive('findAllHostsInGroup')->once()->andReturn([
+            ['hostid' => '101', 'host' => 'PC-SOLO-SECURITY', 'name' => 'PC-SOLO-SECURITY', 'is_network_device' => false, 'metrics' => []],
+        ]);
+        // Primo evento arrivato il 17/09 alle 08:00 - nessun dato prima.
+        $zabbix->shouldReceive('findWindowsSessionEventsForGroup')->once()->andReturn([
+            ['Computer' => 'PC-SOLO-SECURITY', 'Type' => 'lock', 'Time' => '2026-09-17T08:00:00+00:00', 'EventId' => 4800, 'Source' => 'Security', 'Channel' => 'security', 'User' => 'mario'],
+            ['Computer' => 'PC-SOLO-SECURITY', 'Type' => 'unlock', 'Time' => '2026-09-17T09:00:00+00:00', 'EventId' => 4801, 'Source' => 'Security', 'Channel' => 'security', 'User' => 'mario'],
+        ]);
+        // Nessun item System: niente boot/shutdown, si ripiega sul trigger.
+        $zabbix->shouldReceive('findWindowsSystemEventsForGroup')->once()->andReturn([]);
+        $zabbix->shouldReceive('findActivityHoursForGroup')->once()->andReturn([
+            '101' => ['hours' => 700.0, 'intervals' => []],
+        ]);
+
+        $report = (new ZabbixNativePcReportBuilder($zabbix))->build(
+            $customer->fresh('sites'),
+            Carbon::parse('2026-09-01'),
+            Carbon::parse('2026-09-30'),
+        );
+
+        $dates = collect($report['pcs'][0]['active_unlocked_hours_daily'])->pluck('date');
+
+        // Nessun giorno prima del 17/09 (nessun dato di blocco arrivato).
+        $this->assertNotContains('2026-09-16', $dates);
+        $this->assertNotContains('2026-09-01', $dates);
+        $this->assertContains('2026-09-17', $dates);
+        $this->assertContains('2026-09-18', $dates);
     }
 
     /**

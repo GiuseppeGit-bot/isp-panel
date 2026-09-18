@@ -305,9 +305,13 @@ class ZabbixNativePcReportBuilder
      * attivati solo dal 17): il conteggio partiva sempre dal primo del
      * mese, quindi i giorni PRIMA che l'item esistesse (nessun evento
      * arrivato, non "PC sempre acceso") venivano contati come 24h piene
-     * di lavoro per default. Se si usano gli eventi (non il trigger, che
-     * copre già l'intero periodo configurato), il conteggio parte dal
-     * primo evento realmente arrivato per questo PC, mai da prima.
+     * di lavoro per default. Stesso bug ricomparso lo stesso giorno per
+     * il solo item Security (senza System): un PC con SOLO eventi di
+     * blocco/logout da metà mese mostrava comunque "24,0h" per i giorni
+     * precedenti, perché il trigger di disponibilità copre l'intero
+     * periodo ma non sa che i dati di blocco mancano - qualsiasi evento
+     * disponibile (non solo di accensione/spegnimento) sposta in avanti
+     * l'inizio del conteggio.
      *
      * @param  iterable<array<string, mixed>>  $events
      * @param  array<string, mixed>|null  $activity
@@ -320,7 +324,7 @@ class ZabbixNativePcReportBuilder
             return null;
         }
 
-        $periodStart = $this->hasPowerEvents($events)
+        $periodStart = $events !== []
             ? $this->effectivePeriodStart($events, $from)
             : Carbon::parse($from)->startOfDay();
         $periodEnd = Carbon::parse($to)->addDay()->startOfDay()->min(Carbon::now());
@@ -595,10 +599,10 @@ class ZabbixNativePcReportBuilder
 
         $awayIntervals = $this->awayIntervals($events, $activity);
         // Stesso bug del 18/09/2026 di activeUnlockedHours(): un giorno
-        // prima del primo evento arrivato per questo PC non ha nessun
-        // dato, non va contato come "24h lavorate" di default - se si usa
-        // il trigger (che copre già l'intero periodo), resta $from.
-        $effectiveStart = $this->hasPowerEvents($events)
+        // prima del primo evento arrivato per questo PC (di qualsiasi
+        // tipo, non solo accensione/spegnimento) non ha nessun dato, non
+        // va contato come "24h lavorate" di default.
+        $effectiveStart = $events !== []
             ? $this->effectivePeriodStart($events, $from)
             : Carbon::parse($from)->startOfDay();
 
