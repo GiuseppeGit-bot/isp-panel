@@ -679,23 +679,21 @@ class ZabbixApiService
                 return [];
             }
 
-            // Bug reale corretto il 18/09/2026: un item.get senza hostids
-            // (per accoppiare per nome host, non per hostid - vedi sotto)
-            // fa rispondere l'API Zabbix con un errore HTTP 500 su questa
-            // installazione - il try/catch lo inghiottiva silenziosamente
-            // e il report tornava zero eventi anche con dati veri
-            // disponibili. La query resta ristretta agli hostid del
-            // gruppo (come sempre), ma l'accoppiamento finale usa il nome
-            // host restituito da ogni item (selectHosts), non la sua
-            // posizione nella lista per hostid.
-            $groupHostNames = collect($hosts)
-                ->map(fn (array $host): string => strtolower((string) ($host['name'] ?: $host['host'])))
+            // Bug reale corretto il 18/09/2026: il parametro selectHosts su
+            // item.get fa rispondere l'API Zabbix di questa installazione
+            // con un errore HTTP 500 (confermato per differenza diretta
+            // col commit prima funzionante) - il try/catch lo inghiottiva
+            // silenziosamente e il report tornava zero eventi. Tolto,
+            // accoppiamento per hostid come nella versione che funzionava.
+            $hostNameById = collect($hosts)
+                ->mapWithKeys(fn (array $host): array => [
+                    (string) $host['hostid'] => (string) ($host['name'] ?: $host['host']),
+                ])
                 ->all();
 
             $items = $this->call($site, 'item.get', [
-                'output' => ['itemid', 'key_'],
-                'hostids' => array_column($hosts, 'hostid'),
-                'selectHosts' => ['host', 'name'],
+                'output' => ['itemid', 'hostid', 'key_'],
+                'hostids' => array_keys($hostNameById),
                 'search' => ['key_' => 'eventlog[System'],
                 'searchWildcardsEnabled' => true,
                 'filter' => ['status' => 0, 'value_type' => 2],
@@ -704,24 +702,13 @@ class ZabbixApiService
                 return [];
             }
 
-            $computerByItemId = collect($items)
-                ->mapWithKeys(function (array $item) use ($groupHostNames): array {
-                    $hostRow = $item['hosts'][0] ?? null;
-                    $computer = $hostRow !== null ? (string) ($hostRow['name'] ?: $hostRow['host']) : null;
-                    if ($computer === null || ! in_array(strtolower($computer), $groupHostNames, true)) {
-                        return [];
-                    }
-
-                    return [(string) $item['itemid'] => $computer];
-                })
+            $hostIdByItemId = collect($items)
+                ->mapWithKeys(fn (array $item): array => [(string) $item['itemid'] => (string) $item['hostid']])
                 ->all();
-            if ($computerByItemId === []) {
-                return [];
-            }
 
             $history = $this->call($site, 'history.get', [
                 'output' => 'extend',
-                'itemids' => array_keys($computerByItemId),
+                'itemids' => array_keys($hostIdByItemId),
                 'history' => 2,
                 'time_from' => $from->clone()->startOfDay()->timestamp,
                 'time_till' => $to->clone()->endOfDay()->timestamp,
@@ -731,7 +718,7 @@ class ZabbixApiService
             ]) ?? [];
 
             return collect($history)
-                ->map(function (array $entry) use ($computerByItemId): ?array {
+                ->map(function (array $entry) use ($hostIdByItemId, $hostNameById): ?array {
                     $eventId = (int) ($entry['logeventid'] ?? 0);
                     $source = (string) ($entry['source'] ?? '');
                     $type = $this->windowsSystemEventType($eventId, $source);
@@ -739,7 +726,8 @@ class ZabbixApiService
                         return null;
                     }
 
-                    $computer = $computerByItemId[(string) ($entry['itemid'] ?? '')] ?? null;
+                    $hostId = $hostIdByItemId[(string) ($entry['itemid'] ?? '')] ?? null;
+                    $computer = $hostId !== null ? ($hostNameById[$hostId] ?? null) : null;
                     if ($computer === null || $computer === '') {
                         return null;
                     }
@@ -790,24 +778,15 @@ class ZabbixApiService
                 return [];
             }
 
-            // Bug reale corretto il 18/09/2026: un item.get senza hostids
-            // fa rispondere l'API Zabbix con un errore HTTP 500 su questa
-            // installazione - il try/catch lo inghiottiva silenziosamente
-            // e il report tornava zero eventi. La query resta ristretta
-            // agli hostid del gruppo (come sempre), ma l'accoppiamento
-            // finale usa il nome host restituito da ogni item
-            // (selectHosts), non la sua posizione nella lista per hostid -
-            // così un disallineamento hostid/gruppo lato Zabbix non fa
-            // sparire un item che esiste davvero.
-            $groupHostNames = collect($hosts)
-                ->map(fn (array $host): string => strtolower((string) ($host['name'] ?: $host['host'])))
+            $hostNameById = collect($hosts)
+                ->mapWithKeys(fn (array $host): array => [
+                    (string) $host['hostid'] => (string) ($host['name'] ?: $host['host']),
+                ])
                 ->all();
-            $groupHostIds = array_column($hosts, 'hostid');
 
             $itemsByKey = $this->call($site, 'item.get', [
-                'output' => ['itemid', 'key_'],
-                'hostids' => $groupHostIds,
-                'selectHosts' => ['host', 'name'],
+                'output' => ['itemid', 'hostid', 'key_'],
+                'hostids' => array_keys($hostNameById),
                 'search' => ['key_' => 'eventlog['],
                 'searchWildcardsEnabled' => true,
                 'filter' => ['status' => 0, 'value_type' => 2],
@@ -819,17 +798,15 @@ class ZabbixApiService
             // leggiamoli anche per nome, così il collegamento al report non
             // dipende dal match testuale della key.
             $securityItemsByName = $this->call($site, 'item.get', [
-                'output' => ['itemid', 'key_'],
-                'hostids' => $groupHostIds,
-                'selectHosts' => ['host', 'name'],
+                'output' => ['itemid', 'hostid', 'name', 'key_'],
+                'hostids' => array_keys($hostNameById),
                 'search' => ['name' => 'Windows Security session events'],
                 'searchWildcardsEnabled' => true,
                 'filter' => ['status' => 0, 'value_type' => 2],
             ]) ?? [];
             $markerItemsByName = $this->call($site, 'item.get', [
-                'output' => ['itemid', 'key_'],
-                'hostids' => $groupHostIds,
-                'selectHosts' => ['host', 'name'],
+                'output' => ['itemid', 'hostid', 'name', 'key_'],
+                'hostids' => array_keys($hostNameById),
                 'search' => ['name' => 'Wifire GPO forced logout marker'],
                 'searchWildcardsEnabled' => true,
                 'filter' => ['status' => 0, 'value_type' => 2],
@@ -847,22 +824,11 @@ class ZabbixApiService
             }
 
             $itemContextById = collect($items)
-                ->mapWithKeys(function (array $item) use ($groupHostNames): array {
-                    $hostRow = $item['hosts'][0] ?? null;
-                    $computer = $hostRow !== null ? (string) ($hostRow['name'] ?: $hostRow['host']) : null;
-                    if ($computer === null || ! in_array(strtolower($computer), $groupHostNames, true)) {
-                        return [];
-                    }
-
-                    return [(string) $item['itemid'] => [
-                        'computer' => $computer,
-                        'channel' => $this->eventlogChannel((string) ($item['key_'] ?? '')),
-                    ]];
-                })
+                ->mapWithKeys(fn (array $item): array => [(string) $item['itemid'] => [
+                    'host_id' => (string) $item['hostid'],
+                    'channel' => $this->eventlogChannel((string) ($item['key_'] ?? '')),
+                ]])
                 ->all();
-            if ($itemContextById === []) {
-                return [];
-            }
 
             $history = $this->call($site, 'history.get', [
                 'output' => 'extend',
@@ -876,7 +842,7 @@ class ZabbixApiService
             ]) ?? [];
 
             return collect($history)
-                ->map(function (array $entry) use ($itemContextById): ?array {
+                ->map(function (array $entry) use ($itemContextById, $hostNameById): ?array {
                     $eventId = (int) ($entry['logeventid'] ?? 0);
                     $source = (string) ($entry['source'] ?? '');
                     $channel = $itemContextById[(string) ($entry['itemid'] ?? '')]['channel'] ?? null;
@@ -885,7 +851,8 @@ class ZabbixApiService
                         return null;
                     }
 
-                    $computer = $itemContextById[(string) ($entry['itemid'] ?? '')]['computer'] ?? null;
+                    $hostId = $itemContextById[(string) ($entry['itemid'] ?? '')]['host_id'] ?? null;
+                    $computer = $hostId !== null ? ($hostNameById[$hostId] ?? null) : null;
                     if ($computer === null || $computer === '') {
                         return null;
                     }
@@ -1462,7 +1429,7 @@ class ZabbixApiService
     /** @param  array<string, mixed>  $params */
     private function call(CustomerSite $site, string $method, array $params): mixed
     {
-        $response = Http::acceptJson()
+        $httpResponse = Http::acceptJson()
             ->withHeaders(['Content-Type' => 'application/json-rpc'])
             ->when($site->zabbix_auth_token, fn ($http) => $http->withToken($site->zabbix_auth_token))
             ->connectTimeout(5)
@@ -1472,13 +1439,21 @@ class ZabbixApiService
                 'method' => $method,
                 'params' => $params,
                 'id' => 1,
-            ])
-            ->throw()
-            ->json();
+            ]);
 
+        $response = $httpResponse->json();
+
+        // Zabbix scrive il vero motivo dell'errore nel corpo JSON-RPC
+        // anche quando risponde con uno status HTTP non-2xx (es. 500 su
+        // un parametro non valido) - ->throw() prima di leggere il corpo
+        // perdeva quel messaggio, lasciando in log solo "status code 500"
+        // senza dire perché (bug reale, 18/09/2026, non più risolvibile a
+        // tentativi senza vedere il messaggio Zabbix).
         if (isset($response['error'])) {
             throw new \RuntimeException("Zabbix API error [{$method}]: ".($response['error']['data'] ?? $response['error']['message'] ?? 'errore sconosciuto'));
         }
+
+        $httpResponse->throw();
 
         return $response['result'] ?? null;
     }

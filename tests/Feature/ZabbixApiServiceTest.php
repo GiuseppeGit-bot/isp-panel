@@ -743,7 +743,7 @@ class ZabbixApiServiceTest extends TestCase
                 ['hostid' => '101', 'host' => 'PC-01', 'name' => 'PC-01'],
             ], 'id' => 1]),
             str_contains($request->body(), '"item.get"') => Http::response(['jsonrpc' => '2.0', 'result' => [
-                ['itemid' => '9001', 'key_' => 'eventlog[System,,,,skip]', 'hosts' => [['host' => 'PC-01', 'name' => 'PC-01']]],
+                ['itemid' => '9001', 'hostid' => '101', 'key_' => 'eventlog[System,,,,skip]'],
             ], 'id' => 1]),
             str_contains($request->body(), '"history.get"') => Http::response(['jsonrpc' => '2.0', 'result' => [
                 ['itemid' => '9001', 'clock' => (string) Carbon::parse('2026-09-16 08:00:00')->timestamp, 'logeventid' => '6008', 'source' => 'EventLog'],
@@ -780,8 +780,8 @@ class ZabbixApiServiceTest extends TestCase
                 ['hostid' => '101', 'host' => 'PC-01', 'name' => 'PC-01'],
             ], 'id' => 1]),
             str_contains($request->body(), '"item.get"') => Http::response(['jsonrpc' => '2.0', 'result' => [
-                ['itemid' => '9001', 'key_' => 'eventlog[Security,,,,skip]', 'hosts' => [['host' => 'PC-01', 'name' => 'PC-01']]],
-                ['itemid' => '9002', 'key_' => 'eventlog[Application,,,,skip]', 'hosts' => [['host' => 'PC-01', 'name' => 'PC-01']]],
+                ['itemid' => '9001', 'hostid' => '101', 'key_' => 'eventlog[Security,,,,skip]'],
+                ['itemid' => '9002', 'hostid' => '101', 'key_' => 'eventlog[Application,,,,skip]'],
             ], 'id' => 1]),
             str_contains($request->body(), '"history.get"') => Http::response(['jsonrpc' => '2.0', 'result' => [
                 ['itemid' => '9001', 'clock' => (string) Carbon::parse('2026-09-17 08:00:00')->timestamp, 'logeventid' => '4801', 'source' => 'Microsoft-Windows-Security-Auditing', 'value' => "Account Name:\tmario"],
@@ -816,7 +816,7 @@ class ZabbixApiServiceTest extends TestCase
             ], 'id' => 1]),
             str_contains($request->body(), '"item.get"') && str_contains($request->body(), 'eventlog[') => Http::response(['jsonrpc' => '2.0', 'result' => [], 'id' => 1]),
             str_contains($request->body(), '"item.get"') && str_contains($request->body(), 'Wifire GPO forced logout marker') => Http::response(['jsonrpc' => '2.0', 'result' => [
-                ['itemid' => '64674', 'name' => 'Wifire GPO forced logout marker', 'key_' => 'eventlog[Application,,,,999,,skip]', 'hosts' => [['host' => 'DESKTOP-DRAGONETTI', 'name' => 'DESKTOP-U0O2OTM']]],
+                ['itemid' => '64674', 'hostid' => '10715', 'name' => 'Wifire GPO forced logout marker', 'key_' => 'eventlog[Application,,,,999,,skip]'],
             ], 'id' => 1]),
             str_contains($request->body(), '"item.get"') => Http::response(['jsonrpc' => '2.0', 'result' => [], 'id' => 1]),
             str_contains($request->body(), '"history.get"') => Http::response(['jsonrpc' => '2.0', 'result' => [
@@ -835,51 +835,6 @@ class ZabbixApiServiceTest extends TestCase
         $this->assertSame('DESKTOP-U0O2OTM', $events[0]['Computer']);
         $this->assertSame('forced_logoff_marker', $events[0]['Type']);
         $this->assertSame('application', $events[0]['Channel']);
-    }
-
-    /**
-     * Bug reale corretto il 18/09/2026 (cliente "De Vivo"): host.get per
-     * il gruppo restituiva un hostid per un PC, ma l'item eventlog[] su
-     * Zabbix risultava assegnato a un hostid diverso per lo stesso nome
-     * host (doppione/disallineamento host su Zabbix) - il join per
-     * hostid perdeva l'item con dati reali e mostrava zero eventi. Il
-     * join per NOME host lo trova comunque, restando comunque ristretto
-     * ai soli host di questo gruppo.
-     */
-    public function test_find_windows_system_events_matches_items_by_host_name_not_hostid(): void
-    {
-        $site = CustomerSite::factory()->create([
-            'zabbix_url' => 'http://zabbix.internal/api_jsonrpc.php',
-            'zabbix_host_group' => 'De Vivo s.r.l.',
-        ]);
-
-        Http::fake(fn ($request) => match (true) {
-            str_contains($request->body(), '"hostgroup.get"') => Http::response(['jsonrpc' => '2.0', 'result' => [['groupid' => '22']], 'id' => 1]),
-            // Il gruppo "conosce" RINO come hostid 10722...
-            str_contains($request->body(), '"host.get"') => Http::response(['jsonrpc' => '2.0', 'result' => [
-                ['hostid' => '10722', 'host' => 'RINO', 'name' => 'RINO'],
-            ], 'id' => 1]),
-            // ...ma l'item eventlog[System risulta assegnato a un hostid
-            // diverso (99999) con lo STESSO nome host - stesso PC, un
-            // altro oggetto host su Zabbix.
-            str_contains($request->body(), '"item.get"') => Http::response(['jsonrpc' => '2.0', 'result' => [
-                ['itemid' => '9001', 'key_' => 'eventlog[System,,,,skip]', 'hosts' => [['host' => 'RINO', 'name' => 'RINO']]],
-            ], 'id' => 1]),
-            str_contains($request->body(), '"history.get"') => Http::response(['jsonrpc' => '2.0', 'result' => [
-                ['itemid' => '9001', 'clock' => (string) Carbon::parse('2026-09-17 08:00:00')->timestamp, 'logeventid' => '6005', 'source' => 'EventLog'],
-            ], 'id' => 1]),
-            default => Http::response(['jsonrpc' => '2.0', 'result' => [], 'id' => 1]),
-        });
-
-        $events = $this->service()->findWindowsSystemEventsForGroup(
-            $site,
-            Carbon::parse('2026-09-01'),
-            Carbon::parse('2026-09-30'),
-        );
-
-        $this->assertCount(1, $events);
-        $this->assertSame('RINO', $events[0]['Computer']);
-        $this->assertSame('boot', $events[0]['Type']);
     }
 
     public function test_find_idle_intervals_computes_real_inactivity_from_the_idle_trigger(): void
