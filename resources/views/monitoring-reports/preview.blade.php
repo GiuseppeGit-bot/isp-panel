@@ -31,6 +31,16 @@
         .preview-close:hover {
             color: #00509d;
         }
+
+        /* Il pulsante "chiudi anteprima" e' un elemento della pagina del
+           gestionale, non del documento - non deve mai comparire quando
+           si stampa/esporta in PDF (bug reale, 18/09/2026: restava
+           visibile come un riquadro fluttuante sopra il contenuto). */
+        @media print {
+            .preview-close {
+                display: none !important;
+            }
+        }
     </style>
 </head>
 <body>
