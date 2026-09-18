@@ -679,12 +679,6 @@ class ZabbixApiService
                 return [];
             }
 
-            // Bug reale corretto il 18/09/2026: il parametro selectHosts su
-            // item.get fa rispondere l'API Zabbix di questa installazione
-            // con un errore HTTP 500 (confermato per differenza diretta
-            // col commit prima funzionante) - il try/catch lo inghiottiva
-            // silenziosamente e il report tornava zero eventi. Tolto,
-            // accoppiamento per hostid come nella versione che funzionava.
             $hostNameById = collect($hosts)
                 ->mapWithKeys(fn (array $host): array => [
                     (string) $host['hostid'] => (string) ($host['name'] ?: $host['host']),
@@ -706,7 +700,16 @@ class ZabbixApiService
                 ->mapWithKeys(fn (array $item): array => [(string) $item['itemid'] => (string) $item['hostid']])
                 ->all();
 
-            $history = $this->historyGetChunked($site, array_keys($hostIdByItemId), $from, $to, 5000);
+            $history = $this->call($site, 'history.get', [
+                'output' => 'extend',
+                'itemids' => array_keys($hostIdByItemId),
+                'history' => 2,
+                'time_from' => $from->clone()->startOfDay()->timestamp,
+                'time_till' => $to->clone()->endOfDay()->timestamp,
+                'sortfield' => 'clock',
+                'sortorder' => 'ASC',
+                'limit' => 5000,
+            ]) ?? [];
 
             return collect($history)
                 ->map(function (array $entry) use ($hostIdByItemId, $hostNameById): ?array {
@@ -821,7 +824,16 @@ class ZabbixApiService
                 ]])
                 ->all();
 
-            $history = $this->historyGetChunked($site, array_keys($itemContextById), $from, $to, 20000);
+            $history = $this->call($site, 'history.get', [
+                'output' => 'extend',
+                'itemids' => array_keys($itemContextById),
+                'history' => 2,
+                'time_from' => $from->clone()->startOfDay()->timestamp,
+                'time_till' => $to->clone()->endOfDay()->timestamp,
+                'sortfield' => 'clock',
+                'sortorder' => 'ASC',
+                'limit' => 20000,
+            ]) ?? [];
 
             return collect($history)
                 ->map(function (array $entry) use ($itemContextById, $hostNameById): ?array {
@@ -1411,7 +1423,7 @@ class ZabbixApiService
     /** @param  array<string, mixed>  $params */
     private function call(CustomerSite $site, string $method, array $params): mixed
     {
-        $httpResponse = Http::acceptJson()
+        $response = Http::acceptJson()
             ->withHeaders(['Content-Type' => 'application/json-rpc'])
             ->when($site->zabbix_auth_token, fn ($http) => $http->withToken($site->zabbix_auth_token))
             ->connectTimeout(5)
@@ -1421,79 +1433,15 @@ class ZabbixApiService
                 'method' => $method,
                 'params' => $params,
                 'id' => 1,
-            ]);
+            ])
+            ->throw()
+            ->json();
 
-        $response = $httpResponse->json();
-
-        // Zabbix scrive il vero motivo dell'errore nel corpo JSON-RPC
-        // anche quando risponde con uno status HTTP non-2xx (es. 500 su
-        // un parametro non valido) - ->throw() prima di leggere il corpo
-        // perdeva quel messaggio, lasciando in log solo "status code 500"
-        // senza dire perché (bug reale, 18/09/2026, non più risolvibile a
-        // tentativi senza vedere il messaggio Zabbix).
         if (isset($response['error'])) {
             throw new \RuntimeException("Zabbix API error [{$method}]: ".($response['error']['data'] ?? $response['error']['message'] ?? 'errore sconosciuto'));
         }
 
-        // Il corpo non era un JSON-RPC con 'error' - la risposta non-2xx
-        // non viene dallo strato applicativo di Zabbix (es. proxy, WAF,
-        // errore PHP nel frontend). ->throw() da solo scarta il corpo,
-        // qui lo includiamo per vedere cosa risponde davvero il server.
-        if ($httpResponse->failed()) {
-            throw new \RuntimeException("Zabbix HTTP error [{$method}] status={$httpResponse->status()}: ".substr($httpResponse->body(), 0, 500));
-        }
-
         return $response['result'] ?? null;
-    }
-
-    /**
-     * history.get() suddiviso in blocchi settimanali invece di un'unica
-     * chiamata per tutto il periodo - bug reale corretto il 18/09/2026:
-     * una query da un mese intero su ~29 host (cliente "De Vivo") faceva
-     * rispondere il frontend Zabbix con un errore HTTP 500 a corpo vuoto
-     * (probabile limite di memoria/tempo lato server), inghiottito dal
-     * try/catch e mostrato come "zero eventi". Blocchi più piccoli
-     * restano sotto quel limite; il risultato finale è identico,
-     * semplicemente assemblato da più chiamate invece di una sola.
-     *
-     * @param  list<string>  $itemIds
-     * @return list<array<string, mixed>>
-     */
-    private function historyGetChunked(CustomerSite $site, array $itemIds, CarbonInterface $from, CarbonInterface $to, int $limit): array
-    {
-        if ($itemIds === []) {
-            return [];
-        }
-
-        $history = [];
-        $chunkStart = $from->clone()->startOfDay();
-        $periodEnd = $to->clone()->endOfDay();
-
-        while ($chunkStart->lessThanOrEqualTo($periodEnd)) {
-            // Carbon::min() restituisce lo STESSO oggetto (non una copia)
-            // quando è quello minore - un clone() qui è obbligatorio,
-            // altrimenti l'addSecond() sotto muta $periodEnd stesso
-            // sull'ultimo blocco e il ciclo non termina mai (bug reale,
-            // 18/09/2026, causa di un memory exhaustion nei test).
-            $weekEnd = $chunkStart->clone()->addWeek();
-            $chunkEnd = ($weekEnd->lessThan($periodEnd) ? $weekEnd : $periodEnd)->clone();
-
-            $chunk = $this->call($site, 'history.get', [
-                'output' => 'extend',
-                'itemids' => $itemIds,
-                'history' => 2,
-                'time_from' => $chunkStart->timestamp,
-                'time_till' => $chunkEnd->timestamp,
-                'sortfield' => 'clock',
-                'sortorder' => 'ASC',
-                'limit' => $limit,
-            ]) ?? [];
-
-            array_push($history, ...$chunk);
-            $chunkStart = $chunkEnd->addSecond();
-        }
-
-        return $history;
     }
 
     private function notConfigured(): array
