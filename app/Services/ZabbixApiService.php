@@ -1505,9 +1505,20 @@ class ZabbixApiService
                     : $kbRaw;
 
                 $severity = $item['MsrcSeverity'] ?? $item['Severity'] ?? null;
+                $title = (string) $item['Title'];
+
+                // "KBArticleIds" può restituire un array vuoto anche
+                // quando il numero KB è comunque presente, scritto nel
+                // TITOLO stesso (caso reale, 18/09/2026: "Aggiornamento
+                // per Microsoft Defender Antivirus... - 4052623 KB
+                // (versione...)" - array vuoto, ma il numero c'è, va solo
+                // estratto dal testo invece di essere perso).
+                if (! filled($kb) && preg_match('/(\d{5,8})\s*KB\b/i', $title, $matches) === 1) {
+                    $kb = $matches[1];
+                }
 
                 return [
-                    'title' => (string) $item['Title'],
+                    'title' => $title,
                     'severity' => filled($severity) ? (string) $severity : null,
                     'kb' => filled($kb) ? (string) $kb : null,
                 ];

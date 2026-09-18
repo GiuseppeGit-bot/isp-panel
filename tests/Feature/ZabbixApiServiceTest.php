@@ -544,6 +544,48 @@ class ZabbixApiServiceTest extends TestCase
         $this->assertNull($pending[1]['kb']);
     }
 
+    /**
+     * Bug reale corretto il 18/09/2026 (caso reale, "leggi beneeee" - il
+     * numero KB era scritto nel titolo stesso: "Aggiornamento per
+     * Microsoft Defender Antivirus... - 4052623 KB (versione...)" -
+     * mentre "KBArticleIds" restituiva un array VUOTO per lo stesso
+     * aggiornamento) - se il campo dedicato non c'è, il numero va
+     * estratto dal titolo invece di essere perso.
+     */
+    public function test_windows_updates_pending_item_extracts_the_kb_from_the_title_when_the_field_is_empty(): void
+    {
+        $site = CustomerSite::factory()->create([
+            'zabbix_url' => 'http://zabbix.internal/api_jsonrpc.php',
+            'zabbix_host_group' => 'De Vivo s.r.l.',
+        ]);
+
+        Http::fake(fn ($request) => match (true) {
+            str_contains($request->body(), '"hostgroup.get"') => Http::response(['jsonrpc' => '2.0', 'result' => [['groupid' => '31']], 'id' => 1]),
+            str_contains($request->body(), '"host.get"') => Http::response(['jsonrpc' => '2.0', 'result' => [[
+                'hostid' => '101', 'host' => 'DESKTOP-EMANUEL', 'name' => 'DESKTOP-EMANUEL', 'status' => '0',
+                'interfaces' => [['ip' => '192.168.1.10']], 'groups' => [['name' => 'De Vivo s.r.l.']],
+            ]], 'id' => 1]),
+            str_contains($request->body(), '"item.get"') => Http::response(['jsonrpc' => '2.0', 'result' => [
+                ['name' => 'Host name of Zabbix agent running', 'key_' => 'system.hostname', 'lastvalue' => 'DESKTOP-EMANUEL'],
+                [
+                    'name' => 'Aggiornamenti Windows in sospeso',
+                    'key_' => 'system.run[powershell.exe -NoProfile -Command "$s=New-Object -ComObject Microsoft.Update.Session;..."]',
+                    'lastvalue' => '[{"Title":"Aggiornamento per Microsoft Defender Antivirus piattaforma antimalware - 4052623 KB (versione 4.18.26080.4) - Canale corrente (Generico)","MsrcSeverity":null,"KBArticleIds":[]},{"Title":"Intel - Net - 7/12/2017 12:00:00 AM - 12.15.25.6712","MsrcSeverity":null,"KBArticleIds":[]}]',
+                ],
+            ], 'id' => 1]),
+            default => Http::response(['jsonrpc' => '2.0', 'result' => [], 'id' => 1]),
+        });
+
+        $host = $this->service()->findHostForMachine($site, 'DESKTOP-EMANUEL');
+
+        $pending = $host['metrics']['windows_updates_pending'];
+        // Il numero KB estratto dal titolo, anche con l'array vuoto.
+        $this->assertSame('4052623', $pending[0]['kb']);
+        // Un driver senza alcun numero KB nel titolo resta null per
+        // davvero - non va inventato un numero che non c'è.
+        $this->assertNull($pending[1]['kb']);
+    }
+
     public function test_windows_updates_pending_item_with_an_empty_array_means_no_updates_not_missing_data(): void
     {
         $site = CustomerSite::factory()->create([
