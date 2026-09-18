@@ -919,6 +919,65 @@ class ZabbixApiServiceTest extends TestCase
         $this->assertCount(3, $events);
     }
 
+    /**
+     * Bug reale corretto il 18/09/2026: un cliente con molti PC continuava
+     * a dare "history.get status=500" (risposta vuota, crash del
+     * frontend Zabbix) anche con il chunking giornaliero, perché un solo
+     * host "rumoroso" restava mescolato nella stessa richiesta di TUTTI
+     * gli altri host del gruppo. Ogni host deve finire in una richiesta
+     * SEPARATA (oltre al chunking per giorno), così uno rumoroso non
+     * trascina giù anche gli altri.
+     */
+    public function test_find_windows_system_events_queries_each_host_in_a_separate_history_get_call(): void
+    {
+        $site = CustomerSite::factory()->create([
+            'zabbix_url' => 'http://zabbix.internal/api_jsonrpc.php',
+            'zabbix_host_group' => 'De Vivo s.r.l.',
+        ]);
+
+        $historyItemIds = [];
+
+        Http::fake(function ($request) use (&$historyItemIds) {
+            if (str_contains($request->body(), '"hostgroup.get"')) {
+                return Http::response(['jsonrpc' => '2.0', 'result' => [['groupid' => '22']], 'id' => 1]);
+            }
+            if (str_contains($request->body(), '"host.get"')) {
+                return Http::response(['jsonrpc' => '2.0', 'result' => [
+                    ['hostid' => '101', 'host' => 'PC-RUMOROSO', 'name' => 'PC-RUMOROSO'],
+                    ['hostid' => '102', 'host' => 'PC-TRANQUILLO', 'name' => 'PC-TRANQUILLO'],
+                ], 'id' => 1]);
+            }
+            if (str_contains($request->body(), '"item.get"')) {
+                return Http::response(['jsonrpc' => '2.0', 'result' => [
+                    ['itemid' => '9001', 'hostid' => '101', 'key_' => 'eventlog[System,,,,skip]'],
+                    ['itemid' => '9002', 'hostid' => '102', 'key_' => 'eventlog[System,,,,skip]'],
+                ], 'id' => 1]);
+            }
+            if (str_contains($request->body(), '"history.get"')) {
+                $body = json_decode($request->body(), true);
+                $historyItemIds[] = $body['params']['itemids'];
+
+                return Http::response(['jsonrpc' => '2.0', 'result' => [], 'id' => 1]);
+            }
+
+            return Http::response(['jsonrpc' => '2.0', 'result' => [], 'id' => 1]);
+        });
+
+        $this->service()->findWindowsSystemEventsForGroup(
+            $site,
+            Carbon::parse('2026-09-01'),
+            Carbon::parse('2026-09-01'),
+        );
+
+        // Un solo giorno, due host: 2 chiamate history.get, mai un item
+        // dell'uno mescolato con quello dell'altro nella stessa richiesta.
+        $this->assertCount(2, $historyItemIds);
+        foreach ($historyItemIds as $itemIds) {
+            $this->assertCount(1, $itemIds);
+        }
+        $this->assertEqualsCanonicalizing(['9001', '9002'], array_merge(...$historyItemIds));
+    }
+
     public function test_find_windows_session_events_for_group_reads_security_and_wifire_marker_events(): void
     {
         $site = CustomerSite::factory()->create([

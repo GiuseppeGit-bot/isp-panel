@@ -816,7 +816,12 @@ class ZabbixApiService
                 ->mapWithKeys(fn (array $item): array => [(string) $item['itemid'] => (string) $item['hostid']])
                 ->all();
 
-            $history = $this->historyGetChunked($site, array_keys($hostIdByItemId), $from, $to, 5000);
+            $itemIdsByHost = collect($items)
+                ->groupBy(fn (array $item): string => (string) $item['hostid'])
+                ->map(fn ($hostItems) => $hostItems->pluck('itemid')->all())
+                ->all();
+
+            $history = $this->historyGetChunkedPerHost($site, $itemIdsByHost, $from, $to, 5000);
 
             return collect($history)
                 ->map(function (array $entry) use ($hostIdByItemId, $hostNameById): ?array {
@@ -931,7 +936,12 @@ class ZabbixApiService
                 ]])
                 ->all();
 
-            $history = $this->historyGetChunked($site, array_keys($itemContextById), $from, $to, 20000);
+            $itemIdsByHost = collect($items)
+                ->groupBy(fn (array $item): string => (string) $item['hostid'])
+                ->map(fn ($hostItems) => $hostItems->pluck('itemid')->all())
+                ->all();
+
+            $history = $this->historyGetChunkedPerHost($site, $itemIdsByHost, $from, $to, 20000);
 
             return collect($history)
                 ->map(function (array $entry) use ($itemContextById, $hostNameById): ?array {
@@ -1581,6 +1591,31 @@ class ZabbixApiService
      * @param  list<string>  $itemIds
      * @return list<array<string, mixed>>
      */
+    /**
+     * Come historyGetChunked(), ma interroga un HOST alla volta invece di
+     * tutti insieme (richiesto da un caso reale, 18/09/2026: un cliente
+     * con molti PC continuava a dare "history.get status=500" - risposta
+     * vuota da Zabbix - anche con il chunking giornaliero, perché un solo
+     * host "rumoroso" (centinaia di eventi macchina Kerberos 4624/4634 al
+     * giorno, ciascuno con testo esteso in italiano) basta a far
+     * traboccare il processo PHP del frontend Zabbix quando è ancora
+     * mescolato con gli item di TUTTI gli altri host nella stessa
+     * richiesta). Isolare ogni host nella propria richiesta tiene quello
+     * rumoroso confinato, mentre tutti gli altri restano richieste
+     * piccole ed economiche.
+     *
+     * @param  array<string, list<int|string>>  $itemIdsByHostId
+     */
+    private function historyGetChunkedPerHost(CustomerSite $site, array $itemIdsByHostId, CarbonInterface $from, CarbonInterface $to, int $limit): array
+    {
+        $history = [];
+        foreach ($itemIdsByHostId as $hostItemIds) {
+            array_push($history, ...$this->historyGetChunked($site, $hostItemIds, $from, $to, $limit));
+        }
+
+        return $history;
+    }
+
     private function historyGetChunked(CustomerSite $site, array $itemIds, CarbonInterface $from, CarbonInterface $to, int $limit): array
     {
         if ($itemIds === []) {
