@@ -1208,8 +1208,15 @@ class ZabbixApiService
         // "(WiFi)" resta riconosciuto per compatibilità con la versione
         // precedente dello script (17/09/2026), che accodava l'etichetta
         // a un numero invece di sostituirlo.
-        $powershellLinkSpeedRaw = $findByName('velocita link ethernet')
-            ?? $find('system.run[', 'get-netadapter');
+        // SOLO per nome esatto dell'item, mai un fallback "per chiave che
+        // contiene get-netadapter" (bug reale, 18/09/2026: "il PC ha
+        // 2,5 Gbps ma su Zabbix per quel dato non c'è niente") - se
+        // sull'host esistono più script PowerShell basati su
+        // Get-NetAdapter (es. anche "Velocità massima scheda Ethernet"),
+        // un fallback per sola chiave può agganciare l'item SBAGLIATO e
+        // mostrare un numero reale ma preso dalla metrica sbagliata,
+        // invece di dire onestamente "dato non disponibile".
+        $powershellLinkSpeedRaw = $findByName('velocita link ethernet');
         $isLiteralWifi = $powershellLinkSpeedRaw !== null && strtolower(trim($powershellLinkSpeedRaw)) === 'wifi';
         $isWifi = $isLiteralWifi
             || ($powershellLinkSpeedRaw !== null && str_contains(strtolower($powershellLinkSpeedRaw), '(wifi)'));

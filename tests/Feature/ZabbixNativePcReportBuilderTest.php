@@ -896,6 +896,55 @@ class ZabbixNativePcReportBuilderTest extends TestCase
     }
 
     /**
+     * Bug reale corretto il 18/09/2026 (screenshot: "0 forzati / 0
+     * volontari" mostrato come dato completo) - un PC con telemetria
+     * reale (ore attive, aggiornamenti, rete tutti disponibili) ma senza
+     * NESSUN evento di sessione (login/logout/lock/unlock) arrivato
+     * mostrava comunque "0 forzati / 0 volontari" come se fosse un dato
+     * reale, invece di un dato mancante - l'item Windows Security session
+     * events può non funzionare per un host anche se System (boot/
+     * shutdown) e le altre metriche arrivano regolarmente.
+     */
+    public function test_a_host_with_telemetry_but_no_session_events_is_flagged_partial_not_complete(): void
+    {
+        $customer = Customer::factory()->create();
+        $site = CustomerSite::factory()->for($customer)->create([
+            'zabbix_url' => 'http://zabbix.internal/api_jsonrpc.php',
+            'zabbix_host_group' => 'Cliente',
+        ]);
+
+        $zabbix = Mockery::mock(ZabbixApiService::class);
+        $zabbix->shouldReceive('findAllHostsInGroup')->once()->andReturn([
+            [
+                'hostid' => '101',
+                'host' => 'DESKTOP-5FR4KOC',
+                'name' => 'DESKTOP-5FR4KOC',
+                'is_network_device' => false,
+                'metrics' => ['network_speed' => '2500 Mbps', 'windows_updates_pending' => []],
+            ],
+        ]);
+        $zabbix->shouldReceive('findWindowsSessionEventsForGroup')->once()->andReturn([]);
+        $zabbix->shouldReceive('findWindowsSystemEventsForGroup')->once()->andReturn([
+            ['Computer' => 'DESKTOP-5FR4KOC', 'Type' => 'boot', 'Time' => '2026-09-01T00:00:00+00:00', 'EventId' => 6005, 'Source' => 'EventLog'],
+        ]);
+        $zabbix->shouldReceive('findActivityHoursForGroup')->once()->andReturn([]);
+        $zabbix->shouldReceive('findAverageCpuRamForGroup')->once()->andReturn([]);
+
+        $report = (new ZabbixNativePcReportBuilder($zabbix))->build(
+            $customer->fresh('sites'),
+            Carbon::parse('2026-09-01'),
+            Carbon::parse('2026-09-01'),
+        );
+
+        $pc = $report['pcs'][0];
+
+        $this->assertSame(0, $pc['logouts']['forced_count']);
+        $this->assertSame(0, $pc['logouts']['voluntary_count']);
+        $this->assertSame('partial', $pc['data_quality']['status']);
+        $this->assertContains('Nessun evento di sessione (login/logout) ricevuto.', $pc['data_quality']['reasons']);
+    }
+
+    /**
      * Colonna "Aggiornamenti" (richiesto esplicitamente, 17/09/2026):
      * rosso se almeno un aggiornamento e' Critical/Important, arancione
      * se sono tutti facoltativi (Moderate/Low/senza gravita'), verde se

@@ -84,7 +84,7 @@ class ZabbixNativePcReportBuilder
                     'active_unlocked_hours' => $activeUnlockedHours,
                     'active_unlocked_hours_daily' => $activeUnlockedHoursDaily,
                     'logouts' => $this->logoutSummary($events),
-                    'data_quality' => $this->dataQuality($hasTelemetry, $updates, $network, $activeUnlockedHours, $activeUnlockedHoursDaily),
+                    'data_quality' => $this->dataQuality($hasTelemetry, $updates, $network, $activeUnlockedHours, $activeUnlockedHoursDaily, $events),
                     'raw' => [
                         'metrics' => $metrics,
                         'activity' => $activity,
@@ -113,13 +113,16 @@ class ZabbixNativePcReportBuilder
      * @param  list<array<string, mixed>>  $dailyHours
      * @return array{status: string, label: string, reasons: list<string>}
      */
-    private function dataQuality(bool $hasTelemetry, array $updates, array $network, mixed $activeUnlockedHours, array $dailyHours): array
+    /**
+     * @param  iterable<array<string, mixed>>  $events
+     */
+    private function dataQuality(bool $hasTelemetry, array $updates, array $network, mixed $activeUnlockedHours, array $dailyHours, iterable $events = []): array
     {
         if (! $hasTelemetry) {
             return [
                 'status' => 'unavailable',
                 'label' => 'Dati non disponibili',
-                'reasons' => ['Zabbix non ha ancora fornito telemetria utile per questo PC.'],
+                'reasons' => ['Il monitoraggio non ha ancora ricevuto dati utili per questo PC.'],
             ];
         }
 
@@ -141,6 +144,21 @@ class ZabbixNativePcReportBuilder
 
         if ($dailyHours === []) {
             $reasons[] = 'Dettaglio giornaliero ore attive non disponibile.';
+        }
+
+        // "0 forzati / 0 volontari" senza NESSUN evento di sessione
+        // ricevuto (bug reale, 18/09/2026: "questo perche non va in
+        // parziali ha 0 e 0 logout") non è la stessa cosa di "0 logout
+        // perché l'utente non ha mai avuto bisogno di uscire" - nel primo
+        // caso è un dato mancante (l'item Windows Security session
+        // events non funziona per questo host, anche se boot/shutdown
+        // arrivano regolarmente), non un fatto reale da mostrare come
+        // "0 forzati" senza avviso.
+        $hasSessionEvent = collect($events)->contains(
+            fn (array $event): bool => in_array($event['Type'] ?? null, ['login', 'logout', 'lock', 'unlock', 'forced_logoff_marker'], true),
+        );
+        if (! $hasSessionEvent) {
+            $reasons[] = 'Nessun evento di sessione (login/logout) ricevuto.';
         }
 
         if ($reasons !== []) {
@@ -242,7 +260,7 @@ class ZabbixNativePcReportBuilder
             return 'Il link e coerente con il limite della scheda di rete installata.';
         }
 
-        return 'Velocita effettiva sotto 1 Gbps; capacita massima della scheda non rilevata da Zabbix.';
+        return 'Velocita effettiva sotto 1 Gbps; capacita massima della scheda non rilevata dal monitoraggio.';
     }
 
     /**
@@ -265,7 +283,7 @@ class ZabbixNativePcReportBuilder
             return [
                 'status' => 'unknown',
                 'pending_count' => 0,
-                'detail' => 'Nessun dato ricevuto dall\'item Windows Update di Zabbix per questo PC.',
+                'detail' => 'Nessun dato sugli aggiornamenti Windows ricevuto per questo PC.',
                 'items' => [],
             ];
         }
