@@ -53,8 +53,9 @@ class ZabbixNativePcReportBuilder
                 $hasTelemetry = ! (bool) ($metrics['no_telemetry'] ?? false);
                 $updates = $this->updatesSummary($metrics);
                 $network = $this->networkSummary($metrics);
-                $activeUnlockedHours = $hasTelemetry ? $this->activeUnlockedHours($events, $from, $to) : null;
-                $activeUnlockedHoursDaily = $hasTelemetry ? $this->dailyActiveUnlockedHours($events, $from, $to) : [];
+                $activity = $activityHours[$hostId] ?? null;
+                $activeUnlockedHours = $hasTelemetry ? $this->activeUnlockedHours($events, $activity, $from, $to) : null;
+                $activeUnlockedHoursDaily = $hasTelemetry ? $this->dailyActiveUnlockedHours($events, $activity, $from, $to) : [];
 
                 $pcs[] = [
                     'site_id' => $site->id,
@@ -72,7 +73,7 @@ class ZabbixNativePcReportBuilder
                     'data_quality' => $this->dataQuality($hasTelemetry, $updates, $network, $activeUnlockedHours, $activeUnlockedHoursDaily),
                     'raw' => [
                         'metrics' => $metrics,
-                        'activity' => $activityHours[$hostId] ?? null,
+                        'activity' => $activity,
                     ],
                 ];
             }
@@ -283,22 +284,30 @@ class ZabbixNativePcReportBuilder
     /**
      * Ore attive REALI nel periodo: durata del periodo meno ogni
      * intervallo in cui il PC non era davvero "sul desktop e in uso" -
-     * spento/sospeso (6005/6006/6008/1074/41/42/1, System log), bloccato
-     * (4800/4801) o senza nessuno collegato dopo un logout (4647/4624,
-     * Security log) - non più il trigger Zabbix "not available" come
-     * proxy, richiesto esplicitamente (17/09/2026: "anche le ore deve
-     * leggere gli ID, non creare una stima" / "da quando accede al pc...
-     * fino a quando non succede qualcosa"). Nessun evento di
-     * accensione/spegnimento arrivato per questo PC nel periodo => null,
-     * mai inventare un dato.
+     * spento/sospeso, bloccato (4800/4801) o senza nessuno collegato dopo
+     * un logout (4647/4624, Security log) - richiesto esplicitamente
+     * (17/09/2026: "anche le ore deve leggere gli ID, non creare una
+     * stima" / "da quando accede al pc... fino a quando non succede
+     * qualcosa").
+     *
+     * Lo spegnimento/sospensione viene letto dagli eventi nativi
+     * (6005/6006/6008/1074/41/42/1, System log) quando questo PC ne ha
+     * già generato almeno uno nel periodo; PRIMA che il PC si riavvii
+     * almeno una volta dopo l'installazione dell'item (18/09/2026: tutti
+     * i 23 PC segnalati "dati parziali" perché nessuno si era ancora
+     * riavviato), si ripiega sul trigger Zabbix "not available" -
+     * anch'esso un dato reale (storico di disponibilità dell'agente), non
+     * una stima inventata, solo meno preciso del taglio esatto by-evento.
+     * Senza NESSUna delle due fonti => null, mai inventare un dato.
      *
      * @param  iterable<array<string, mixed>>  $events
+     * @param  array<string, mixed>|null  $activity
      */
-    private function activeUnlockedHours(iterable $events, CarbonInterface $from, CarbonInterface $to): ?float
+    private function activeUnlockedHours(iterable $events, ?array $activity, CarbonInterface $from, CarbonInterface $to): ?float
     {
         $events = collect($events)->all();
 
-        if (! $this->hasPowerEvents($events)) {
+        if (! $this->hasPowerEvents($events) && $activity === null) {
             return null;
         }
 
@@ -306,7 +315,7 @@ class ZabbixNativePcReportBuilder
         $periodEnd = Carbon::parse($to)->addDay()->startOfDay()->min(Carbon::now());
         $periodMinutes = max(0, $periodStart->diffInMinutes($periodEnd));
 
-        $awayMinutes = $this->minutesOverlapping($this->awayIntervals($events), $periodStart, $periodEnd);
+        $awayMinutes = $this->minutesOverlapping($this->awayIntervals($events, $activity), $periodStart, $periodEnd);
 
         return round(max(0, ($periodMinutes - $awayMinutes) / 60), 1);
     }
@@ -327,15 +336,39 @@ class ZabbixNativePcReportBuilder
      * spegnimento e l'assenza di sessione si sovrappongono.
      *
      * @param  list<array<string, mixed>>  $events
+     * @param  array<string, mixed>|null  $activity
      * @return list<array{start: Carbon, end: Carbon}>
      */
-    private function awayIntervals(array $events): array
+    private function awayIntervals(array $events, ?array $activity = null): array
     {
+        $downtime = $this->hasPowerEvents($events)
+            ? $this->downtimeIntervals($events)
+            : $this->triggerDowntimeIntervals($activity);
+
         return $this->mergeIntervals([
-            ...$this->downtimeIntervals($events),
+            ...$downtime,
             ...$this->lockedIntervals($events),
             ...$this->loggedOutIntervals($events),
         ]);
+    }
+
+    /**
+     * Spegnimento/sospensione dal trigger Zabbix "not available"
+     * (findActivityHoursForGroup) - fallback finché il PC non ha ancora
+     * generato un evento reale di accensione/spegnimento (vedi
+     * awayIntervals()).
+     *
+     * @param  array<string, mixed>|null  $activity
+     * @return list<array{start: Carbon, end: Carbon}>
+     */
+    private function triggerDowntimeIntervals(?array $activity): array
+    {
+        return collect($activity['intervals'] ?? [])
+            ->map(fn (array $interval): array => [
+                'start' => Carbon::parse($interval['started_at']),
+                'end' => Carbon::parse($interval['started_at'])->addMinutes((int) $interval['minutes']),
+            ])
+            ->all();
     }
 
     /**
@@ -508,21 +541,24 @@ class ZabbixNativePcReportBuilder
      * attive" (richiesto esplicitamente, 17/09/2026: "mi deve uscire per
      * giorni e quante ore ha fatto quel giorno") - per ogni giorno del
      * periodo: 24h meno il tempo spento/sospeso (dagli eventi reali di
-     * accensione/spegnimento, non da una stima) meno il tempo con schermo
-     * bloccato in QUEL giorno specifico, non solo il totale del mese.
+     * accensione/spegnimento quando disponibili, altrimenti dal trigger
+     * Zabbix "not available" - vedi awayIntervals()) meno il tempo con
+     * schermo bloccato in QUEL giorno specifico, non solo il totale del
+     * mese.
      *
      * @param  iterable<array<string, mixed>>  $events
+     * @param  array<string, mixed>|null  $activity
      * @return list<array{date: string, hours: float}>
      */
-    private function dailyActiveUnlockedHours(iterable $events, CarbonInterface $from, CarbonInterface $to): array
+    private function dailyActiveUnlockedHours(iterable $events, ?array $activity, CarbonInterface $from, CarbonInterface $to): array
     {
         $events = collect($events)->all();
 
-        if (! $this->hasPowerEvents($events)) {
+        if (! $this->hasPowerEvents($events) && $activity === null) {
             return [];
         }
 
-        $awayIntervals = $this->awayIntervals($events);
+        $awayIntervals = $this->awayIntervals($events, $activity);
 
         $days = [];
         $cursor = Carbon::parse($from)->startOfDay();

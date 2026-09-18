@@ -281,6 +281,49 @@ class ZabbixNativePcReportBuilderTest extends TestCase
     }
 
     /**
+     * Caso reale (18/09/2026): un PC appena assegnato all'item "Windows
+     * System session events" non ha ancora generato nessun 6005/6006 (non
+     * si è ancora riavviato) - deve comunque mostrare ore reali usando il
+     * trigger Zabbix "not available" come fallback per lo spegnimento,
+     * invece di sparire come "dato non disponibile" finché non arriva un
+     * riavvio.
+     */
+    public function test_active_unlocked_hours_falls_back_to_the_trigger_when_no_power_event_arrived_yet(): void
+    {
+        $customer = Customer::factory()->create();
+        $site = CustomerSite::factory()->for($customer)->create([
+            'zabbix_url' => 'http://zabbix.internal/api_jsonrpc.php',
+            'zabbix_host_group' => 'Cliente',
+        ]);
+
+        $zabbix = Mockery::mock(ZabbixApiService::class);
+        $zabbix->shouldReceive('findAllHostsInGroup')->once()->andReturn([
+            ['hostid' => '101', 'host' => 'PC-SENZA-RIAVVIO', 'name' => 'PC-SENZA-RIAVVIO', 'is_network_device' => false, 'metrics' => []],
+        ]);
+        $zabbix->shouldReceive('findWindowsSessionEventsForGroup')->once()->andReturn([
+            ['Computer' => 'PC-SENZA-RIAVVIO', 'Type' => 'lock', 'Time' => '2026-09-16T22:00:00+00:00', 'EventId' => 4800, 'Source' => 'Security', 'Channel' => 'security', 'User' => 'mario'],
+            ['Computer' => 'PC-SENZA-RIAVVIO', 'Type' => 'unlock', 'Time' => '2026-09-17T00:00:00+00:00', 'EventId' => 4801, 'Source' => 'Security', 'Channel' => 'security', 'User' => 'mario'],
+        ]);
+        // Nessun evento System (6005/6006/...): l'item è nuovo, il PC non si è ancora riavviato.
+        $zabbix->shouldReceive('findWindowsSystemEventsForGroup')->once()->andReturn([]);
+        $zabbix->shouldReceive('findActivityHoursForGroup')->once()->andReturn([
+            // 1h di indisponibilità agente (03:00-04:00) dal trigger Zabbix.
+            '101' => ['hours' => 23.0, 'intervals' => [
+                ['started_at' => '2026-09-16T03:00:00+00:00', 'minutes' => 60],
+            ]],
+        ]);
+
+        $report = (new ZabbixNativePcReportBuilder($zabbix))->build(
+            $customer->fresh('sites'),
+            Carbon::parse('2026-09-16'),
+            Carbon::parse('2026-09-16'),
+        );
+
+        // 24h - 1h non disponibile (trigger) - 2h bloccate = 21h.
+        $this->assertSame(21.0, $report['pcs'][0]['active_unlocked_hours']);
+    }
+
+    /**
      * Bug reale corretto il 17/09/2026 (richiesto esplicitamente, con lo
      * script GPO reale wifire-idle-logoff.ps1 mostrato dall'utente): un
      * vero logoff forzato da GPO genera SEMPRE una coppia di eventi
