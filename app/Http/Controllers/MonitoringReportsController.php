@@ -16,10 +16,33 @@ use Illuminate\View\View;
 
 class MonitoringReportsController extends Controller
 {
+    /**
+     * Bug reale (18/09/2026, "500 Server Error"): il limite di memoria di
+     * default di PHP-FPM (128MB) basta a mandare in "Allowed memory size
+     * exhausted" un cliente con storico pesante (De Vivo S.R.L., molti
+     * PC, dettaglio giorno per giorno per ciascuno) anche solo per
+     * elencare o leggere i report già salvati, figurarsi rigenerarli.
+     * Stesso identico problema (e stessa soluzione, ampio margine non un
+     * numero indovinato) già documentato in docker/nginx.conf per il
+     * vecchio controller "regenerate()" - qui va rifatto perché quel
+     * controller non esiste più.
+     */
+    public function __construct()
+    {
+        ini_set('memory_limit', '512M');
+        set_time_limit(600);
+    }
+
     public function index(Customer $customer): View
     {
+        // L'elenco mostra solo periodo/stato/totali (vedi
+        // monitoring-reports/index.blade.php) - mai html o source_data,
+        // che per un cliente con storico pesante possono da soli pesare
+        // diversi MB PER RIGA e sono la causa principale dell'esaurimento
+        // di memoria qui, non il resto della query.
         $reports = MonitoringReport::query()
             ->where('customer_id', $customer->id)
+            ->select(['id', 'customer_id', 'period_start', 'period_end', 'status', 'content', 'prepared_at'])
             ->latest('period_start')
             ->paginate(12);
 
