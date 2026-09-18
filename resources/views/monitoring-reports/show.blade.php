@@ -122,7 +122,7 @@
 
                     @can('monitoring_reports.send')
                         @if ($report->approved_at && ! $report->sent_at)
-                            @php $extraRecipients = $customer->additionalReportRecipients(); @endphp
+                            @php $selectableRecipients = $customer->selectableReportRecipients(); @endphp
                             <div x-data="{ open: false }">
                                 <button type="button" @click="open = ! open" class="inline-flex items-center gap-2 rounded-xl bg-success-600 px-4 py-2 text-sm font-semibold text-white shadow-sm transition hover:bg-success-700">
                                     Invia al cliente
@@ -131,24 +131,23 @@
                                     <form method="POST" action="{{ route('monitoring-reports.send', [$customer, $report]) }}">
                                         @csrf
                                         <p class="text-xs font-semibold uppercase tracking-wide text-ink-500">Destinatari di questo invio</p>
-                                        @if ($customer->email)
-                                            <p class="mt-2 text-sm text-ink-700">{{ $customer->email }} <span class="text-xs text-ink-400">(principale, sempre inclusa)</span></p>
-                                        @else
-                                            <p class="mt-2 text-xs font-medium text-critical-700">Nessuna email principale configurata per il cliente.</p>
-                                        @endif
-                                        @if ($extraRecipients !== [])
+                                        <p class="mt-1 text-xs text-ink-500">Seleziona a chi mandarlo - nessun indirizzo è incluso di default.</p>
+                                        @if ($selectableRecipients !== [])
                                             <div class="mt-2 space-y-1.5">
-                                                @foreach ($extraRecipients as $extraEmail)
+                                                @foreach ($selectableRecipients as $recipientEmail)
                                                     <label class="flex items-center gap-2 text-sm text-ink-700">
-                                                        <input type="checkbox" name="extra_emails[]" value="{{ $extraEmail }}" class="rounded border-ink-300 text-brand-600 focus:ring-brand-200">
-                                                        {{ $extraEmail }}
+                                                        <input type="checkbox" name="emails[]" value="{{ $recipientEmail }}" class="rounded border-ink-300 text-brand-600 focus:ring-brand-200">
+                                                        {{ $recipientEmail }}
+                                                        @if ($recipientEmail === $customer->email)
+                                                            <span class="text-xs text-ink-400">(principale)</span>
+                                                        @endif
                                                     </label>
                                                 @endforeach
                                             </div>
                                         @else
-                                            <p class="mt-2 text-xs text-ink-500">Nessuna email aggiuntiva configurata (scheda cliente → Email disponibili per il report).</p>
+                                            <p class="mt-2 text-xs font-medium text-critical-700">Nessun indirizzo configurato per questo cliente (né principale né aggiuntivo).</p>
                                         @endif
-                                        <button type="submit" class="mt-3 inline-flex items-center gap-2 rounded-xl bg-success-600 px-3 py-1.5 text-xs font-semibold text-white shadow-sm transition hover:bg-success-700" @disabled(blank($customer->email) && $extraRecipients === [])>
+                                        <button type="submit" class="mt-3 inline-flex items-center gap-2 rounded-xl bg-success-600 px-3 py-1.5 text-xs font-semibold text-white shadow-sm transition hover:bg-success-700" @disabled($selectableRecipients === [])>
                                             Conferma invio
                                         </button>
                                     </form>

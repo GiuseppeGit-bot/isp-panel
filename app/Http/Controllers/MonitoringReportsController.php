@@ -106,24 +106,21 @@ class MonitoringReportsController extends Controller
 
         // La scelta di CHI riceve questo invio specifico si fa qui, non
         // nella scheda cliente (richiesto esplicitamente, 18/09/2026: "se
-        // c'è email alternativa... deve inviarlo qui") - l'email
-        // principale del cliente resta sempre inclusa quando presente, le
-        // aggiuntive sono quelle selezionate in questo invio tra il
-        // magazzino configurato nella scheda cliente (mai un indirizzo
-        // arbitrario non presente in quell'elenco).
-        $selectedExtras = array_values(array_intersect(
-            (array) $request->input('extra_emails', []),
-            $customer->additionalReportRecipients(),
+        // c'è email alternativa... deve inviarlo qui", poi corretto:
+        // "non deve essere sempre inclusa devo selezionare io dove deve
+        // andare") - NESSUN indirizzo, nemmeno quello principale, è
+        // incluso di default: solo quelli spuntati in questo invio, e
+        // solo se fanno parte del magazzino di questo cliente (mai un
+        // indirizzo arbitrario non presente in quell'elenco).
+        $recipients = array_values(array_intersect(
+            (array) $request->input('emails', []),
+            $customer->selectableReportRecipients(),
         ));
-        $recipients = array_values(array_unique(array_filter([
-            $customer->email,
-            ...$selectedExtras,
-        ])));
 
         if ($recipients === []) {
             return redirect()
                 ->route('monitoring-reports.show', [$customer, $monitoringReport])
-                ->with('status', 'Nessun destinatario disponibile: configura un\'email per il cliente.');
+                ->with('status', 'Seleziona almeno un destinatario prima di inviare.');
         }
 
         try {

@@ -75,6 +75,27 @@ class Customer extends Model
     }
 
     /**
+     * Tutti gli indirizzi selezionabili per l'invio di un report a questo
+     * cliente: l'email principale (se presente) più le aggiuntive - NON
+     * significa che vadano usati tutti, solo che sono le uniche scelte
+     * valide (richiesto esplicitamente, 18/09/2026: "devo selezionare io
+     * dove deve andare" - nessun destinatario, nemmeno quello principale,
+     * è incluso di default, va sempre spuntato esplicitamente al momento
+     * dell'invio).
+     *
+     * @return list<string>
+     */
+    public function selectableReportRecipients(): array
+    {
+        return collect([$this->email])
+            ->concat($this->additionalReportRecipients())
+            ->filter(fn (?string $email): bool => filled($email))
+            ->unique()
+            ->values()
+            ->all();
+    }
+
+    /**
      * Sede legale (site_type = 'legal', importata da Danea) - al massimo
      * una per cliente.
      */

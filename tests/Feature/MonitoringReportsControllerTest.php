@@ -209,7 +209,7 @@ class MonitoringReportsControllerTest extends TestCase
             ->assertForbidden();
     }
 
-    public function test_a_user_with_send_permission_can_email_an_approved_report_to_the_customer(): void
+    public function test_a_user_with_send_permission_can_email_an_approved_report_to_selected_recipients(): void
     {
         Mail::fake();
 
@@ -227,7 +227,9 @@ class MonitoringReportsControllerTest extends TestCase
         ]);
 
         $this->actingAs($user)
-            ->post(route('monitoring-reports.send', [$customer, $report]))
+            ->post(route('monitoring-reports.send', [$customer, $report]), [
+                'emails' => ['cliente@example.com'],
+            ])
             ->assertRedirect(route('monitoring-reports.show', [$customer, $report]))
             ->assertSessionHas('status', 'Report inviato a cliente@example.com.');
 
@@ -239,44 +241,13 @@ class MonitoringReportsControllerTest extends TestCase
         $this->assertNotNull($report->sent_at);
     }
 
-    public function test_a_sent_report_can_include_selected_additional_recipients(): void
-    {
-        Mail::fake();
-
-        $user = User::factory()->create();
-        $user->givePermissionTo(['monitoring_reports.view', 'monitoring_reports.send']);
-        $customer = Customer::factory()->create([
-            'email' => 'cliente@example.com',
-            'audit_recipients' => 'amministrazione@cliente.it, ufficiotecnico@cliente.it',
-        ]);
-        $report = MonitoringReport::create([
-            'customer_id' => $customer->id,
-            'period_start' => '2026-09-01',
-            'period_end' => '2026-09-30',
-            'status' => 'approved',
-            'approved_at' => now(),
-            'content' => ['totals' => ['pcs' => 0], 'pcs' => []],
-            'html' => '<div class="wf-report"></div>',
-        ]);
-
-        $this->actingAs($user)
-            ->post(route('monitoring-reports.send', [$customer, $report]), [
-                'extra_emails' => ['amministrazione@cliente.it'],
-            ])
-            ->assertSessionHas('status', 'Report inviato a cliente@example.com, amministrazione@cliente.it.');
-
-        Mail::assertSent(MonitoringReportMail::class, fn (MonitoringReportMail $mail): bool => $mail->hasTo('cliente@example.com') && $mail->hasTo('amministrazione@cliente.it') && ! $mail->hasTo('ufficiotecnico@cliente.it'));
-
-        $this->assertSame('cliente@example.com, amministrazione@cliente.it', $report->fresh()->sent_to);
-    }
-
     /**
-     * Bug di sicurezza latente da evitare: un indirizzo non presente
-     * nell'elenco "Email disponibili per il report" della scheda cliente
-     * non deve mai poter essere aggiunto ai destinatari manipolando il
-     * form - solo il magazzino configurato lì è selezionabile.
+     * Bug reale corretto il 18/09/2026 ("non deve essere sempre inclusa
+     * devo selezionare io dove deve andare") - l'email principale NON è
+     * automatica: se non viene spuntata, non riceve l'invio, anche se
+     * configurata sul cliente.
      */
-    public function test_extra_emails_not_in_the_customer_whitelist_are_ignored(): void
+    public function test_the_primary_email_is_not_included_unless_explicitly_selected(): void
     {
         Mail::fake();
 
@@ -298,7 +269,75 @@ class MonitoringReportsControllerTest extends TestCase
 
         $this->actingAs($user)
             ->post(route('monitoring-reports.send', [$customer, $report]), [
-                'extra_emails' => ['attacker@evil.com'],
+                'emails' => ['amministrazione@cliente.it'],
+            ])
+            ->assertSessionHas('status', 'Report inviato a amministrazione@cliente.it.');
+
+        Mail::assertSent(MonitoringReportMail::class, fn (MonitoringReportMail $mail): bool => $mail->hasTo('amministrazione@cliente.it') && ! $mail->hasTo('cliente@example.com'));
+
+        $this->assertSame('amministrazione@cliente.it', $report->fresh()->sent_to);
+    }
+
+    public function test_a_sent_report_can_include_multiple_selected_recipients(): void
+    {
+        Mail::fake();
+
+        $user = User::factory()->create();
+        $user->givePermissionTo(['monitoring_reports.view', 'monitoring_reports.send']);
+        $customer = Customer::factory()->create([
+            'email' => 'cliente@example.com',
+            'audit_recipients' => 'amministrazione@cliente.it, ufficiotecnico@cliente.it',
+        ]);
+        $report = MonitoringReport::create([
+            'customer_id' => $customer->id,
+            'period_start' => '2026-09-01',
+            'period_end' => '2026-09-30',
+            'status' => 'approved',
+            'approved_at' => now(),
+            'content' => ['totals' => ['pcs' => 0], 'pcs' => []],
+            'html' => '<div class="wf-report"></div>',
+        ]);
+
+        $this->actingAs($user)
+            ->post(route('monitoring-reports.send', [$customer, $report]), [
+                'emails' => ['cliente@example.com', 'amministrazione@cliente.it'],
+            ])
+            ->assertSessionHas('status', 'Report inviato a cliente@example.com, amministrazione@cliente.it.');
+
+        Mail::assertSent(MonitoringReportMail::class, fn (MonitoringReportMail $mail): bool => $mail->hasTo('cliente@example.com') && $mail->hasTo('amministrazione@cliente.it') && ! $mail->hasTo('ufficiotecnico@cliente.it'));
+
+        $this->assertSame('cliente@example.com, amministrazione@cliente.it', $report->fresh()->sent_to);
+    }
+
+    /**
+     * Bug di sicurezza latente da evitare: un indirizzo non presente
+     * nell'elenco selezionabile del cliente (email principale + "Email
+     * disponibili per il report") non deve mai poter essere aggiunto ai
+     * destinatari manipolando il form.
+     */
+    public function test_emails_not_in_the_customer_whitelist_are_ignored(): void
+    {
+        Mail::fake();
+
+        $user = User::factory()->create();
+        $user->givePermissionTo(['monitoring_reports.view', 'monitoring_reports.send']);
+        $customer = Customer::factory()->create([
+            'email' => 'cliente@example.com',
+            'audit_recipients' => 'amministrazione@cliente.it',
+        ]);
+        $report = MonitoringReport::create([
+            'customer_id' => $customer->id,
+            'period_start' => '2026-09-01',
+            'period_end' => '2026-09-30',
+            'status' => 'approved',
+            'approved_at' => now(),
+            'content' => ['totals' => ['pcs' => 0], 'pcs' => []],
+            'html' => '<div class="wf-report"></div>',
+        ]);
+
+        $this->actingAs($user)
+            ->post(route('monitoring-reports.send', [$customer, $report]), [
+                'emails' => ['cliente@example.com', 'attacker@evil.com'],
             ])
             ->assertSessionHas('status', 'Report inviato a cliente@example.com.');
 
@@ -322,7 +361,9 @@ class MonitoringReportsControllerTest extends TestCase
             'html' => '<div class="wf-report"><h2>Riepilogo PC</h2></div>',
         ]);
 
-        $this->actingAs($user)->post(route('monitoring-reports.send', [$customer, $report]));
+        $this->actingAs($user)->post(route('monitoring-reports.send', [$customer, $report]), [
+            'emails' => ['cliente@example.com'],
+        ]);
 
         $item = app(MonitoringReportArchiver::class)->findArchivedItem($report->fresh());
         $this->assertNotNull($item);
@@ -377,8 +418,35 @@ class MonitoringReportsControllerTest extends TestCase
         ]);
 
         $this->actingAs($user)
+            ->post(route('monitoring-reports.send', [$customer, $report]), [
+                'emails' => ['cliente@example.com'],
+            ])
+            ->assertSessionHas('status', 'Seleziona almeno un destinatario prima di inviare.');
+
+        Mail::assertNothingSent();
+        $this->assertSame('approved', $report->fresh()->status);
+    }
+
+    public function test_a_report_cannot_be_sent_when_no_recipient_is_selected(): void
+    {
+        Mail::fake();
+
+        $user = User::factory()->create();
+        $user->givePermissionTo(['monitoring_reports.view', 'monitoring_reports.send']);
+        $customer = Customer::factory()->create(['email' => 'cliente@example.com']);
+        $report = MonitoringReport::create([
+            'customer_id' => $customer->id,
+            'period_start' => '2026-09-01',
+            'period_end' => '2026-09-30',
+            'status' => 'approved',
+            'approved_at' => now(),
+            'content' => ['totals' => ['pcs' => 0], 'pcs' => []],
+            'html' => '<div class="wf-report"></div>',
+        ]);
+
+        $this->actingAs($user)
             ->post(route('monitoring-reports.send', [$customer, $report]))
-            ->assertSessionHas('status', 'Nessun destinatario disponibile: configura un\'email per il cliente.');
+            ->assertSessionHas('status', 'Seleziona almeno un destinatario prima di inviare.');
 
         Mail::assertNothingSent();
         $this->assertSame('approved', $report->fresh()->status);
