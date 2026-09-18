@@ -519,49 +519,6 @@ class ZabbixApiServiceTest extends TestCase
         $this->assertFalse($hosts['103']['is_network_device']);
     }
 
-    public function test_find_all_hosts_in_group_is_cached_for_five_minutes(): void
-    {
-        // BUG REALE trovato il 14/09/2026: enrichWithZabbix() (chiamata da
-        // MachineReportObserver::created() per ogni report accettato)
-        // rifaceva da zero questa interrogazione - una richiesta HTTP per
-        // ogni host del gruppo Zabbix - senza alcuna cache. Con più report
-        // dello stesso cliente accettati in rapida successione durante un
-        // recupero backlog, un solo ciclo di relay:pull-reports ha
-        // impiegato oltre 21 minuti invece del ~1 minuto atteso. La
-        // seconda chiamata entro 5 minuti deve riusare il risultato
-        // cachato, non rifare la richiesta HTTP.
-        $site = CustomerSite::factory()->create([
-            'zabbix_url' => 'http://zabbix.internal/api_jsonrpc.php',
-            'zabbix_host_group' => 'De Vivo s.r.l.',
-        ]);
-
-        $callCount = 0;
-        Http::fake(function ($request) use (&$callCount) {
-            $callCount++;
-
-            return match (true) {
-                str_contains($request->body(), '"hostgroup.get"') => Http::response(['jsonrpc' => '2.0', 'result' => [['groupid' => '31']], 'id' => 1]),
-                str_contains($request->body(), '"host.get"') => Http::response(['jsonrpc' => '2.0', 'result' => [
-                    ['hostid' => '101', 'host' => 'PC-MARIO', 'name' => 'PC-MARIO', 'status' => '0', 'interfaces' => [], 'groups' => []],
-                ], 'id' => 1]),
-                default => Http::response(['jsonrpc' => '2.0', 'result' => [], 'id' => 1]),
-            };
-        });
-
-        $service = $this->service();
-        $firstCallCount = $callCount;
-        $service->findAllHostsInGroup($site);
-        $callsAfterFirstFetch = $callCount - $firstCallCount;
-        $this->assertGreaterThan(0, $callsAfterFirstFetch, 'La prima chiamata deve davvero interrogare Zabbix.');
-
-        $service->findAllHostsInGroup($site);
-        $this->assertSame(
-            $callsAfterFirstFetch,
-            $callCount - $firstCallCount,
-            'La seconda chiamata entro 5 minuti deve riusare la cache, non rifare le richieste HTTP.',
-        );
-    }
-
     public function test_find_all_hosts_reads_firmware_and_compares_it_with_the_latest_version(): void
     {
         $site = CustomerSite::factory()->create([

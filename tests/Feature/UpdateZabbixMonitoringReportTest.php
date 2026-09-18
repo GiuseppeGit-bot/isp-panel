@@ -76,7 +76,7 @@ class UpdateZabbixMonitoringReportTest extends TestCase
         $this->assertStringContainsString('Dati non disponibili al momento della scansione', $report->html);
         $this->assertStringContainsString('1 forzati', $report->html);
         $this->assertStringContainsString('class="v2-insight-popover"', $report->html);
-        $this->assertStringContainsString('data-wf-popup-id="wf-score-0"', $report->html);
+        $this->assertStringContainsString('data-wf-popup-id="wf-0-score"', $report->html);
         $this->assertStringContainsString('CPU media', $report->html);
         $this->assertStringContainsString('RAM media', $report->html);
         $this->assertStringContainsString('Disco libero', $report->html);
@@ -88,5 +88,92 @@ class UpdateZabbixMonitoringReportTest extends TestCase
         $this->assertStringNotContainsString('IP/DNS', $report->html);
         $this->assertStringNotContainsString('DESCRIZIONE STATO', $report->html);
         $this->assertSame('zabbix_native', $report->source_data['source']);
+    }
+
+    /**
+     * Bug reale corretto il 18/09/2026: la "media h/g" nel popup delle ore
+     * veniva letta da raw.activity.daily_average (il vecchio dato del
+     * trigger Zabbix), che può disallinearsi dal reale dettaglio
+     * giornaliero dopo i fix di oggi. Deve invece essere calcolata dalla
+     * STESSA lista active_unlocked_hours_daily mostrata nel popup.
+     */
+    public function test_hours_daily_average_is_computed_from_the_real_daily_breakdown_not_the_stale_trigger_value(): void
+    {
+        $customer = Customer::factory()->create();
+
+        $builder = Mockery::mock(ZabbixNativePcReportBuilder::class);
+        $builder->shouldReceive('build')->once()->andReturn([
+            'period' => ['from' => '2026-09-01', 'to' => '2026-09-02'],
+            'totals' => ['pcs' => 1, 'forced_logouts' => 0, 'voluntary_logouts' => 0],
+            'pcs' => [[
+                'technical_hostname' => 'PC-MEDIA',
+                'score' => 5,
+                'updates' => ['status' => 'green'],
+                'network' => ['status' => 'green', 'negotiated_speed' => '1 Gbps'],
+                'active_unlocked_hours' => 15.0,
+                'active_unlocked_hours_daily' => [
+                    ['date' => '2026-09-01', 'hours' => 10.0],
+                    ['date' => '2026-09-02', 'hours' => 20.0],
+                ],
+                'logouts' => ['forced_count' => 0, 'voluntary_count' => 0, 'items' => []],
+                // Valore volutamente diverso e vecchio: non deve essere usato.
+                'raw' => ['metrics' => [], 'activity' => ['daily_average' => 999.9]],
+            ]],
+        ]);
+
+        $report = (new UpdateZabbixMonitoringReport($builder))->execute(
+            $customer,
+            Carbon::parse('2026-09-01'),
+            Carbon::parse('2026-09-30'),
+        )->fresh();
+
+        // Media reale (10+20)/2 = 15,0 h/g, non 999,9.
+        $this->assertStringContainsString('15,0 h (media 15,0 h/g)', $report->html);
+        $this->assertStringNotContainsString('999,9', $report->html);
+    }
+
+    /**
+     * Richiesto esplicitamente (18/09/2026: "la tabella deve essere
+     * uguale solo che nelle rispettive tabelle dove manca il tutto deve
+     * esserci dati parziali o meno") - un PC con dati parziali usa le
+     * STESSE colonne (Punteggio/Aggiornamenti/Rete/Ore/Logout) della
+     * tabella principale, non una tabella diversa con meno informazioni;
+     * i dati che SONO arrivati (es. un punteggio reale) restano visibili.
+     */
+    public function test_a_pc_with_partial_data_uses_the_same_columns_as_the_main_table(): void
+    {
+        $customer = Customer::factory()->create();
+
+        $builder = Mockery::mock(ZabbixNativePcReportBuilder::class);
+        $builder->shouldReceive('build')->once()->andReturn([
+            'period' => ['from' => '2026-09-01', 'to' => '2026-09-30'],
+            'totals' => ['pcs' => 1, 'forced_logouts' => 0, 'voluntary_logouts' => 2],
+            'pcs' => [[
+                'technical_hostname' => 'PC-PARZIALE',
+                'score' => 4,
+                'updates' => ['status' => 'green'],
+                'network' => ['status' => 'unknown'],
+                'active_unlocked_hours' => null,
+                'active_unlocked_hours_daily' => [],
+                'logouts' => ['forced_count' => 0, 'voluntary_count' => 2, 'items' => []],
+                'data_quality' => ['status' => 'partial', 'label' => 'Dati parziali', 'reasons' => ['Ore attive non disponibili.']],
+                'raw' => ['metrics' => [], 'activity' => null],
+            ]],
+        ]);
+
+        $report = (new UpdateZabbixMonitoringReport($builder))->execute(
+            $customer,
+            Carbon::parse('2026-09-01'),
+            Carbon::parse('2026-09-30'),
+        )->fresh();
+
+        $this->assertStringContainsString('PC con dati parziali o mancanti', $report->html);
+        // Stesse intestazioni della tabella principale nella sezione parziali.
+        $this->assertSame(2, substr_count($report->html, '<th>Punteggio</th>'));
+        $this->assertSame(2, substr_count($report->html, '<th>Logout</th>'));
+        // Il punteggio reale (4) resta visibile anche se il PC e' "parziale".
+        $this->assertStringContainsString('data-wf-popup-id="wf-incomplete-0-score">4<', $report->html);
+        $this->assertStringContainsString('2 volontari', $report->html);
+        $this->assertStringContainsString('Dati parziali', $report->html);
     }
 }

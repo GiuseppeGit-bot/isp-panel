@@ -76,6 +76,14 @@ class UpdateZabbixMonitoringReport
         $goodSlice = $this->slicePercent($normal + $good, $total);
         $criticalSlice = $this->slicePercent($normal + $good + $critical, $total);
 
+        // Stesse colonne per entrambe le tabelle (richiesto esplicitamente,
+        // 18/09/2026: "la tabella deve essere uguale solo che nelle
+        // rispettive tabelle dove manca il tutto deve esserci dati
+        // parziali o meno") - un PC "parziale" può comunque avere un dato
+        // REALE per alcune colonne (es. rete ok ma ore mancanti): prima
+        // spariva del tutto dalla tabella con punteggio/logout, ora usa la
+        // stessa riga di sempre, con solo una nota sotto il nome quando i
+        // dati sono incompleti.
         $popups = [];
         $completePcs = collect($snapshot['pcs'])
             ->filter(fn (array $pc): bool => (string) data_get($pc, 'data_quality.status', 'complete') === 'complete')
@@ -85,98 +93,18 @@ class UpdateZabbixMonitoringReport
             ->values();
         $rows = $completePcs
             ->map(function (array $pc, int $index) use (&$popups): string {
-                $name = (string) ($pc['technical_hostname'] ?? 'PC sconosciuto');
-                $user = filled($pc['habitual_user'] ?? null)
-                    ? '<br><small>Utente: '.e((string) $pc['habitual_user']).'</small>'
-                    : '';
-                $score = isset($pc['score']) ? (int) $pc['score'] : null;
-                $scoreId = 'wf-score-'.$index;
-                $networkId = 'wf-network-'.$index;
-                $hoursId = 'wf-hours-'.$index;
-                $logoutId = 'wf-logout-'.$index;
-                $scoreClass = match (true) {
-                    $score === null => 'cell-muted',
-                    $score >= 5 => 'cell-ok',
-                    $score >= 3 => 'cell-warning',
-                    default => 'cell-critical',
-                };
-                $updatesId = 'wf-updates-'.$index;
-                $updatesStatus = (string) ($pc['updates']['status'] ?? 'unknown');
-                // Etichette leggibili (corretto 17/09/2026, bug reale: qui
-                // veniva stampata la parola di stato grezza "orange" invece
-                // del testo, unico posto rimasto perché questa anteprima è
-                // un HTML costruito a mano, separato dalla tabella
-                // amministrativa - vedi show.blade.php per l'altra metà
-                // dello stesso fix).
-                $updatesLabel = match ($updatesStatus) {
-                    'green' => 'Aggiornato',
-                    'orange' => 'Facoltativi',
-                    'red' => 'Da aggiornare',
-                    default => 'Dati non disponibili al momento della scansione',
-                };
-                $updatesClass = match ($updatesStatus) {
-                    'green' => 'cell-ok',
-                    'orange' => 'cell-warning',
-                    'red' => 'cell-critical',
-                    default => 'cell-muted',
-                };
-                $hours = $this->hoursLabel($pc);
-                $networkStatus = (string) ($pc['network']['status'] ?? 'unknown');
-                $networkClass = match ($networkStatus) {
-                    'green' => 'cell-ok',
-                    'yellow' => 'cell-warning',
-                    'blue' => 'cell-info',
-                    'red' => 'cell-critical',
-                    default => 'cell-muted',
-                };
-                // WiFi (richiesto esplicitamente, 17/09/2026): mai i Mbps
-                // grezzi quando la scheda è wireless - stessa scritta
-                // "WiFi" già usata nella tabella amministrativa.
-                $networkLabel = $networkStatus === 'blue'
-                    ? 'WiFi'
-                    : (string) data_get($pc, 'network.negotiated_speed', 'Dato non disponibile');
-                $forced = (int) data_get($pc, 'logouts.forced_count', 0);
-                $logoutClass = $forced > 0 ? 'cell-critical' : 'cell-ok';
-                $popups[] = $this->scorePopup($scoreId, $pc);
-                $popups[] = $this->networkPopup($networkId, $pc);
-                $popups[] = $this->hoursPopup($hoursId, $pc, $name);
-                $popups[] = $this->logoutPopup($logoutId, $pc);
-                $popups[] = $this->updatesPopup($updatesId, $pc);
-
-                return '<tr>'
-                    .'<td><strong>'.e($name).'</strong>'.$user.'</td>'
-                    .'<td class="score-cell '.$scoreClass.'">'.$this->popupLink($scoreId, (string) ($score ?? '-'), 'score-button').'</td>'
-                    .'<td class="click-cell '.$updatesClass.'">'.$this->popupLink($updatesId, $updatesLabel, 'cell-button').'</td>'
-                    .'<td class="click-cell '.$networkClass.'">'.$this->popupLink($networkId, $networkLabel, 'cell-button').'</td>'
-                    .'<td class="click-cell cell-ok">'.$this->popupLink($hoursId, $hours, 'cell-button').'</td>'
-                    .'<td class="click-cell '.$logoutClass.'">'.$this->popupLink($logoutId, $this->logoutLabel($pc), 'cell-button').'</td>'
-                    .'</tr>';
+                return $this->pcRow($pc, 'wf-'.$index, $popups);
             })
             ->implode('');
         $incompleteRows = $incompletePcs
-            ->map(function (array $pc): string {
-                $name = (string) ($pc['technical_hostname'] ?? 'PC sconosciuto');
-                $qualityStatus = (string) data_get($pc, 'data_quality.status', 'partial');
-                $qualityLabel = (string) data_get($pc, 'data_quality.label', $qualityStatus === 'unavailable' ? 'Dati non disponibili' : 'Dati parziali');
-                $qualityClass = $qualityStatus === 'unavailable' ? 'cell-muted' : 'cell-warning';
-                $reasons = collect(data_get($pc, 'data_quality.reasons', []))
-                    ->map(fn (string $reason): string => '<li>'.e($reason).'</li>')
-                    ->implode('');
-                $reasonHtml = $reasons !== '' ? '<ul>'.$reasons.'</ul>' : 'Dati incompleti.';
-
-                return '<tr>'
-                    .'<td><strong>'.e($name).'</strong></td>'
-                    .'<td class="'.$qualityClass.'">'.e($qualityLabel).'</td>'
-                    .'<td>'.$reasonHtml.'</td>'
-                    .'<td>'.e((string) data_get($pc, 'network.negotiated_speed', 'Dato non disponibile')).'</td>'
-                    .'<td>'.e($this->hoursLabel($pc)).'</td>'
-                    .'</tr>';
+            ->map(function (array $pc, int $index) use (&$popups): string {
+                return $this->pcRow($pc, 'wf-incomplete-'.$index, $popups);
             })
             ->implode('');
         $incompleteTable = $incompleteRows !== ''
             ? '<p class="health-title">• PC con dati parziali o mancanti ('.e((string) $incompletePcs->count()).')</p>'
                 .'<p class="health-summary">Separati dal report principale perché Zabbix non ha raccolto tutti i dati necessari.</p>'
-                .'<div class="table-scroll"><table class="health-table"><thead><tr><th>Nome PC</th><th>Stato dati</th><th>Motivo</th><th>Velocita rete</th><th>Ore attive</th></tr></thead><tbody>'
+                .'<div class="table-scroll"><table class="health-table"><thead><tr><th>Nome PC</th><th>Punteggio</th><th>Aggiornamenti</th><th>Velocita rete</th><th>Ore acceso e sbloccato</th><th>Logout</th></tr></thead><tbody>'
                 .$incompleteRows
                 .'</tbody></table></div>'
             : '';
@@ -216,6 +144,93 @@ class UpdateZabbixMonitoringReport
     }
 
     /**
+     * Riga della tabella, usata sia per i PC completi sia per quelli con
+     * dati parziali/mancanti - stesse colonne per entrambi (richiesto
+     * esplicitamente, 18/09/2026), ogni cella mostra il proprio dato reale
+     * quando disponibile, "Dato non disponibile"/simile quando no. Un PC
+     * incompleto aggiunge solo una nota sotto il nome col motivo.
+     *
+     * @param  array<string, mixed>  $pc
+     * @param  list<string>  $popups
+     */
+    private function pcRow(array $pc, string $idPrefix, array &$popups): string
+    {
+        $name = (string) ($pc['technical_hostname'] ?? 'PC sconosciuto');
+        $user = filled($pc['habitual_user'] ?? null)
+            ? '<br><small>Utente: '.e((string) $pc['habitual_user']).'</small>'
+            : '';
+        $qualityStatus = (string) data_get($pc, 'data_quality.status', 'complete');
+        $qualityNote = '';
+        if ($qualityStatus !== 'complete') {
+            $qualityLabel = (string) data_get($pc, 'data_quality.label', $qualityStatus === 'unavailable' ? 'Dati non disponibili' : 'Dati parziali');
+            $reasons = collect(data_get($pc, 'data_quality.reasons', []))->implode(' ');
+            $qualityNote = '<br><small class="cell-warning" style="background:transparent;padding:0">'.e($qualityLabel).($reasons !== '' ? ' - '.e($reasons) : '').'</small>';
+        }
+
+        $score = isset($pc['score']) ? (int) $pc['score'] : null;
+        $scoreId = $idPrefix.'-score';
+        $networkId = $idPrefix.'-network';
+        $hoursId = $idPrefix.'-hours';
+        $logoutId = $idPrefix.'-logout';
+        $updatesId = $idPrefix.'-updates';
+        $scoreClass = match (true) {
+            $score === null => 'cell-muted',
+            $score >= 5 => 'cell-ok',
+            $score >= 3 => 'cell-warning',
+            default => 'cell-critical',
+        };
+        $updatesStatus = (string) ($pc['updates']['status'] ?? 'unknown');
+        // Etichette leggibili (corretto 17/09/2026, bug reale: qui veniva
+        // stampata la parola di stato grezza "orange" invece del testo,
+        // unico posto rimasto perché questa anteprima è un HTML costruito
+        // a mano, separato dalla tabella amministrativa - vedi
+        // show.blade.php per l'altra metà dello stesso fix).
+        $updatesLabel = match ($updatesStatus) {
+            'green' => 'Aggiornato',
+            'orange' => 'Facoltativi',
+            'red' => 'Da aggiornare',
+            default => 'Dati non disponibili al momento della scansione',
+        };
+        $updatesClass = match ($updatesStatus) {
+            'green' => 'cell-ok',
+            'orange' => 'cell-warning',
+            'red' => 'cell-critical',
+            default => 'cell-muted',
+        };
+        $hours = $this->hoursLabel($pc);
+        $networkStatus = (string) ($pc['network']['status'] ?? 'unknown');
+        $networkClass = match ($networkStatus) {
+            'green' => 'cell-ok',
+            'yellow' => 'cell-warning',
+            'blue' => 'cell-info',
+            'red' => 'cell-critical',
+            default => 'cell-muted',
+        };
+        // WiFi (richiesto esplicitamente, 17/09/2026): mai i Mbps grezzi
+        // quando la scheda è wireless - stessa scritta "WiFi" già usata
+        // nella tabella amministrativa.
+        $networkLabel = $networkStatus === 'blue'
+            ? 'WiFi'
+            : (string) data_get($pc, 'network.negotiated_speed', 'Dato non disponibile');
+        $forced = (int) data_get($pc, 'logouts.forced_count', 0);
+        $logoutClass = $forced > 0 ? 'cell-critical' : 'cell-ok';
+        $popups[] = $this->scorePopup($scoreId, $pc);
+        $popups[] = $this->networkPopup($networkId, $pc);
+        $popups[] = $this->hoursPopup($hoursId, $pc, $name);
+        $popups[] = $this->logoutPopup($logoutId, $pc);
+        $popups[] = $this->updatesPopup($updatesId, $pc);
+
+        return '<tr>'
+            .'<td><strong>'.e($name).'</strong>'.$user.$qualityNote.'</td>'
+            .'<td class="score-cell '.$scoreClass.'">'.$this->popupLink($scoreId, (string) ($score ?? '-'), 'score-button').'</td>'
+            .'<td class="click-cell '.$updatesClass.'">'.$this->popupLink($updatesId, $updatesLabel, 'cell-button').'</td>'
+            .'<td class="click-cell '.$networkClass.'">'.$this->popupLink($networkId, $networkLabel, 'cell-button').'</td>'
+            .'<td class="click-cell cell-ok">'.$this->popupLink($hoursId, $hours, 'cell-button').'</td>'
+            .'<td class="click-cell '.$logoutClass.'">'.$this->popupLink($logoutId, $this->logoutLabel($pc), 'cell-button').'</td>'
+            .'</tr>';
+    }
+
+    /**
      * @param  array<string, mixed>  $pc
      */
     private function hoursLabel(array $pc): string
@@ -226,10 +241,19 @@ class UpdateZabbixMonitoringReport
             return 'Dato non disponibile';
         }
 
-        $dailyAverage = data_get($pc, 'raw.activity.daily_average');
+        // Bug reale corretto il 18/09/2026: la media veniva letta da
+        // raw.activity.daily_average - il vecchio dato del trigger Zabbix,
+        // calcolato su un periodo diverso da quello che le ore realmente
+        // usano dopo i fix di oggi (partenza dal primo evento arrivato,
+        // non sempre dal primo del mese). Ora si calcola dalla stessa
+        // lista di giorni realmente mostrata nel popup sotto, non da una
+        // fonte parallela che può disallinearsi.
+        $daily = collect(data_get($pc, 'active_unlocked_hours_daily', []));
 
-        if (is_numeric($dailyAverage)) {
-            return number_format((float) $hours, 1, ',', '').' h (media '.number_format((float) $dailyAverage, 1, ',', '').' h/g)';
+        if ($daily->isNotEmpty()) {
+            $average = $daily->avg('hours');
+
+            return number_format((float) $hours, 1, ',', '').' h (media '.number_format($average, 1, ',', '').' h/g)';
         }
 
         return number_format((float) $hours, 1, ',', '').' h';

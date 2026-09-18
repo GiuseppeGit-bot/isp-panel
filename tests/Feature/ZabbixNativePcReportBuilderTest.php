@@ -411,11 +411,12 @@ class ZabbixNativePcReportBuilderTest extends TestCase
 
         $dates = collect($report['pcs'][0]['active_unlocked_hours_daily'])->pluck('date');
 
-        // Nessun giorno prima del 17/09 (nessun dato di blocco arrivato).
+        // Nessun giorno prima del 17/09 (nessun dato di blocco arrivato),
+        // e il 18 (oggi, ore 12:00, non ancora concluso) non compare.
         $this->assertNotContains('2026-09-16', $dates);
         $this->assertNotContains('2026-09-01', $dates);
         $this->assertContains('2026-09-17', $dates);
-        $this->assertContains('2026-09-18', $dates);
+        $this->assertNotContains('2026-09-18', $dates);
     }
 
     /**
@@ -849,7 +850,13 @@ class ZabbixNativePcReportBuilderTest extends TestCase
         );
 
         $dates = collect($report['pcs'][0]['active_unlocked_hours_daily'])->pluck('date');
-        $this->assertContains('2026-09-17', $dates);
+        // Richiesto esplicitamente (18/09/2026: "non deve essere ora
+        // corrente non deve contare semplicemente il giorno") - il
+        // giorno odierno, non ancora concluso, non compare affatto nel
+        // dettaglio finché non è passata la mezzanotte successiva: si
+        // vede solo l'ultimo giorno completo (il 16, non il 17 stesso).
+        $this->assertContains('2026-09-16', $dates);
+        $this->assertNotContains('2026-09-17', $dates);
         $this->assertNotContains('2026-09-18', $dates);
         $this->assertNotContains('2026-09-23', $dates);
         $this->assertNotContains('2026-09-30', $dates);
