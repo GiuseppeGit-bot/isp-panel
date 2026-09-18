@@ -296,7 +296,7 @@ class UpdateZabbixMonitoringReportTest extends TestCase
         )->fresh();
 
         $this->assertStringContainsString('Velocità massima scheda:</strong> 1,0 Gbps', $report->html);
-        $this->assertStringContainsString('Nessuna azione necessaria: la velocità rilevata è coerente con quanto disponibile.', $report->html);
+        $this->assertStringContainsString('Non risulta necessaria alcuna azione in base ai dati della scansione più recente.', $report->html);
         $this->assertStringContainsString('Se la scheda supporta velocità superiori, verificare cavo, porta o switch.', $report->html);
         $this->assertStringContainsString('Verificare urgentemente cavo, porta e switch: la velocità rilevata è molto sotto lo standard.', $report->html);
     }
@@ -333,7 +333,7 @@ class UpdateZabbixMonitoringReportTest extends TestCase
             Carbon::parse('2026-09-30'),
         )->fresh();
 
-        $this->assertStringContainsString('Nessuna azione necessaria: nessun aggiornamento in sospeso.', $report->html);
+        $this->assertStringContainsString('Non risulta necessaria alcuna azione: non è stato rilevato alcun aggiornamento in sospeso nella scansione più recente.', $report->html);
         $this->assertStringNotContainsString('installare al più presto gli aggiornamenti critici', $report->html);
     }
 

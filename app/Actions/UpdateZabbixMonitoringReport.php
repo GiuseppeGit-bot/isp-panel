@@ -283,11 +283,16 @@ class UpdateZabbixMonitoringReport
             $synthesis .= " Nel periodo sono stati registrati {$forcedLogouts} ".($forcedLogouts === 1 ? 'logout forzato' : 'logout forzati').' per inattività prolungata.';
         }
 
+        // Mai un'affermazione assoluta ("nessuna criticità", punto) -
+        // richiesto esplicitamente, 18/09/2026: "non dobbiamo mai dare
+        // la conferma al 100%" - il dato riguarda solo ciò che il
+        // monitoraggio ha effettivamente rilevato nel periodo, non una
+        // garanzia sullo stato reale dei PC.
         $synthesis .= $score < 50
             ? ' Si segnalano criticità da verificare: consultare il dettaglio tecnico allegato.'
             : ($critical > 0
-                ? ' Nessuna criticità diffusa, ma si consiglia di verificare i PC segnalati.'
-                : ' Non risultano criticità gravi da segnalare nel periodo.');
+                ? ' Non risultano criticità diffuse nei dati raccolti, ma si consiglia di verificare i PC segnalati.'
+                : ' Non risultano criticità rilevanti nei dati raccolti nel periodo.');
 
         return $synthesis;
     }
@@ -537,7 +542,7 @@ class UpdateZabbixMonitoringReport
         $detail = data_get($pc, 'network.detail');
 
         if (! filled($detail)) {
-            $detail = 'Nessuna anomalia di rete rilevata rispetto ai dati disponibili.';
+            $detail = 'Non risulta alcuna anomalia di rete nei dati della scansione più recente.';
         }
 
         // Severità reale dello stato (richiesto esplicitamente,
@@ -557,8 +562,8 @@ class UpdateZabbixMonitoringReport
         $action = match ($status) {
             'red' => 'Verificare urgentemente cavo, porta e switch: la velocità rilevata è molto sotto lo standard.',
             'yellow' => 'Se la scheda supporta velocità superiori, verificare cavo, porta o switch.',
-            'blue' => 'Nessuna azione necessaria: collegamento WiFi, non confrontabile con le soglie di un cavo.',
-            'green' => 'Nessuna azione necessaria: la velocità rilevata è coerente con quanto disponibile.',
+            'blue' => 'Non risulta necessaria alcuna azione: collegamento WiFi, non confrontabile con le soglie di un cavo.',
+            'green' => 'Non risulta necessaria alcuna azione in base ai dati della scansione più recente.',
             default => 'Dato non ancora disponibile per questo PC.',
         };
 
@@ -586,7 +591,7 @@ class UpdateZabbixMonitoringReport
         $voluntary = (int) data_get($pc, 'logouts.voluntary_count', 0);
         $items = collect(data_get($pc, 'logouts.items', []));
         $detail = $items->isEmpty()
-            ? '<p>Nessun orario di logout disponibile nel periodo.</p>'
+            ? '<p>Non risulta alcun orario di logout per il periodo selezionato.</p>'
             : '<table class="mini-table"><thead><tr><th>Giorno</th><th>Ora</th><th>Tipo</th></tr></thead><tbody>'.$items->map(function (array $logout): string {
                 $time = filled($logout['time'] ?? null) ? Carbon::parse($logout['time']) : null;
                 $type = ($logout['type'] ?? null) === 'forced' ? 'Forzato da WiFire' : 'Volontario';
@@ -622,7 +627,7 @@ class UpdateZabbixMonitoringReport
         };
         $items = collect(data_get($pc, 'updates.items', []));
         $detail = $items->isEmpty()
-            ? '<p>Nessun aggiornamento Windows in sospeso rilevato.</p>'
+            ? '<p>Non è stato rilevato alcun aggiornamento Windows in sospeso nella scansione più recente.</p>'
             : '<table class="mini-table"><thead><tr><th>Aggiornamento</th><th>Gravità</th><th>KB</th></tr></thead><tbody>'.$items->map(function (array $update): string {
                 $severityLabel = filled($update['severity'] ?? null) ? (string) $update['severity'] : 'Facoltativo';
                 $class = in_array(strtolower($severityLabel), ['critical', 'important'], true) ? 'cell-critical' : 'cell-warning';
@@ -637,7 +642,7 @@ class UpdateZabbixMonitoringReport
         // esplicitamente, 18/09/2026: "in azione spiega sempre la stessa
         // cosa e non va per niente bene").
         $action = match ($status) {
-            'green' => 'Nessuna azione necessaria: nessun aggiornamento in sospeso.',
+            'green' => 'Non risulta necessaria alcuna azione: non è stato rilevato alcun aggiornamento in sospeso nella scansione più recente.',
             'orange' => 'Solo facoltativi: possono attendere, ma è consigliato installarli quando possibile.',
             'red' => 'Installare al più presto gli aggiornamenti critici/importanti; i facoltativi possono attendere.',
             default => 'Dato non ancora disponibile per questo PC.',

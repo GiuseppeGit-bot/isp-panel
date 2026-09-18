@@ -299,10 +299,15 @@ class ZabbixNativePcReportBuilder
             default => 'orange',
         };
 
+        // Mai un'affermazione assoluta ("nessun aggiornamento", punto) -
+        // richiesto esplicitamente, 18/09/2026: "non dobbiamo mai dare
+        // la conferma al 100%... può capitare che qualcosa sfugga" - un
+        // dato è sempre relativo all'ultima scansione ricevuta, non una
+        // garanzia sullo stato reale del PC in questo istante.
         $detail = match (true) {
-            $pending === [] => 'Nessun aggiornamento Windows in sospeso.',
-            $hasCritical => count($pending).' aggiornamento/i in sospeso, almeno uno critico/importante.',
-            default => count($pending).' aggiornamento/i facoltativo/i in sospeso (nessuno critico).',
+            $pending === [] => 'Nessun aggiornamento risultato in sospeso nella scansione più recente.',
+            $hasCritical => count($pending).' aggiornamento/i risultati in sospeso nella scansione più recente, almeno uno critico/importante.',
+            default => count($pending).' aggiornamento/i facoltativo/i risultati in sospeso nella scansione più recente (nessuno critico).',
         };
 
         return [
