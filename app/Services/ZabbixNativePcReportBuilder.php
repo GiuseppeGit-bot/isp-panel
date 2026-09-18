@@ -658,7 +658,7 @@ class ZabbixNativePcReportBuilder
      *
      * @param  iterable<array<string, mixed>>  $events
      * @param  array<string, mixed>|null  $activity
-     * @return list<array{date: string, hours: float, standby_hours: float, first_access: string|null, last_access: string|null}>
+     * @return list<array{date: string, hours: float, standby_hours: float|null, first_access: string|null, last_access: string|null}>
      */
     private function dailyActiveUnlockedHours(iterable $events, ?array $activity, CarbonInterface $from, CarbonInterface $to): array
     {
@@ -704,7 +704,10 @@ class ZabbixNativePcReportBuilder
             $observedMinutes = max(0, $dayStart->diffInMinutes($dayEnd));
             $awayMinutes = $this->minutesOverlapping($awayIntervals, $dayStart, $dayEnd);
             $hours = round(max(0, ($observedMinutes - $awayMinutes) / 60), 1);
-            $standbyHours = round(max(0, $awayMinutes / 60), 1);
+            $standbyHours = null;
+            if ($firstAccess !== null && $lastAccess !== null && $lastAccess->greaterThan($firstAccess)) {
+                $standbyHours = round(max(0, $this->minutesOverlapping($awayIntervals, $firstAccess, $lastAccess) / 60), 1);
+            }
 
             $days[] = [
                 'date' => $cursor->toDateString(),

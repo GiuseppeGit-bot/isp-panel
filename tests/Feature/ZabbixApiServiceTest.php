@@ -655,8 +655,9 @@ class ZabbixApiServiceTest extends TestCase
         // clienti reali) espone chiavi diverse dal template "classic" già
         // coperto sopra: percentuali già pronte (vm.memory.util,
         // system.cpu.util senza parametri), vfs.fs.dependent.size[C:,...]
-        // con "pused" invece di "pfree", e il conteggio core via wmi.get
-        // invece di system.cpu.num.
+        // e il conteggio core via wmi.get invece di system.cpu.num. Se
+        // pfree arriva temporaneamente a 0 ma free/total sono validi,
+        // ricalcoliamo la percentuale per non mostrare "0,0% (GB liberi)".
         $site = CustomerSite::factory()->create([
             'zabbix_url' => 'http://zabbix.internal/api_jsonrpc.php',
             'zabbix_host_group' => 'De Vivo s.r.l.',
@@ -674,7 +675,7 @@ class ZabbixApiServiceTest extends TestCase
                 ['key_' => 'system.cpu.util', 'lastvalue' => '13.2'],
                 ['key_' => 'vfs.fs.dependent.size[C:,total]', 'lastvalue' => '256000000000'],
                 ['key_' => 'vfs.fs.dependent.size[C:,free]', 'lastvalue' => '64000000000'],
-                ['key_' => 'vfs.fs.dependent.size[C:,pused]', 'lastvalue' => '75'],
+                ['key_' => 'vfs.fs.dependent.size[C:,pfree]', 'lastvalue' => '0'],
                 ['key_' => 'wmi.get[root/cimv2,"Select NumberOfLogicalProcessors from Win32_ComputerSystem"]', 'lastvalue' => '8'],
                 ['key_' => 'system.sw.os', 'lastvalue' => 'Windows 11 Pro'],
                 ['key_' => 'system.hostname', 'lastvalue' => 'DESKTOP-RECEPTION'],

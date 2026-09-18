@@ -1159,6 +1159,9 @@ class ZabbixApiService
         if ($diskFreePercent === null && $diskTotal && $diskFree !== null) {
             $diskFreePercent = ($diskFree / $diskTotal) * 100;
         }
+        if ($diskFreePercent !== null && (float) $diskFreePercent <= 0.0 && $diskTotal && $diskFree !== null && (float) $diskFree > 0.0) {
+            $diskFreePercent = ($diskFree / $diskTotal) * 100;
+        }
 
         $cpuUsed = $number($findExact('system.cpu.util'));
         if ($cpuUsed === null) {

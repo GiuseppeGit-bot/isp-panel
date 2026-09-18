@@ -600,7 +600,7 @@ class UpdateZabbixMonitoringReport
                 .'<td class="cell-muted">'.e(is_numeric($day['standby_hours'] ?? null) ? number_format((float) $day['standby_hours'], 1, ',', '').' h' : '-').'</td></tr>')->implode('');
 
         return '<div id="'.e($id).'" class="wf-template" data-wf-title="Ore accensione · '.e($name).'" data-wf-status="Senza evidenze critiche" data-wf-severity="ok">'
-            .'<p>Indica le ore di utilizzo ricostruite dai dati disponibili per ciascun giorno del periodo analizzato; il valore dipende dai campioni e dagli eventi ricevuti dal monitoraggio.</p>'
+            .'<p>Indica le ore di utilizzo ricostruite dai dati disponibili per ciascun giorno del periodo analizzato; il valore dipende dai campioni e dagli eventi ricevuti dal monitoraggio. La colonna standby è calcolata solo nella finestra Accesso-Ultimo.</p>'
             .'<table class="mini-table"><thead><tr><th>Giorno</th><th>Accesso</th><th>Ultimo</th><th>Ore</th><th>Ore standby</th></tr></thead><tbody>'
             .$rows
             .'</tbody></table>'
@@ -993,13 +993,24 @@ HTML;
     private function diskFreeMetric(array $pc): string
     {
         $percent = data_get($pc, 'raw.metrics.disk_free_percent');
+        $freeGb = data_get($pc, 'raw.metrics.disk_free_gb');
+        $totalGb = data_get($pc, 'raw.metrics.disk_total_gb');
 
         if (! is_numeric($percent)) {
-            return 'Dato non disponibile';
+            return is_numeric($freeGb)
+                ? number_format((float) $freeGb, 1, ',', '').' GB liberi'
+                : 'Dato non disponibile';
+        }
+
+        if ((float) $percent <= 0.0 && is_numeric($freeGb) && (float) $freeGb > 0.0) {
+            if (is_numeric($totalGb) && (float) $totalGb > 0.0) {
+                $percent = ((float) $freeGb / (float) $totalGb) * 100;
+            } else {
+                return number_format((float) $freeGb, 1, ',', '').' GB liberi';
+            }
         }
 
         $value = number_format((float) $percent, 1, ',', '').'%';
-        $freeGb = data_get($pc, 'raw.metrics.disk_free_gb');
 
         if (is_numeric($freeGb)) {
             $value .= ' ('.number_format((float) $freeGb, 1, ',', '').' GB liberi)';
