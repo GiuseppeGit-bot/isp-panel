@@ -61,15 +61,18 @@ class ZabbixApiServiceTest extends TestCase
     }
 
     /**
-     * Corretto il 16/09/2026 (caso reale, richiesto esplicitamente: "deve
-     * prendere solo questo dato" mostrando la scheda fisica vera) - prima
-     * si prendeva il valore PIÙ ALTO tra TUTTI gli item net.if.speed[...]
-     * dell'host, comprese eventuali schede virtuali/VPN discoperte con una
-     * velocità dichiarata più alta e fuorviante. Il nome dell'item (non la
-     * sua chiave, che è solo un indice numerico) è l'unico posto dove
-     * compare il nome vero dell'interfaccia.
+     * Bug reale corretto il 18/09/2026 (caso reale: DESKTOP-5FR4KOC
+     * mostrava "2,5 Gbps" nel report pur non avendo NESSUN valore
+     * sull'item "Velocità link Ethernet" su Zabbix) - richiesto
+     * esplicitamente: "io voglio la velocità della linea ethernet... a
+     * QUANTO sta ANDANDO" - net.if.speed[...] è un item nativo Zabbix
+     * meno affidabile (riflette la velocità NOMINALE dichiarata dalla
+     * scheda, non quella realmente negoziata) e non deve mai essere
+     * usato come sostituto dello script dedicato, nemmeno quando quello
+     * script non ha risposto: meglio "dato non disponibile" onesto che
+     * un numero preso dalla fonte sbagliata.
      */
-    public function test_network_speed_ignores_virtual_adapters_and_keeps_the_physical_nic(): void
+    public function test_network_speed_never_falls_back_to_the_native_net_if_speed_item(): void
     {
         $site = CustomerSite::factory()->create([
             'zabbix_url' => 'http://zabbix.internal/api_jsonrpc.php',
@@ -79,24 +82,34 @@ class ZabbixApiServiceTest extends TestCase
         Http::fake(fn ($request) => match (true) {
             str_contains($request->body(), '"hostgroup.get"') => Http::response(['jsonrpc' => '2.0', 'result' => [['groupid' => '31']], 'id' => 1]),
             str_contains($request->body(), '"host.get"') => Http::response(['jsonrpc' => '2.0', 'result' => [[
-                'hostid' => '101', 'host' => 'DESKTOP-B1PUOTS', 'name' => 'DESKTOP-B1PUOTS', 'status' => '0',
+                'hostid' => '101', 'host' => 'DESKTOP-5FR4KOC', 'name' => 'DESKTOP-5FR4KOC', 'status' => '0',
                 'interfaces' => [['ip' => '192.168.1.10']], 'groups' => [['name' => 'De Vivo s.r.l.']],
             ]], 'id' => 1]),
             str_contains($request->body(), '"item.get"') => Http::response(['jsonrpc' => '2.0', 'result' => [
-                ['name' => 'Host name of Zabbix agent running', 'key_' => 'system.hostname', 'lastvalue' => 'DESKTOP-B1PUOTS'],
-                ['name' => 'Interface Intel(R) Ethernet Connection (7) I219-LM(Ethernet): Speed', 'key_' => 'net.if.speed[if1]', 'lastvalue' => '1000000000'],
-                ['name' => 'Interface VMware Virtual Ethernet Adapter: Speed', 'key_' => 'net.if.speed[if2]', 'lastvalue' => '10000000000'],
-                ['name' => 'Interface TAP-Windows Adapter V9: Speed', 'key_' => 'net.if.speed[if3]', 'lastvalue' => '100000000'],
+                ['name' => 'Host name of Zabbix agent running', 'key_' => 'system.hostname', 'lastvalue' => 'DESKTOP-5FR4KOC'],
+                // Item nativo Zabbix con un valore reale (2,5 Gbps
+                // nominali) - MAI usato come velocità di rete.
+                ['name' => 'Interface Intel(R) Ethernet Connection: Speed', 'key_' => 'net.if.speed[if1]', 'lastvalue' => '2500000000'],
+                // "Velocità link Ethernet" non ha risposto per questo
+                // host: assente dall'elenco item, come su Zabbix.
             ], 'id' => 1]),
             default => Http::response(['jsonrpc' => '2.0', 'result' => [], 'id' => 1]),
         });
 
-        $host = $this->service()->findHostForMachine($site, 'DESKTOP-B1PUOTS');
+        $host = $this->service()->findHostForMachine($site, 'DESKTOP-5FR4KOC');
 
-        $this->assertSame('1,0 Gbps', $host['metrics']['network_speed']);
+        $this->assertNull($host['metrics']['network_speed']);
+        $this->assertNull($host['metrics']['network_link_speed']);
     }
 
-    public function test_network_speed_ignores_wireless_adapters(): void
+    /**
+     * Richiesto esplicitamente (18/09/2026: "aggiungi quel net if speed
+     * se [il nostro] item... non arriva... usiamo quello") -
+     * net.if.speed[...] resta un fallback valido, ma SOLO per la
+     * capacità massima della scheda (quando "Velocità massima scheda
+     * Ethernet" non ha risposto), mai per la velocità di link negoziata.
+     */
+    public function test_native_net_if_speed_is_used_as_fallback_for_the_adapter_max_speed_only(): void
     {
         $site = CustomerSite::factory()->create([
             'zabbix_url' => 'http://zabbix.internal/api_jsonrpc.php',
@@ -106,20 +119,26 @@ class ZabbixApiServiceTest extends TestCase
         Http::fake(fn ($request) => match (true) {
             str_contains($request->body(), '"hostgroup.get"') => Http::response(['jsonrpc' => '2.0', 'result' => [['groupid' => '31']], 'id' => 1]),
             str_contains($request->body(), '"host.get"') => Http::response(['jsonrpc' => '2.0', 'result' => [[
-                'hostid' => '101', 'host' => 'PC-LAN', 'name' => 'PC-LAN', 'status' => '0',
+                'hostid' => '101', 'host' => 'DESKTOP-5FR4KOC', 'name' => 'DESKTOP-5FR4KOC', 'status' => '0',
                 'interfaces' => [['ip' => '192.168.1.10']], 'groups' => [['name' => 'De Vivo s.r.l.']],
             ]], 'id' => 1]),
             str_contains($request->body(), '"item.get"') => Http::response(['jsonrpc' => '2.0', 'result' => [
-                ['name' => 'Windows: Host name', 'key_' => 'system.hostname', 'lastvalue' => 'PC-LAN'],
-                ['name' => 'Interface Intel(R) Ethernet Connection: Speed', 'key_' => 'net.if.speed[if1]', 'lastvalue' => '1000000000'],
-                ['name' => 'Interface Intel(R) Wi-Fi 6 AX201: Speed', 'key_' => 'net.if.speed[if2]', 'lastvalue' => '300000000'],
+                ['name' => 'Host name of Zabbix agent running', 'key_' => 'system.hostname', 'lastvalue' => 'DESKTOP-5FR4KOC'],
+                // Né "Velocità link Ethernet" né "Velocità massima
+                // scheda Ethernet" hanno risposto per questo host - solo
+                // l'item nativo Zabbix ha un valore.
+                ['name' => 'Interface Intel(R) Ethernet Connection: Speed', 'key_' => 'net.if.speed[if1]', 'lastvalue' => '2500000000'],
+                ['name' => 'Interface VMware Virtual Ethernet Adapter: Speed', 'key_' => 'net.if.speed[if2]', 'lastvalue' => '10000000000'],
             ], 'id' => 1]),
             default => Http::response(['jsonrpc' => '2.0', 'result' => [], 'id' => 1]),
         });
 
-        $host = $this->service()->findHostForMachine($site, 'PC-LAN');
+        $host = $this->service()->findHostForMachine($site, 'DESKTOP-5FR4KOC');
 
-        $this->assertSame('1,0 Gbps', $host['metrics']['network_speed']);
+        // La velocità di link resta non disponibile (mai da net.if.speed).
+        $this->assertNull($host['metrics']['network_link_speed']);
+        // La capacità massima invece sì, con l'esclusione delle virtuali.
+        $this->assertSame('2,5 Gbps', $host['metrics']['network_adapter_max_speed']);
     }
 
     /**

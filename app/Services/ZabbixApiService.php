@@ -1166,28 +1166,19 @@ class ZabbixApiService
             $cpuUsed = $idleCpu !== null ? 100 - $idleCpu : $number($find('system.cpu.util['));
         }
 
-        // Solo la scheda fisica (richiesto esplicitamente, 16/09/2026,
-        // "deve prendere solo questo dato" - item Zabbix "Interface ...:
-        // Speed" della NIC vera): prima si prendeva il valore PIÙ ALTO tra
-        // TUTTI gli item net.if.speed[...] dell'host, comprese eventuali
-        // schede virtuali/VPN discoperte con una velocità dichiarata più
-        // alta e fuorviante (stesso identico principio già usato per
-        // scegliere il MAC giusto in WindowsHostReportRenderer::
-        // hostFromRemoteMetrics() - stesso elenco di parole escluse). Il
-        // NOME dell'item (non la sua chiave, che di solito è solo un
-        // indice numerico) è dove compare il nome vero dell'interfaccia.
-        $excludePattern = '/virtual|vpn|bluetooth|hyper-v|vmware|tap|loopback|wi-?fi|wireless|wlan|802\.11/i';
-        $networkSpeeds = [];
-        foreach ($values as $key => $value) {
-            if (! str_starts_with(strtolower($key), 'net.if.speed[') || ! is_numeric($value)) {
-                continue;
-            }
-            if (preg_match($excludePattern, $namesByKey[$key] ?? '')) {
-                continue;
-            }
-            $networkSpeeds[] = (float) $value;
-        }
-        $networkSpeed = $networkSpeeds === [] ? null : max($networkSpeeds);
+        // Velocita di rete: SOLO dallo script PowerShell dedicato
+        // "Velocità link Ethernet", mai da net.if.speed[...] (bug reale,
+        // 18/09/2026: "velocità di rete... ti ho detto che deve andare
+        // una cosa specifica" - un PC con lo script vuoto mostrava
+        // comunque un numero, preso da net.if.speed[...], un item nativo
+        // di Zabbix meno affidabile perché riflette la velocità NOMINALE
+        // dichiarata dal driver/scheda invece di quella realmente
+        // negoziata in quel momento - lo stesso limite che aveva reso
+        // necessario creare lo script dedicato il 16/09/2026. Se lo
+        // script non ha risposto, meglio dire onestamente "dato non
+        // disponibile" che mostrare un numero preso da una fonte meno
+        // affidabile.
+        $networkSpeed = null;
 
         // Item "Velocità link Ethernet" (system.run[], richiesto
         // esplicitamente, 16/09/2026): script PowerShell lato agente che
@@ -1195,9 +1186,7 @@ class ZabbixApiService
         // Tailscale/Virtual/VPN/Hyper-V) e legge Get-NetAdapter.LinkSpeed -
         // la velocità di link NEGOZIATA (es. 100 Mbps se un cavo/switch
         // limita una scheda da 1 Gbps), non la capacità massima dichiarata
-        // della scheda. Quando presente è più affidabile del calcolo sotto
-        // (un solo dato pulito, niente bisogno di dedurre la scheda giusta
-        // dal nome dell'item), quindi vince su net.if.speed[...].
+        // della scheda.
         // La chiave dell'item rileva il WiFi lato script PowerShell
         // (PhysicalMediaType) e scrive la stringa letterale "WiFi" al
         // posto del numero quando la scheda attiva è wireless (richiesto
@@ -1228,6 +1217,26 @@ class ZabbixApiService
         if ($powershellLinkSpeed !== null) {
             $networkSpeed = $powershellLinkSpeed;
         }
+        // net.if.speed[...] (nativo Zabbix) NON va bene per la velocità
+        // NEGOZIATA (vedi sopra), ma per la capacità MASSIMA della scheda
+        // è proprio quello che riporta di norma (la velocità nominale
+        // dichiarata dal driver) - richiesto esplicitamente, 18/09/2026:
+        // "se [il nostro item] non arriva... usiamo quello" - qui resta
+        // un fallback valido, solo quando lo script dedicato non ha
+        // risposto, mai per la velocità di link.
+        $excludePattern = '/virtual|vpn|bluetooth|hyper-v|vmware|tap|loopback|wi-?fi|wireless|wlan|802\.11/i';
+        $nativeAdapterSpeeds = [];
+        foreach ($values as $key => $value) {
+            if (! str_starts_with(strtolower($key), 'net.if.speed[') || ! is_numeric($value)) {
+                continue;
+            }
+            if (preg_match($excludePattern, $namesByKey[$key] ?? '')) {
+                continue;
+            }
+            $nativeAdapterSpeeds[] = (float) $value;
+        }
+        $nativeAdapterMaxSpeed = $nativeAdapterSpeeds === [] ? null : max($nativeAdapterSpeeds);
+
         $networkAdapterMaxSpeed = $this->parseLinkSpeedString(
             $findByName('velocita massima scheda ethernet')
                 ?? $find('network.adapter.max.speed')
@@ -1235,7 +1244,7 @@ class ZabbixApiService
                 ?? $find('velocita massima scheda')
                 ?? $find('velocità massima scheda')
                 ?? $find('nic max speed'),
-        );
+        ) ?? $nativeAdapterMaxSpeed;
 
         // Item "Aggiornamenti Windows in sospeso" (system.run[], richiesto
         // esplicitamente, 17/09/2026): script PowerShell lato agente che
