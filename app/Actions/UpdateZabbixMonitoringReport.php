@@ -37,7 +37,7 @@ class UpdateZabbixMonitoringReport
                 'status' => $report->status ?: 'draft',
                 'content' => [
                     'type' => 'zabbix_native_pc_report',
-                    'title' => 'Report PC Zabbix',
+                    'title' => 'Report PC',
                     'period' => $snapshot['period'],
                     'totals' => $snapshot['totals'],
                     'pcs' => $snapshot['pcs'],
@@ -103,7 +103,7 @@ class UpdateZabbixMonitoringReport
             ->implode('');
         $incompleteTable = $incompleteRows !== ''
             ? '<p class="health-title">• PC con dati parziali o mancanti ('.e((string) $incompletePcs->count()).')</p>'
-                .'<p class="health-summary">Separati dal report principale perché Zabbix non ha raccolto tutti i dati necessari.</p>'
+                .'<p class="health-summary">Separati dal report principale perché il monitoraggio non ha raccolto tutti i dati necessari.</p>'
                 .'<div class="table-scroll"><table class="health-table"><thead><tr><th>Nome PC</th><th>Punteggio</th><th>Aggiornamenti</th><th>Velocita rete</th><th>Ore acceso e sbloccato</th><th>Logout</th></tr></thead><tbody>'
                 .$incompleteRows
                 .'</tbody></table></div>'
@@ -328,8 +328,7 @@ class UpdateZabbixMonitoringReport
         $cpu = $this->metricPercent($pc, 'cpu_used_percent');
 
         return '<div id="'.e($id).'" class="wf-template" data-wf-title="Punteggio PC" data-wf-status="'.e($status[0]).'" data-wf-severity="'.e($this->severityFromClass($status[1])).'">'
-            .'<strong>• Punteggio PC</strong><br><span class="wf-badge-mini '.$status[1].'">'.e($status[0]).'</span>'
-            .'<p>Il punteggio nasce dai parametri tecnici raccolti da Zabbix: stato rete, logout forzati, ore effettive, CPU, RAM e disco.</p>'
+            .'<p>Il punteggio nasce dai parametri tecnici raccolti durante il monitoraggio: stato rete, logout forzati, ore effettive, CPU, RAM e disco.</p>'
             .'<table class="mini-table"><thead><tr><th>Parametro</th><th>Valore</th><th>Esito</th></tr></thead><tbody>'
             .$this->metricRow('CPU media', $cpu, $this->higherIsWorseClass($cpu))
             .$this->metricRow('RAM media', $ram, $this->higherIsWorseClass($ram))
@@ -361,7 +360,6 @@ class UpdateZabbixMonitoringReport
                 .'<td class="cell-ok">'.e(number_format((float) $day['hours'], 1, ',', '')).' h</td></tr>')->implode('');
 
         return '<div id="'.e($id).'" class="wf-template" data-wf-title="Ore accensione · '.e($name).'" data-wf-status="Regolare" data-wf-severity="ok">'
-            .'<strong>• Ore accensione · '.e($name).'</strong><br><span class="wf-badge-mini cell-ok">Regolare</span>'
             .'<p>Indica per quante ore la postazione risulta davvero usata in ciascun giorno del periodo analizzato, esclusi sospensione, blocco schermo e logout.</p>'
             .'<table class="mini-table"><thead><tr><th>Giorno</th><th>Accesso</th><th>Ultimo</th><th>Ore</th></tr></thead><tbody>'
             .$rows
@@ -385,7 +383,6 @@ class UpdateZabbixMonitoringReport
         $severity = str_contains((string) data_get($pc, 'network.status', ''), 'yellow') ? 'warning' : 'ok';
 
         return '<div id="'.e($id).'" class="wf-template" data-wf-title="Velocita rete" data-wf-status="'.e($speed).'" data-wf-severity="'.e($severity).'">'
-            .'<strong>• Velocita rete</strong><br><span class="wf-badge-mini cell-warning">'.$speed.'</span>'
             .'<p>'.e((string) $detail).'</p>'
             .'<p><strong>Azione:</strong> se la scheda supporta velocita superiori, verificare cavo, porta o switch.</p>'
             .'</div>';
@@ -410,7 +407,7 @@ class UpdateZabbixMonitoringReport
             })->implode('').'</tbody></table>';
 
         return '<div id="'.e($id).'" class="wf-template" data-wf-title="Logout" data-wf-status="'.e($this->logoutLabel($pc)).'" data-wf-severity="'.($forced > 0 ? 'critical' : 'ok').'">'
-            .'<strong>• Logout</strong><p>Rosso = logout forzato da WiFire/GPO. Verde = logout volontario dell’utente.</p>'
+            .'<p>Rosso = logout forzato da WiFire. Verde = logout volontario dell’utente.</p>'
             .$detail
             .'<p><strong>Totale:</strong> '.e("{$forced} forzati / {$voluntary} volontari").'</p>'
             .'</div>';
@@ -447,7 +444,6 @@ class UpdateZabbixMonitoringReport
             })->implode('').'</tbody></table>';
 
         return '<div id="'.e($id).'" class="wf-template" data-wf-title="Aggiornamenti Windows" data-wf-status="'.e($label).'" data-wf-severity="'.e($severity).'">'
-            .'<strong>• Aggiornamenti Windows</strong><br><span class="wf-badge-mini cell-'.e($severity === 'info' ? 'muted' : $severity).'">'.e($label).'</span>'
             .$detail
             .'<p><strong>Azione:</strong> installare al più presto gli aggiornamenti critici/importanti; i facoltativi possono attendere.</p>'
             .'</div>';
@@ -691,8 +687,8 @@ HTML;
 
         return match (true) {
             $number === null => 'cell-muted',
-            $number >= 90 => 'cell-critical',
-            $number >= 80 => 'cell-warning',
+            $number >= 80 => 'cell-critical',
+            $number >= 75 => 'cell-warning',
             default => 'cell-ok',
         };
     }

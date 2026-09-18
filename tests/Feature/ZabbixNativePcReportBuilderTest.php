@@ -189,9 +189,10 @@ class ZabbixNativePcReportBuilderTest extends TestCase
 
     /**
      * Richiesto esplicitamente (18/09/2026: "deve pesare questi valori
-     * nel punteggio") - CPU/RAM medie e disco libero tolgono un punto
-     * ciascuno in stato critico (CPU/RAM >= 90%, disco libero < 10%),
-     * stesse soglie dei popup di dettaglio.
+     * nel punteggio... ram se la media e 75 superiore -1 80 -2... disco
+     * sotto il 20 -1 sotto il 10 -2") - CPU/RAM medie e disco libero
+     * tolgono punti a due soglie (avviso/critico), stesse soglie dei
+     * popup di dettaglio.
      */
     public function test_high_cpu_ram_and_low_disk_free_each_lower_the_score_by_one(): void
     {
@@ -229,8 +230,8 @@ class ZabbixNativePcReportBuilderTest extends TestCase
             Carbon::parse('2026-09-30'),
         );
 
-        // 5 - 1 (CPU) - 1 (RAM) - 1 (disco) = 2.
-        $this->assertSame(2, $report['pcs'][0]['score']);
+        // 5 - 2 (CPU >= 80) - 2 (RAM >= 80) - 2 (disco < 10) = -1, min 1.
+        $this->assertSame(1, $report['pcs'][0]['score']);
     }
 
     /**
@@ -1052,6 +1053,52 @@ class ZabbixNativePcReportBuilderTest extends TestCase
         // delle 12:00, seguito da un rientro).
         $this->assertSame('08:30', $day['first_access']);
         $this->assertSame('17:45', $day['last_access']);
+    }
+
+    /**
+     * Bug reale corretto il 18/09/2026 (screenshot: "Accesso 09:45,
+     * Ultimo 11:09, Ore 5,3h" - impossibile, meno di un'ora e mezza tra
+     * accesso e ultimo evento) - un blocco (o logout/spegnimento) senza
+     * un evento di chiusura successivo veniva scartato del tutto dal
+     * calcolo delle ore, quindi il resto della giornata dopo l'ultimo
+     * evento noto contava come attivo senza nessuna prova.
+     */
+    public function test_daily_hours_never_exceed_the_first_to_last_access_window_when_a_lock_stays_open(): void
+    {
+        $customer = Customer::factory()->create();
+        $site = CustomerSite::factory()->for($customer)->create([
+            'zabbix_url' => 'http://zabbix.internal/api_jsonrpc.php',
+            'zabbix_host_group' => 'Cliente',
+        ]);
+
+        $zabbix = Mockery::mock(ZabbixApiService::class);
+        $zabbix->shouldReceive('findAllHostsInGroup')->once()->andReturn([
+            ['hostid' => '101', 'host' => 'PC-BLOCCO-APERTO', 'name' => 'PC-BLOCCO-APERTO', 'is_network_device' => false, 'metrics' => []],
+        ]);
+        $zabbix->shouldReceive('findWindowsSessionEventsForGroup')->once()->andReturn([
+            ['Computer' => 'PC-BLOCCO-APERTO', 'Type' => 'login', 'Time' => '2026-09-01T09:45:00+00:00', 'EventId' => 4624, 'Source' => 'Security', 'Channel' => 'security', 'User' => 'mario'],
+            // Bloccato alle 11:09 e mai più sbloccato nei dati arrivati.
+            ['Computer' => 'PC-BLOCCO-APERTO', 'Type' => 'lock', 'Time' => '2026-09-01T11:09:00+00:00', 'EventId' => 4800, 'Source' => 'Security', 'Channel' => 'security', 'User' => 'mario'],
+        ]);
+        $zabbix->shouldReceive('findWindowsSystemEventsForGroup')->once()->andReturn([
+            ['Computer' => 'PC-BLOCCO-APERTO', 'Type' => 'boot', 'Time' => '2026-09-01T00:00:00+00:00', 'EventId' => 6005, 'Source' => 'EventLog'],
+        ]);
+        $zabbix->shouldReceive('findActivityHoursForGroup')->once()->andReturn([]);
+        $zabbix->shouldReceive('findAverageCpuRamForGroup')->once()->andReturn([]);
+
+        $report = (new ZabbixNativePcReportBuilder($zabbix))->build(
+            $customer->fresh('sites'),
+            Carbon::parse('2026-09-01'),
+            Carbon::parse('2026-09-01'),
+        );
+
+        $day = collect($report['pcs'][0]['active_unlocked_hours_daily'])->firstWhere('date', '2026-09-01');
+
+        $this->assertSame('09:45', $day['first_access']);
+        $this->assertSame('11:09', $day['last_access']);
+        // Dalla mezzanotte alle 11:09 (accensione+login), il resto della
+        // giornata resta bloccato: 11h09 = 11,15h.
+        $this->assertSame(11.2, $day['hours']);
     }
 
     /**

@@ -351,7 +351,7 @@ class ZabbixNativePcReportBuilder
         $periodEnd = Carbon::parse($to)->addDay()->startOfDay()->min(Carbon::now()->startOfDay());
         $periodMinutes = max(0, $periodStart->diffInMinutes($periodEnd));
 
-        $awayMinutes = $this->minutesOverlapping($this->awayIntervals($events, $activity), $periodStart, $periodEnd);
+        $awayMinutes = $this->minutesOverlapping($this->awayIntervals($events, $activity, $periodEnd), $periodStart, $periodEnd);
 
         return round(max(0, ($periodMinutes - $awayMinutes) / 60), 1);
     }
@@ -399,16 +399,16 @@ class ZabbixNativePcReportBuilder
      * @param  array<string, mixed>|null  $activity
      * @return list<array{start: Carbon, end: Carbon}>
      */
-    private function awayIntervals(array $events, ?array $activity = null): array
+    private function awayIntervals(array $events, ?array $activity, Carbon $openEnd): array
     {
         $downtime = $this->hasPowerEvents($events)
-            ? $this->downtimeIntervals($events)
+            ? $this->downtimeIntervals($events, $openEnd)
             : $this->triggerDowntimeIntervals($activity);
 
         return $this->mergeIntervals([
             ...$downtime,
-            ...$this->lockedIntervals($events),
-            ...$this->loggedOutIntervals($events),
+            ...$this->lockedIntervals($events, $openEnd),
+            ...$this->loggedOutIntervals($events, $openEnd),
         ]);
     }
 
@@ -437,10 +437,17 @@ class ZabbixNativePcReportBuilder
      * schermata di accesso, diverso da un blocco schermo (4800/4801), ma
      * significa comunque "nessuno sta usando il PC".
      *
+     * Un logout senza login successivo nei dati disponibili non significa
+     * che l'utente sia tornato subito dopo - resta senza sessione fino
+     * alla fine del periodo interrogato (bug reale, 18/09/2026: "Accesso
+     * 09:45, Ultimo 11:09, Ore 5,3h" - un logout aperto veniva scartato
+     * del tutto, quindi il resto della giornata contava come attivo pur
+     * non essendoci nessuna prova che qualcuno stesse usando il PC).
+     *
      * @param  list<array<string, mixed>>  $events
      * @return list<array{start: Carbon, end: Carbon}>
      */
-    private function loggedOutIntervals(array $events): array
+    private function loggedOutIntervals(array $events, Carbon $openEnd): array
     {
         $sorted = collect($events)
             ->filter(fn (array $event): bool => in_array($event['Type'], ['login', 'logout'], true))
@@ -463,6 +470,10 @@ class ZabbixNativePcReportBuilder
                 $intervals[] = ['start' => $loggedOutSince, 'end' => $time];
                 $loggedOutSince = null;
             }
+        }
+
+        if ($loggedOutSince !== null && $openEnd->greaterThan($loggedOutSince)) {
+            $intervals[] = ['start' => $loggedOutSince, 'end' => $openEnd];
         }
 
         return $intervals;
@@ -505,10 +516,15 @@ class ZabbixNativePcReportBuilder
      * stessa logica di accoppiamento di lockedIntervals() ma sugli eventi
      * di alimentazione del System log invece che di blocco schermo.
      *
+     * Uno spegnimento/sospensione senza una successiva accensione/ripresa
+     * nei dati disponibili resta spento fino alla fine del periodo
+     * interrogato, stessa correzione del 18/09/2026 di loggedOutIntervals()
+     * - altrimenti il resto della giornata contava come attivo.
+     *
      * @param  iterable<array<string, mixed>>  $events
      * @return list<array{start: Carbon, end: Carbon}>
      */
-    private function downtimeIntervals(iterable $events): array
+    private function downtimeIntervals(iterable $events, Carbon $openEnd): array
     {
         $sorted = collect($events)
             ->filter(fn (array $event): bool => in_array($event['Type'], ['boot', 'resume', 'shutdown', 'unexpected_shutdown', 'sleep'], true))
@@ -534,6 +550,10 @@ class ZabbixNativePcReportBuilder
             }
         }
 
+        if ($downSince !== null && $openEnd->greaterThan($downSince)) {
+            $intervals[] = ['start' => $downSince, 'end' => $openEnd];
+        }
+
         return $intervals;
     }
 
@@ -546,15 +566,18 @@ class ZabbixNativePcReportBuilder
      * blocco di 8 ore notturne valeva quanto uno di 10 secondi.
      *
      * Un blocco senza uno sblocco corrispondente nel periodo (es. ancora
-     * bloccato all'ultimo evento disponibile) non viene conteggiato -
-     * mai inventare un orario di fine oltre ai dati reali arrivati da
-     * Zabbix.
+     * bloccato all'ultimo evento disponibile) resta bloccato fino alla
+     * fine del periodo interrogato - bug reale corretto il 18/09/2026
+     * ("Accesso 09:45, Ultimo 11:09, Ore 5,3h"): un blocco aperto veniva
+     * scartato del tutto invece di contare come "via" fino a fine
+     * periodo, quindi il resto della giornata contava come attivo pur
+     * non essendoci nessuna prova di uno sblocco.
      *
      * @param  iterable<array<string, mixed>>  $events
      */
-    private function totalLockedMinutes(iterable $events): int
+    private function totalLockedMinutes(iterable $events, Carbon $openEnd): int
     {
-        return (int) collect($this->lockedIntervals($events))
+        return (int) collect($this->lockedIntervals($events, $openEnd))
             ->sum(fn (array $interval): int => $interval['start']->diffInMinutes($interval['end']));
     }
 
@@ -568,7 +591,7 @@ class ZabbixNativePcReportBuilder
      * @param  iterable<array<string, mixed>>  $events
      * @return list<array{start: Carbon, end: Carbon}>
      */
-    private function lockedIntervals(iterable $events): array
+    private function lockedIntervals(iterable $events, Carbon $openEnd): array
     {
         $sorted = collect($events)
             ->filter(fn (array $event): bool => in_array($event['Type'], ['lock', 'unlock'], true))
@@ -591,6 +614,10 @@ class ZabbixNativePcReportBuilder
                 $intervals[] = ['start' => $lockedAt, 'end' => $time];
                 $lockedAt = null;
             }
+        }
+
+        if ($lockedAt !== null && $openEnd->greaterThan($lockedAt)) {
+            $intervals[] = ['start' => $lockedAt, 'end' => $openEnd];
         }
 
         return $intervals;
@@ -618,7 +645,12 @@ class ZabbixNativePcReportBuilder
             return [];
         }
 
-        $awayIntervals = $this->awayIntervals($events, $activity);
+        // Stesso limite di apertura di activeUnlockedHours(): un blocco,
+        // logout o spegnimento ancora aperto all'ultimo dato arrivato
+        // resta "via" fino a qui, non oltre - mai inventare un orario di
+        // fine oltre ai dati reali.
+        $openEnd = Carbon::parse($to)->addDay()->startOfDay()->min(Carbon::now()->startOfDay());
+        $awayIntervals = $this->awayIntervals($events, $activity, $openEnd);
         // Stesso bug del 18/09/2026 di activeUnlockedHours(): un giorno
         // prima del primo evento arrivato per questo PC (di qualsiasi
         // tipo, non solo accensione/spegnimento) non ha nessun dato, non
@@ -642,16 +674,19 @@ class ZabbixNativePcReportBuilder
         while ($cursor->lessThanOrEqualTo($end)) {
             $dayStart = $cursor->copy()->max($effectiveStart);
             $dayEnd = $cursor->copy()->addDay();
-            $observedMinutes = max(0, $dayStart->diffInMinutes($dayEnd));
 
+            $firstAccess = $this->firstAccessTime($events, $dayStart, $dayEnd);
+            $lastAccess = $this->lastAccessTime($events, $dayStart, $dayEnd);
+
+            $observedMinutes = max(0, $dayStart->diffInMinutes($dayEnd));
             $awayMinutes = $this->minutesOverlapping($awayIntervals, $dayStart, $dayEnd);
             $hours = round(max(0, ($observedMinutes - $awayMinutes) / 60), 1);
 
             $days[] = [
                 'date' => $cursor->toDateString(),
                 'hours' => $hours,
-                'first_access' => $this->firstAccessTime($events, $dayStart, $dayEnd),
-                'last_access' => $this->lastAccessTime($events, $dayStart, $dayEnd),
+                'first_access' => $firstAccess?->format('H:i'),
+                'last_access' => $lastAccess?->format('H:i'),
             ];
             $cursor->addDay();
         }
@@ -663,25 +698,22 @@ class ZabbixNativePcReportBuilder
      * Primo accesso reale della giornata (richiesto esplicitamente,
      * 18/09/2026: "mi devi aggiungere... accesso il 1 della giornata") -
      * il primo evento che segna "l'utente è tornato a usare il PC"
-     * (login, sblocco, avvio, ripresa da sospensione), non un orario
-     * stimato. Null se quel giorno non è arrivato nessun evento del
-     * genere.
+     * (login, sblocco), non un orario stimato. Null se quel giorno non è
+     * arrivato nessun evento del genere.
      *
      * @param  list<array<string, mixed>>  $events
      */
-    private function firstAccessTime(array $events, Carbon $dayStart, Carbon $dayEnd): ?string
+    private function firstAccessTime(array $events, Carbon $dayStart, Carbon $dayEnd): ?Carbon
     {
         // Solo login/sblocco: un avvio (boot) o una ripresa da sospensione
         // (resume) non provano che un utente sia davvero tornato al PC in
         // quel momento (può restare acceso alla schermata di accesso per
         // ore) - un vero "accesso" richiede l'azione umana.
-        $time = collect($events)
+        return collect($events)
             ->filter(fn (array $event): bool => in_array($event['Type'], ['login', 'unlock'], true))
             ->map(fn (array $event): Carbon => Carbon::parse($event['Time']))
             ->filter(fn (Carbon $time): bool => $time->greaterThanOrEqualTo($dayStart) && $time->lessThan($dayEnd))
             ->min();
-
-        return $time?->format('H:i');
     }
 
     /**
@@ -692,15 +724,13 @@ class ZabbixNativePcReportBuilder
      *
      * @param  list<array<string, mixed>>  $events
      */
-    private function lastAccessTime(array $events, Carbon $dayStart, Carbon $dayEnd): ?string
+    private function lastAccessTime(array $events, Carbon $dayStart, Carbon $dayEnd): ?Carbon
     {
-        $time = collect($events)
+        return collect($events)
             ->filter(fn (array $event): bool => in_array($event['Type'], ['lock', 'logout', 'shutdown', 'unexpected_shutdown', 'sleep'], true))
             ->map(fn (array $event): Carbon => Carbon::parse($event['Time']))
             ->filter(fn (Carbon $time): bool => $time->greaterThanOrEqualTo($dayStart) && $time->lessThan($dayEnd))
             ->max();
-
-        return $time?->format('H:i');
     }
 
     /**
@@ -822,18 +852,30 @@ class ZabbixNativePcReportBuilder
         }
 
         $cpu = $metrics['cpu_used_percent'] ?? null;
-        if (is_numeric($cpu) && (float) $cpu >= 90) {
-            $score -= 1;
+        if (is_numeric($cpu)) {
+            $score -= match (true) {
+                (float) $cpu >= 80 => 2,
+                (float) $cpu >= 75 => 1,
+                default => 0,
+            };
         }
 
         $ram = $metrics['ram_used_percent'] ?? null;
-        if (is_numeric($ram) && (float) $ram >= 90) {
-            $score -= 1;
+        if (is_numeric($ram)) {
+            $score -= match (true) {
+                (float) $ram >= 80 => 2,
+                (float) $ram >= 75 => 1,
+                default => 0,
+            };
         }
 
         $diskFree = $metrics['disk_free_percent'] ?? null;
-        if (is_numeric($diskFree) && (float) $diskFree < 10) {
-            $score -= 1;
+        if (is_numeric($diskFree)) {
+            $score -= match (true) {
+                (float) $diskFree < 10 => 2,
+                (float) $diskFree < 20 => 1,
+                default => 0,
+            };
         }
 
         return max(1, min(5, $score));
