@@ -3,11 +3,13 @@
 namespace Tests\Feature;
 
 use App\Actions\UpdateZabbixMonitoringReport;
+use App\Mail\MonitoringReportMail;
 use App\Models\Customer;
 use App\Models\MonitoringReport;
 use App\Models\User;
 use Carbon\CarbonInterface;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Mail;
 use Mockery;
 use Tests\TestCase;
 
@@ -137,6 +139,129 @@ class MonitoringReportsControllerTest extends TestCase
             ->assertSee('Chiudi anteprima')
             ->assertSee('Riepilogo PC')
             ->assertSee('PC-01');
+    }
+
+    public function test_a_user_with_approve_permission_can_approve_a_draft_report(): void
+    {
+        $user = User::factory()->create();
+        $user->givePermissionTo(['monitoring_reports.view', 'monitoring_reports.approve']);
+        $customer = Customer::factory()->create();
+        $report = MonitoringReport::create([
+            'customer_id' => $customer->id,
+            'period_start' => '2026-09-01',
+            'period_end' => '2026-09-30',
+            'status' => 'draft',
+            'content' => ['totals' => ['pcs' => 0], 'pcs' => []],
+            'html' => '<div class="wf-report"></div>',
+        ]);
+
+        $this->actingAs($user)
+            ->post(route('monitoring-reports.approve', [$customer, $report]))
+            ->assertRedirect(route('monitoring-reports.show', [$customer, $report]))
+            ->assertSessionHas('status', 'Report approvato.');
+
+        $report->refresh();
+        $this->assertSame('approved', $report->status);
+        $this->assertTrue($report->approved_by === $user->id);
+        $this->assertNotNull($report->approved_at);
+    }
+
+    public function test_a_user_without_approve_permission_cannot_approve_a_report(): void
+    {
+        $user = User::factory()->create();
+        $user->givePermissionTo('monitoring_reports.view');
+        $customer = Customer::factory()->create();
+        $report = MonitoringReport::create([
+            'customer_id' => $customer->id,
+            'period_start' => '2026-09-01',
+            'period_end' => '2026-09-30',
+            'status' => 'draft',
+            'content' => ['totals' => ['pcs' => 0], 'pcs' => []],
+            'html' => '<div class="wf-report"></div>',
+        ]);
+
+        $this->actingAs($user)
+            ->post(route('monitoring-reports.approve', [$customer, $report]))
+            ->assertForbidden();
+    }
+
+    public function test_a_user_with_send_permission_can_email_an_approved_report_to_the_customer(): void
+    {
+        Mail::fake();
+
+        $user = User::factory()->create();
+        $user->givePermissionTo(['monitoring_reports.view', 'monitoring_reports.send']);
+        $customer = Customer::factory()->create(['email' => 'cliente@example.com']);
+        $report = MonitoringReport::create([
+            'customer_id' => $customer->id,
+            'period_start' => '2026-09-01',
+            'period_end' => '2026-09-30',
+            'status' => 'approved',
+            'approved_at' => now(),
+            'content' => ['totals' => ['pcs' => 0], 'pcs' => []],
+            'html' => '<div class="wf-report"><h2>Riepilogo PC</h2></div>',
+        ]);
+
+        $this->actingAs($user)
+            ->post(route('monitoring-reports.send', [$customer, $report]))
+            ->assertRedirect(route('monitoring-reports.show', [$customer, $report]))
+            ->assertSessionHas('status', 'Report inviato a cliente@example.com.');
+
+        Mail::assertSent(MonitoringReportMail::class, fn (MonitoringReportMail $mail): bool => $mail->hasTo('cliente@example.com') && $mail->report->is($report));
+
+        $report->refresh();
+        $this->assertSame('sent', $report->status);
+        $this->assertSame($user->id, $report->sent_by);
+        $this->assertNotNull($report->sent_at);
+    }
+
+    public function test_a_report_cannot_be_sent_before_it_is_approved(): void
+    {
+        Mail::fake();
+
+        $user = User::factory()->create();
+        $user->givePermissionTo(['monitoring_reports.view', 'monitoring_reports.send']);
+        $customer = Customer::factory()->create(['email' => 'cliente@example.com']);
+        $report = MonitoringReport::create([
+            'customer_id' => $customer->id,
+            'period_start' => '2026-09-01',
+            'period_end' => '2026-09-30',
+            'status' => 'draft',
+            'content' => ['totals' => ['pcs' => 0], 'pcs' => []],
+            'html' => '<div class="wf-report"></div>',
+        ]);
+
+        $this->actingAs($user)
+            ->post(route('monitoring-reports.send', [$customer, $report]))
+            ->assertSessionHas('status', 'Approva il report prima di inviarlo.');
+
+        Mail::assertNothingSent();
+        $this->assertSame('draft', $report->fresh()->status);
+    }
+
+    public function test_a_report_cannot_be_sent_when_the_customer_has_no_email(): void
+    {
+        Mail::fake();
+
+        $user = User::factory()->create();
+        $user->givePermissionTo(['monitoring_reports.view', 'monitoring_reports.send']);
+        $customer = Customer::factory()->create(['email' => null]);
+        $report = MonitoringReport::create([
+            'customer_id' => $customer->id,
+            'period_start' => '2026-09-01',
+            'period_end' => '2026-09-30',
+            'status' => 'approved',
+            'approved_at' => now(),
+            'content' => ['totals' => ['pcs' => 0], 'pcs' => []],
+            'html' => '<div class="wf-report"></div>',
+        ]);
+
+        $this->actingAs($user)
+            ->post(route('monitoring-reports.send', [$customer, $report]))
+            ->assertSessionHas('status', 'Il cliente non ha un indirizzo email configurato.');
+
+        Mail::assertNothingSent();
+        $this->assertSame('approved', $report->fresh()->status);
     }
 
     public function test_client_page_links_to_zabbix_reports_for_authorized_users(): void

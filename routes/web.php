@@ -169,6 +169,14 @@ Route::middleware(['auth', 'verified'])->group(function () {
         ->middleware('permission:monitoring_reports.view')
         ->name('monitoring-reports.show');
 
+    Route::post('/clients/{customer}/monitoring-reports/{monitoringReport}/approve', [MonitoringReportsController::class, 'approve'])
+        ->middleware('permission:monitoring_reports.approve')
+        ->name('monitoring-reports.approve');
+
+    Route::post('/clients/{customer}/monitoring-reports/{monitoringReport}/send', [MonitoringReportsController::class, 'send'])
+        ->middleware('permission:monitoring_reports.send')
+        ->name('monitoring-reports.send');
+
     Route::get('/clients/{customer}', [ClientsController::class, 'show'])
         ->middleware('permission:clients.view')
         ->name('clients.show');

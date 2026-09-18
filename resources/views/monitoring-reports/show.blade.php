@@ -68,18 +68,64 @@
         Torna ai report Zabbix
     </a>
 
+    @php
+        $reportStatusBadge = match ($report->status) {
+            'sent' => ['bg-success-50 text-success-700', 'Inviato'],
+            'approved' => ['bg-brand-50 text-brand-700', 'Approvato'],
+            default => ['bg-ink-100 text-ink-600', 'Bozza'],
+        };
+    @endphp
+
     <div class="mb-6 rounded-2xl border border-ink-100 bg-white p-6 shadow-sm shadow-ink-900/5">
         <div class="flex flex-wrap items-start justify-between gap-4">
             <div>
                 <p class="text-xs font-semibold uppercase tracking-wide text-brand-600">{{ $customer->name }}</p>
                 <h2 class="mt-1 text-xl font-semibold text-ink-900">Report Zabbix {{ $report->period_start->format('m/Y') }}</h2>
-                <p class="mt-1 text-sm text-ink-500">
-                    Generato il {{ $report->prepared_at?->format('d/m/Y H:i') ?? '-' }} · stato {{ $report->status }}
+                <p class="mt-1 flex flex-wrap items-center gap-2 text-sm text-ink-500">
+                    Generato il {{ $report->prepared_at?->format('d/m/Y H:i') ?? '-' }}
+                    <span class="wf-badge {{ $reportStatusBadge[0] }}">{{ $reportStatusBadge[1] }}</span>
                 </p>
-                <a href="{{ route('monitoring-reports.preview', [$customer, $report]) }}" class="mt-4 inline-flex items-center gap-2 rounded-xl bg-brand-600 px-4 py-2 text-sm font-semibold text-white shadow-sm transition hover:bg-brand-700">
-                    <svg viewBox="0 0 24 24" fill="none" class="h-4 w-4"><path d="M2.5 12s3.5-6 9.5-6 9.5 6 9.5 6-3.5 6-9.5 6-9.5-6-9.5-6Z" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/><path d="M12 15.2a3.2 3.2 0 1 0 0-6.4 3.2 3.2 0 0 0 0 6.4Z" stroke="currentColor" stroke-width="1.8"/></svg>
-                    Anteprima report
-                </a>
+                @if ($report->approved_at)
+                    <p class="mt-1 text-xs text-ink-500">Approvato il {{ $report->approved_at->format('d/m/Y H:i') }} da {{ $report->approvedBy?->name ?? '-' }}</p>
+                @endif
+                @if ($report->sent_at)
+                    <p class="mt-1 text-xs text-ink-500">Inviato il {{ $report->sent_at->format('d/m/Y H:i') }} a {{ $customer->email ?? '-' }} da {{ $report->sentBy?->name ?? '-' }}</p>
+                @endif
+                @if ($report->last_send_error)
+                    <p class="mt-1 text-xs font-medium text-critical-700">Ultimo invio fallito: {{ $report->last_send_error }}</p>
+                @endif
+
+                <div class="mt-4 flex flex-wrap items-center gap-3">
+                    <a href="{{ route('monitoring-reports.preview', [$customer, $report]) }}" class="inline-flex items-center gap-2 rounded-xl bg-brand-600 px-4 py-2 text-sm font-semibold text-white shadow-sm transition hover:bg-brand-700">
+                        <svg viewBox="0 0 24 24" fill="none" class="h-4 w-4"><path d="M2.5 12s3.5-6 9.5-6 9.5 6 9.5 6-3.5 6-9.5 6-9.5-6-9.5-6Z" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/><path d="M12 15.2a3.2 3.2 0 1 0 0-6.4 3.2 3.2 0 0 0 0 6.4Z" stroke="currentColor" stroke-width="1.8"/></svg>
+                        Anteprima report
+                    </a>
+
+                    @can('monitoring_reports.approve')
+                        @if (! $report->approved_at)
+                            <form method="POST" action="{{ route('monitoring-reports.approve', [$customer, $report]) }}">
+                                @csrf
+                                <button type="submit" class="inline-flex items-center gap-2 rounded-xl border border-ink-200 bg-white px-4 py-2 text-sm font-semibold text-ink-700 shadow-sm transition hover:bg-ink-50">
+                                    Approva report
+                                </button>
+                            </form>
+                        @endif
+                    @endcan
+
+                    @can('monitoring_reports.send')
+                        @if ($report->approved_at && ! $report->sent_at)
+                            <form method="POST" action="{{ route('monitoring-reports.send', [$customer, $report]) }}" onsubmit="return confirm('Inviare il report a {{ $customer->email ?? 'indirizzo non configurato' }}?');">
+                                @csrf
+                                <button type="submit" class="inline-flex items-center gap-2 rounded-xl bg-success-600 px-4 py-2 text-sm font-semibold text-white shadow-sm transition hover:bg-success-700" @disabled(blank($customer->email))>
+                                    Invia al cliente
+                                </button>
+                            </form>
+                            @if (blank($customer->email))
+                                <p class="text-xs text-critical-700">Nessuna email configurata per questo cliente.</p>
+                            @endif
+                        @endif
+                    @endcan
+                </div>
             </div>
             <div class="grid grid-cols-3 gap-3 text-center">
                 <div class="rounded-xl border border-ink-100 px-4 py-3">

@@ -4,10 +4,13 @@ namespace App\Http\Controllers;
 
 use App\Actions\UpdateZabbixMonitoringReport;
 use App\Http\Requests\GenerateMonitoringReportRequest;
+use App\Mail\MonitoringReportMail;
 use App\Models\Customer;
 use App\Models\MonitoringReport;
 use Carbon\Carbon;
 use Illuminate\Http\RedirectResponse;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Mail;
 use Illuminate\View\View;
 
 class MonitoringReportsController extends Controller
@@ -64,5 +67,66 @@ class MonitoringReportsController extends Controller
             'customer' => $customer,
             'report' => $monitoringReport,
         ]);
+    }
+
+    public function approve(Customer $customer, MonitoringReport $monitoringReport, Request $request): RedirectResponse
+    {
+        abort_unless($monitoringReport->customer_id === $customer->id, 404);
+
+        if ($monitoringReport->approved_at === null) {
+            $monitoringReport->update([
+                'status' => 'approved',
+                'approved_by' => $request->user()->id,
+                'approved_at' => now(),
+            ]);
+        }
+
+        return redirect()
+            ->route('monitoring-reports.show', [$customer, $monitoringReport])
+            ->with('status', 'Report approvato.');
+    }
+
+    public function send(Customer $customer, MonitoringReport $monitoringReport, Request $request): RedirectResponse
+    {
+        abort_unless($monitoringReport->customer_id === $customer->id, 404);
+
+        if ($monitoringReport->sent_at !== null) {
+            return redirect()
+                ->route('monitoring-reports.show', [$customer, $monitoringReport])
+                ->with('status', 'Report già inviato.');
+        }
+
+        if ($monitoringReport->approved_at === null) {
+            return redirect()
+                ->route('monitoring-reports.show', [$customer, $monitoringReport])
+                ->with('status', 'Approva il report prima di inviarlo.');
+        }
+
+        if (blank($customer->email)) {
+            return redirect()
+                ->route('monitoring-reports.show', [$customer, $monitoringReport])
+                ->with('status', 'Il cliente non ha un indirizzo email configurato.');
+        }
+
+        try {
+            Mail::to($customer->email)->send(new MonitoringReportMail($monitoringReport));
+        } catch (\Throwable $e) {
+            $monitoringReport->update(['last_send_error' => $e->getMessage()]);
+
+            return redirect()
+                ->route('monitoring-reports.show', [$customer, $monitoringReport])
+                ->with('status', 'Invio fallito: '.$e->getMessage());
+        }
+
+        $monitoringReport->update([
+            'status' => 'sent',
+            'sent_by' => $request->user()->id,
+            'sent_at' => now(),
+            'last_send_error' => null,
+        ]);
+
+        return redirect()
+            ->route('monitoring-reports.show', [$customer, $monitoringReport])
+            ->with('status', 'Report inviato a '.$customer->email.'.');
     }
 }
