@@ -272,13 +272,14 @@ class UpdateZabbixMonitoringReport
     /**
      * Punteggio 0-100 dell'andamento generale (richiesto esplicitamente,
      * 18/09/2026: "fai un calcolo per capire che voto dare in generale
-     * all'andamento di quello che controlliamo") - media pesata di 4
-     * componenti, ciascuno già 0-100:
-     * - salute PC (50%): media dei punteggi 1-5 di ogni PC, normalizzata;
+     * all'andamento di quello che controlliamo", pesi poi corretti a
+     * "60 salute 20 copertura 10 rete") - media pesata di 4 componenti,
+     * ciascuno già 0-100:
+     * - salute PC (60%): media dei punteggi 1-5 di ogni PC, normalizzata;
      * - copertura (20%): quota di PC con un punteggio reale, non N/D;
-     * - rete (15%): quota di PC senza problemi di rete (verde/WiFi=100,
+     * - rete (10%): quota di PC senza problemi di rete (verde/WiFi=100,
      *   giallo=50, rosso=0);
-     * - logout forzati (15%): scende quanto più i logout forzati nel
+     * - logout forzati (10%): scende quanto più i logout forzati nel
      *   periodo si avvicinano/superano 1 a PC in media.
      *
      * @param  Collection<int, array<string, mixed>>  $pcs
@@ -303,7 +304,9 @@ class UpdateZabbixMonitoringReport
 
         $logoutHealth = max(0.0, 100 - min(100, ($forcedLogouts / $total) * 100));
 
-        $score = (0.5 * $pcHealth) + (0.2 * $coverage) + (0.15 * $network) + (0.15 * $logoutHealth);
+        // Pesi richiesti esplicitamente, 18/09/2026: "fai 60 salute 20
+        // copertura 10 rete" - il restante 10% resta ai logout forzati.
+        $score = (0.6 * $pcHealth) + (0.2 * $coverage) + (0.1 * $network) + (0.1 * $logoutHealth);
 
         return (int) max(0, min(100, round($score)));
     }
