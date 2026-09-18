@@ -688,13 +688,12 @@ class UpdateZabbixMonitoringReport
         $items = collect(data_get($pc, 'updates.items', []));
         $detail = $items->isEmpty()
             ? '<p>Non è stato rilevato alcun aggiornamento Windows in sospeso nella scansione più recente.</p>'
-            : '<table class="mini-table"><thead><tr><th>Aggiornamento</th><th>Gravità</th><th>KB</th></tr></thead><tbody>'.$items->map(function (array $update): string {
+            : '<table class="mini-table"><thead><tr><th>Aggiornamento</th><th>Gravità</th></tr></thead><tbody>'.$items->map(function (array $update): string {
                 $severityLabel = filled($update['severity'] ?? null) ? (string) $update['severity'] : 'Facoltativo';
                 $class = in_array(strtolower($severityLabel), ['critical', 'important'], true) ? 'cell-critical' : 'cell-warning';
 
                 return '<tr><td>'.e((string) ($update['title'] ?? 'Aggiornamento senza titolo')).'</td>'
-                    .'<td class="'.$class.'">'.e($severityLabel).'</td>'
-                    .'<td>'.e(filled($update['kb'] ?? null) ? 'KB'.$update['kb'] : '-').'</td></tr>';
+                    .'<td class="'.$class.'">'.e($severityLabel).'</td></tr>';
             })->implode('').'</tbody></table>';
 
         // Azione che varia con lo stato reale, non più un unico testo

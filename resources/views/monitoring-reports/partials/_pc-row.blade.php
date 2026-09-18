@@ -51,12 +51,7 @@
                     @foreach ($pendingUpdates as $update)
                         <li>
                             <p class="font-medium text-ink-800">{{ $update['title'] ?? 'Aggiornamento senza titolo' }}</p>
-                            <p class="text-ink-500">
-                                {{ $update['severity'] ?? 'Facoltativo' }}
-                                @if (filled($update['kb'] ?? null))
-                                    · KB{{ $update['kb'] }}
-                                @endif
-                            </p>
+                            <p class="text-ink-500">{{ $update['severity'] ?? 'Facoltativo' }}</p>
                         </li>
                     @endforeach
                 </ul>
