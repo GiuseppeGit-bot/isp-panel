@@ -687,6 +687,84 @@ class ZabbixApiServiceTest extends TestCase
         Http::assertNothingSent();
     }
 
+    /**
+     * Richiesto esplicitamente (18/09/2026: "facciamo il fattore media
+     * cpu e ram però che la prende Zabbix, non noi") - i trend che Zabbix
+     * conserva per gli item numerici (una riga per ora, avg/num), non i
+     * campioni grezzi ricalcolati a mano. Media pesata per numero di
+     * campioni per ogni item, poi per host.
+     */
+    public function test_find_average_cpu_ram_reads_zabbix_trends_not_raw_history(): void
+    {
+        $site = CustomerSite::factory()->create([
+            'zabbix_url' => 'http://zabbix.internal/api_jsonrpc.php',
+            'zabbix_host_group' => 'De Vivo s.r.l.',
+        ]);
+
+        Http::fake(fn ($request) => match (true) {
+            str_contains($request->body(), '"hostgroup.get"') => Http::response(['jsonrpc' => '2.0', 'result' => [['groupid' => '22']], 'id' => 1]),
+            str_contains($request->body(), '"host.get"') => Http::response(['jsonrpc' => '2.0', 'result' => [
+                ['hostid' => '101'],
+            ], 'id' => 1]),
+            str_contains($request->body(), '"item.get"') => Http::response(['jsonrpc' => '2.0', 'result' => [
+                ['itemid' => '501', 'hostid' => '101', 'key_' => 'system.cpu.util'],
+                ['itemid' => '502', 'hostid' => '101', 'key_' => 'vm.memory.util'],
+            ], 'id' => 1]),
+            str_contains($request->body(), '"trend.get"') => Http::response(['jsonrpc' => '2.0', 'result' => [
+                // CPU: 2 ore, 20% con 60 campioni e 40% con 30 campioni -> media pesata (20*60+40*30)/90 = 26,67 -> 26,7
+                ['itemid' => '501', 'value_avg' => '20', 'num' => '60'],
+                ['itemid' => '501', 'value_avg' => '40', 'num' => '30'],
+                // RAM: un'unica ora al 55%.
+                ['itemid' => '502', 'value_avg' => '55', 'num' => '10'],
+            ], 'id' => 1]),
+            default => Http::response(['jsonrpc' => '2.0', 'result' => [], 'id' => 1]),
+        });
+
+        $result = $this->service()->findAverageCpuRamForGroup(
+            $site,
+            Carbon::parse('2026-09-01'),
+            Carbon::parse('2026-09-30'),
+        );
+
+        $this->assertSame(26.7, $result['101']['cpu_used_percent']);
+        $this->assertSame(55.0, $result['101']['ram_used_percent']);
+    }
+
+    /**
+     * Quando il template espone solo la CPU come "idle" (system.cpu.util[,idle]),
+     * la media va invertita (100 - idle), come già per l'ultimo valore.
+     */
+    public function test_find_average_cpu_ram_inverts_idle_based_cpu_items(): void
+    {
+        $site = CustomerSite::factory()->create([
+            'zabbix_url' => 'http://zabbix.internal/api_jsonrpc.php',
+            'zabbix_host_group' => 'De Vivo s.r.l.',
+        ]);
+
+        Http::fake(fn ($request) => match (true) {
+            str_contains($request->body(), '"hostgroup.get"') => Http::response(['jsonrpc' => '2.0', 'result' => [['groupid' => '22']], 'id' => 1]),
+            str_contains($request->body(), '"host.get"') => Http::response(['jsonrpc' => '2.0', 'result' => [
+                ['hostid' => '101'],
+            ], 'id' => 1]),
+            str_contains($request->body(), '"item.get"') => Http::response(['jsonrpc' => '2.0', 'result' => [
+                ['itemid' => '501', 'hostid' => '101', 'key_' => 'system.cpu.util[,idle]'],
+            ], 'id' => 1]),
+            str_contains($request->body(), '"trend.get"') => Http::response(['jsonrpc' => '2.0', 'result' => [
+                ['itemid' => '501', 'value_avg' => '75', 'num' => '10'],
+            ], 'id' => 1]),
+            default => Http::response(['jsonrpc' => '2.0', 'result' => [], 'id' => 1]),
+        });
+
+        $result = $this->service()->findAverageCpuRamForGroup(
+            $site,
+            Carbon::parse('2026-09-01'),
+            Carbon::parse('2026-09-30'),
+        );
+
+        // 75% idle -> 25% usato, non 75%.
+        $this->assertSame(25.0, $result['101']['cpu_used_percent']);
+    }
+
     public function test_find_windows_system_events_for_group_reads_eventlog_history(): void
     {
         $site = CustomerSite::factory()->create([

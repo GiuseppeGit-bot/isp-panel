@@ -42,6 +42,10 @@ class ZabbixNativePcReportBuilder
             $systemEvents = collect($this->zabbix->findWindowsSystemEventsForGroup($site, $from, $to))
                 ->groupBy('Computer');
             $activityHours = $this->zabbix->findActivityHoursForGroup($site, $from, $to);
+            // Media REALE di CPU/RAM sul periodo (richiesto esplicitamente,
+            // 18/09/2026: "che la prende Zabbix, non noi") - dai trend che
+            // Zabbix stesso calcola, non dall'ultimo valore istantaneo.
+            $averageCpuRam = $this->zabbix->findAverageCpuRamForGroup($site, $from, $to);
 
             foreach ($hosts as $host) {
                 $hostname = (string) ($host['name'] ?: $host['host']);
@@ -50,6 +54,16 @@ class ZabbixNativePcReportBuilder
                     ->values();
                 $hostId = (string) ($host['hostid'] ?? '');
                 $metrics = $host['metrics'] ?? [];
+                // L'ultimo valore istantaneo resta come fallback quando
+                // Zabbix non ha (ancora) trend per questo host - mai
+                // sostituire un dato reale con null solo perché la media
+                // non è disponibile.
+                if (isset($averageCpuRam[$hostId]['cpu_used_percent'])) {
+                    $metrics['cpu_used_percent'] = $averageCpuRam[$hostId]['cpu_used_percent'];
+                }
+                if (isset($averageCpuRam[$hostId]['ram_used_percent'])) {
+                    $metrics['ram_used_percent'] = $averageCpuRam[$hostId]['ram_used_percent'];
+                }
                 $hasTelemetry = ! (bool) ($metrics['no_telemetry'] ?? false);
                 $updates = $this->updatesSummary($metrics);
                 $network = $this->networkSummary($metrics);

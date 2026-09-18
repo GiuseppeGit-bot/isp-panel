@@ -46,6 +46,7 @@ class ZabbixNativePcReportBuilderTest extends TestCase
         $zabbix->shouldReceive('findActivityHoursForGroup')->once()->andReturn([
             '101' => ['hours' => 42.5],
         ]);
+        $zabbix->shouldReceive('findAverageCpuRamForGroup')->once()->andReturn([]);
 
         $report = (new ZabbixNativePcReportBuilder($zabbix))->build(
             $customer->fresh('sites'),
@@ -62,6 +63,86 @@ class ZabbixNativePcReportBuilderTest extends TestCase
         $this->assertSame(1, $report['pcs'][0]['logouts']['forced_count']);
         $this->assertSame(0, $report['pcs'][0]['logouts']['voluntary_count']);
         $this->assertSame(5, $report['pcs'][0]['score']);
+    }
+
+    /**
+     * Richiesto esplicitamente (18/09/2026: "facciamo il fattore media
+     * cpu e ram però che la prende Zabbix, non noi") - la media reale del
+     * periodo (da trend.get, calcolata da Zabbix) sostituisce l'ultimo
+     * valore istantaneo quando disponibile.
+     */
+    public function test_average_cpu_and_ram_from_zabbix_trends_override_the_last_value(): void
+    {
+        $customer = Customer::factory()->create();
+        $site = CustomerSite::factory()->for($customer)->create([
+            'zabbix_url' => 'http://zabbix.internal/api_jsonrpc.php',
+            'zabbix_host_group' => 'Cliente',
+        ]);
+
+        $zabbix = Mockery::mock(ZabbixApiService::class);
+        $zabbix->shouldReceive('findAllHostsInGroup')->once()->andReturn([
+            [
+                'hostid' => '101',
+                'host' => 'PC-01',
+                'name' => 'PC-01',
+                'is_network_device' => false,
+                // Ultimo valore istantaneo: 90% - deve essere sostituito dalla media.
+                'metrics' => ['cpu_used_percent' => 90.0, 'ram_used_percent' => 95.0],
+            ],
+        ]);
+        $zabbix->shouldReceive('findWindowsSessionEventsForGroup')->once()->andReturn([]);
+        $zabbix->shouldReceive('findWindowsSystemEventsForGroup')->once()->andReturn([]);
+        $zabbix->shouldReceive('findActivityHoursForGroup')->once()->andReturn([]);
+        $zabbix->shouldReceive('findAverageCpuRamForGroup')->once()->andReturn([
+            '101' => ['cpu_used_percent' => 22.5, 'ram_used_percent' => 48.0],
+        ]);
+
+        $report = (new ZabbixNativePcReportBuilder($zabbix))->build(
+            $customer->fresh('sites'),
+            Carbon::parse('2026-09-01'),
+            Carbon::parse('2026-09-30'),
+        );
+
+        $this->assertSame(22.5, $report['pcs'][0]['raw']['metrics']['cpu_used_percent']);
+        $this->assertSame(48.0, $report['pcs'][0]['raw']['metrics']['ram_used_percent']);
+    }
+
+    /**
+     * Zabbix non ha ancora trend per questo host (es. item appena
+     * configurato) - l'ultimo valore istantaneo resta come fallback, non
+     * deve sparire solo perché la media non è disponibile.
+     */
+    public function test_last_value_cpu_ram_stays_when_no_zabbix_trend_is_available_yet(): void
+    {
+        $customer = Customer::factory()->create();
+        $site = CustomerSite::factory()->for($customer)->create([
+            'zabbix_url' => 'http://zabbix.internal/api_jsonrpc.php',
+            'zabbix_host_group' => 'Cliente',
+        ]);
+
+        $zabbix = Mockery::mock(ZabbixApiService::class);
+        $zabbix->shouldReceive('findAllHostsInGroup')->once()->andReturn([
+            [
+                'hostid' => '101',
+                'host' => 'PC-01',
+                'name' => 'PC-01',
+                'is_network_device' => false,
+                'metrics' => ['cpu_used_percent' => 12.0, 'ram_used_percent' => 33.0],
+            ],
+        ]);
+        $zabbix->shouldReceive('findWindowsSessionEventsForGroup')->once()->andReturn([]);
+        $zabbix->shouldReceive('findWindowsSystemEventsForGroup')->once()->andReturn([]);
+        $zabbix->shouldReceive('findActivityHoursForGroup')->once()->andReturn([]);
+        $zabbix->shouldReceive('findAverageCpuRamForGroup')->once()->andReturn([]);
+
+        $report = (new ZabbixNativePcReportBuilder($zabbix))->build(
+            $customer->fresh('sites'),
+            Carbon::parse('2026-09-01'),
+            Carbon::parse('2026-09-30'),
+        );
+
+        $this->assertSame(12.0, $report['pcs'][0]['raw']['metrics']['cpu_used_percent']);
+        $this->assertSame(33.0, $report['pcs'][0]['raw']['metrics']['ram_used_percent']);
     }
 
     /**
@@ -94,6 +175,7 @@ class ZabbixNativePcReportBuilderTest extends TestCase
         $zabbix->shouldReceive('findActivityHoursForGroup')->once()->andReturn([
             '101' => ['hours' => 2],
         ]);
+        $zabbix->shouldReceive('findAverageCpuRamForGroup')->once()->andReturn([]);
 
         $report = (new ZabbixNativePcReportBuilder($zabbix))->build(
             $customer->fresh('sites'),
@@ -139,6 +221,7 @@ class ZabbixNativePcReportBuilderTest extends TestCase
         $zabbix->shouldReceive('findWindowsSessionEventsForGroup')->once()->andReturn([]);
         $zabbix->shouldReceive('findWindowsSystemEventsForGroup')->once()->andReturn([]);
         $zabbix->shouldReceive('findActivityHoursForGroup')->once()->andReturn([]);
+        $zabbix->shouldReceive('findAverageCpuRamForGroup')->once()->andReturn([]);
 
         $report = (new ZabbixNativePcReportBuilder($zabbix))->build(
             $customer->fresh('sites'),
@@ -182,6 +265,7 @@ class ZabbixNativePcReportBuilderTest extends TestCase
         $zabbix->shouldReceive('findWindowsSessionEventsForGroup')->once()->andReturn([]);
         $zabbix->shouldReceive('findWindowsSystemEventsForGroup')->once()->andReturn([]);
         $zabbix->shouldReceive('findActivityHoursForGroup')->once()->andReturn([]);
+        $zabbix->shouldReceive('findAverageCpuRamForGroup')->once()->andReturn([]);
 
         $report = (new ZabbixNativePcReportBuilder($zabbix))->build(
             $customer->fresh('sites'),
@@ -230,6 +314,7 @@ class ZabbixNativePcReportBuilderTest extends TestCase
             ['Computer' => 'PC-NOTTE', 'Type' => 'boot', 'Time' => '2026-09-16T00:00:00+00:00', 'EventId' => 6005, 'Source' => 'EventLog'],
         ]);
         $zabbix->shouldReceive('findActivityHoursForGroup')->once()->andReturn([]);
+        $zabbix->shouldReceive('findAverageCpuRamForGroup')->once()->andReturn([]);
 
         $report = (new ZabbixNativePcReportBuilder($zabbix))->build(
             $customer->fresh('sites'),
@@ -269,6 +354,7 @@ class ZabbixNativePcReportBuilderTest extends TestCase
             ['Computer' => 'PC-LOGOUT', 'Type' => 'boot', 'Time' => '2026-09-16T00:00:00+00:00', 'EventId' => 6005, 'Source' => 'EventLog'],
         ]);
         $zabbix->shouldReceive('findActivityHoursForGroup')->once()->andReturn([]);
+        $zabbix->shouldReceive('findAverageCpuRamForGroup')->once()->andReturn([]);
 
         $report = (new ZabbixNativePcReportBuilder($zabbix))->build(
             $customer->fresh('sites'),
@@ -316,6 +402,7 @@ class ZabbixNativePcReportBuilderTest extends TestCase
                 ['started_at' => '2026-09-16T03:00:00+00:00', 'minutes' => 60],
             ]],
         ]);
+        $zabbix->shouldReceive('findAverageCpuRamForGroup')->once()->andReturn([]);
 
         $report = (new ZabbixNativePcReportBuilder($zabbix))->build(
             $customer->fresh('sites'),
@@ -359,6 +446,7 @@ class ZabbixNativePcReportBuilderTest extends TestCase
             ['Computer' => 'PC-ITEM-NUOVO', 'Type' => 'boot', 'Time' => '2026-09-17T08:00:00+00:00', 'EventId' => 6005, 'Source' => 'EventLog'],
         ]);
         $zabbix->shouldReceive('findActivityHoursForGroup')->once()->andReturn([]);
+        $zabbix->shouldReceive('findAverageCpuRamForGroup')->once()->andReturn([]);
 
         $report = (new ZabbixNativePcReportBuilder($zabbix))->build(
             $customer->fresh('sites'),
@@ -402,6 +490,7 @@ class ZabbixNativePcReportBuilderTest extends TestCase
         $zabbix->shouldReceive('findActivityHoursForGroup')->once()->andReturn([
             '101' => ['hours' => 700.0, 'intervals' => []],
         ]);
+        $zabbix->shouldReceive('findAverageCpuRamForGroup')->once()->andReturn([]);
 
         $report = (new ZabbixNativePcReportBuilder($zabbix))->build(
             $customer->fresh('sites'),
@@ -455,6 +544,7 @@ class ZabbixNativePcReportBuilderTest extends TestCase
         ]);
         $zabbix->shouldReceive('findWindowsSystemEventsForGroup')->once()->andReturn([]);
         $zabbix->shouldReceive('findActivityHoursForGroup')->once()->andReturn([]);
+        $zabbix->shouldReceive('findAverageCpuRamForGroup')->once()->andReturn([]);
 
         $report = (new ZabbixNativePcReportBuilder($zabbix))->build(
             $customer->fresh('sites'),
@@ -497,6 +587,7 @@ class ZabbixNativePcReportBuilderTest extends TestCase
             ['Computer' => 'PC-PAUSE', 'Type' => 'sleep', 'Time' => '2026-09-17T18:00:00+00:00', 'EventId' => 42, 'Source' => 'Microsoft-Windows-Kernel-Power'],
         ]);
         $zabbix->shouldReceive('findActivityHoursForGroup')->once()->andReturn([]);
+        $zabbix->shouldReceive('findAverageCpuRamForGroup')->once()->andReturn([]);
 
         $report = (new ZabbixNativePcReportBuilder($zabbix))->build(
             $customer->fresh('sites'),
@@ -532,6 +623,7 @@ class ZabbixNativePcReportBuilderTest extends TestCase
         ]);
         $zabbix->shouldReceive('findWindowsSystemEventsForGroup')->once()->andReturn([]);
         $zabbix->shouldReceive('findActivityHoursForGroup')->once()->andReturn([]);
+        $zabbix->shouldReceive('findAverageCpuRamForGroup')->once()->andReturn([]);
 
         $report = (new ZabbixNativePcReportBuilder($zabbix))->build(
             $customer->fresh('sites'),
@@ -571,6 +663,7 @@ class ZabbixNativePcReportBuilderTest extends TestCase
         ]);
         $zabbix->shouldReceive('findWindowsSystemEventsForGroup')->once()->andReturn([]);
         $zabbix->shouldReceive('findActivityHoursForGroup')->once()->andReturn([]);
+        $zabbix->shouldReceive('findAverageCpuRamForGroup')->once()->andReturn([]);
 
         $report = (new ZabbixNativePcReportBuilder($zabbix))->build(
             $customer->fresh('sites'),
@@ -607,6 +700,7 @@ class ZabbixNativePcReportBuilderTest extends TestCase
             ['Computer' => 'PC-UFFICIO', 'Type' => 'shutdown', 'Time' => '2026-09-17T18:00:00+00:00', 'EventId' => 6006, 'Source' => 'EventLog'],
         ]);
         $zabbix->shouldReceive('findActivityHoursForGroup')->once()->andReturn([]);
+        $zabbix->shouldReceive('findAverageCpuRamForGroup')->once()->andReturn([]);
 
         $report = (new ZabbixNativePcReportBuilder($zabbix))->build(
             $customer->fresh('sites'),
@@ -657,6 +751,7 @@ class ZabbixNativePcReportBuilderTest extends TestCase
         $zabbix->shouldReceive('findWindowsSessionEventsForGroup')->once()->andReturn([]);
         $zabbix->shouldReceive('findWindowsSystemEventsForGroup')->once()->andReturn([]);
         $zabbix->shouldReceive('findActivityHoursForGroup')->once()->andReturn([]);
+        $zabbix->shouldReceive('findAverageCpuRamForGroup')->once()->andReturn([]);
 
         $report = (new ZabbixNativePcReportBuilder($zabbix))->build(
             $customer->fresh('sites'),
@@ -691,6 +786,7 @@ class ZabbixNativePcReportBuilderTest extends TestCase
         $zabbix->shouldReceive('findActivityHoursForGroup')->once()->andReturn([
             '101' => ['hours' => 373.8, 'intervals' => []],
         ]);
+        $zabbix->shouldReceive('findAverageCpuRamForGroup')->once()->andReturn([]);
 
         $report = (new ZabbixNativePcReportBuilder($zabbix))->build(
             $customer->fresh('sites'),
@@ -747,6 +843,7 @@ class ZabbixNativePcReportBuilderTest extends TestCase
         $zabbix->shouldReceive('findWindowsSessionEventsForGroup')->once()->andReturn([]);
         $zabbix->shouldReceive('findWindowsSystemEventsForGroup')->once()->andReturn([]);
         $zabbix->shouldReceive('findActivityHoursForGroup')->once()->andReturn([]);
+        $zabbix->shouldReceive('findAverageCpuRamForGroup')->once()->andReturn([]);
 
         $report = (new ZabbixNativePcReportBuilder($zabbix))->build(
             $customer->fresh('sites'),
@@ -800,6 +897,7 @@ class ZabbixNativePcReportBuilderTest extends TestCase
             ['Computer' => 'PC-GIORNI', 'Type' => 'boot', 'Time' => '2026-09-03T17:00:00+00:00', 'EventId' => 6005, 'Source' => 'EventLog'],
         ]);
         $zabbix->shouldReceive('findActivityHoursForGroup')->once()->andReturn([]);
+        $zabbix->shouldReceive('findAverageCpuRamForGroup')->once()->andReturn([]);
 
         $report = (new ZabbixNativePcReportBuilder($zabbix))->build(
             $customer->fresh('sites'),
@@ -842,6 +940,7 @@ class ZabbixNativePcReportBuilderTest extends TestCase
             ['Computer' => 'PC-MESE-IN-CORSO', 'Type' => 'boot', 'Time' => '2026-09-01T00:00:00+00:00', 'EventId' => 6005, 'Source' => 'EventLog'],
         ]);
         $zabbix->shouldReceive('findActivityHoursForGroup')->once()->andReturn([]);
+        $zabbix->shouldReceive('findAverageCpuRamForGroup')->once()->andReturn([]);
 
         $report = (new ZabbixNativePcReportBuilder($zabbix))->build(
             $customer->fresh('sites'),

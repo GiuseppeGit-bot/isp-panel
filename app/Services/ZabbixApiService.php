@@ -461,6 +461,142 @@ class ZabbixApiService
     }
 
     /**
+     * Media REALE di CPU/RAM del periodo per ogni host del gruppo -
+     * richiesto esplicitamente (18/09/2026: "facciamo il fattore media
+     * cpu e ram però che la prende Zabbix, non noi") - letta dai "trend"
+     * che Zabbix stesso calcola e conserva per gli item numerici (una
+     * riga per ora con avg/min/max/num campioni, indipendentemente da
+     * quanto spesso l'agente invia il valore) via trend.get, non
+     * ricalcolata a mano dai campioni grezzi. Richiede che l'item abbia
+     * lo storico "Trend" abilitato (non "Non conservare") - un item senza
+     * trend configurato viene semplicemente escluso, non stimato.
+     *
+     * @return array<string, array{cpu_used_percent: float|null, ram_used_percent: float|null}> hostid Zabbix => medie
+     */
+    public function findAverageCpuRamForGroup(CustomerSite $site, CarbonInterface $from, CarbonInterface $to): array
+    {
+        if (! $site->zabbix_url || ! $site->zabbix_host_group) {
+            return [];
+        }
+
+        try {
+            $groupId = $this->findGroupId($site, $site->zabbix_host_group);
+            if ($groupId === null) {
+                return [];
+            }
+
+            $hosts = $this->call($site, 'host.get', [
+                'output' => ['hostid'],
+                'groupids' => [$groupId],
+            ]) ?? [];
+            if ($hosts === []) {
+                return [];
+            }
+            $hostIds = array_column($hosts, 'hostid');
+
+            // Solo item numerici (0 = float, 3 = intero senza segno) - i
+            // trend non esistono per gli item di tipo Log/Testo/Carattere
+            // usati dagli eventlog[] altrove in questo file.
+            $items = $this->call($site, 'item.get', [
+                'output' => ['itemid', 'hostid', 'key_'],
+                'hostids' => $hostIds,
+                'search' => ['key_' => ['system.cpu.util', 'vm.memory.util', 'vm.memory.size[']],
+                'searchByAny' => true,
+                'searchWildcardsEnabled' => true,
+                'filter' => ['status' => 0, 'value_type' => [0, 3]],
+            ]) ?? [];
+            if ($items === []) {
+                return [];
+            }
+
+            // Un solo item per host/metrica: quando il template espone sia
+            // la chiave "diretta" (già in percentuale) sia quella
+            // "calcolata a mano" (es. system.cpu.util[,idle], da
+            // invertire), preferiamo sempre la diretta - stessa priorità
+            // già usata in findMetricsForHostId() per l'ultimo valore.
+            $cpuItemByHost = [];
+            $cpuInvertByHost = [];
+            $ramItemByHost = [];
+            foreach ($items as $item) {
+                $hostId = (string) $item['hostid'];
+                $key = strtolower((string) $item['key_']);
+
+                if ($key === 'system.cpu.util') {
+                    $cpuItemByHost[$hostId] = (string) $item['itemid'];
+                    $cpuInvertByHost[$hostId] = false;
+                } elseif (str_starts_with($key, 'system.cpu.util[') && ! isset($cpuItemByHost[$hostId])) {
+                    $cpuItemByHost[$hostId] = (string) $item['itemid'];
+                    $cpuInvertByHost[$hostId] = str_contains($key, 'idle');
+                } elseif ($key === 'vm.memory.util') {
+                    $ramItemByHost[$hostId] = (string) $item['itemid'];
+                } elseif (str_starts_with($key, 'vm.memory.size[pused') && ! isset($ramItemByHost[$hostId])) {
+                    $ramItemByHost[$hostId] = (string) $item['itemid'];
+                }
+            }
+
+            $hostIdByItemId = [];
+            foreach ($cpuItemByHost as $hostId => $itemId) {
+                $hostIdByItemId[$itemId] = ['host_id' => $hostId, 'metric' => 'cpu'];
+            }
+            foreach ($ramItemByHost as $hostId => $itemId) {
+                $hostIdByItemId[$itemId] = ['host_id' => $hostId, 'metric' => 'ram'];
+            }
+            if ($hostIdByItemId === []) {
+                return [];
+            }
+
+            $trends = $this->call($site, 'trend.get', [
+                'output' => ['itemid', 'value_avg', 'num'],
+                'itemids' => array_keys($hostIdByItemId),
+                'time_from' => $from->clone()->startOfDay()->timestamp,
+                'time_till' => $to->clone()->endOfDay()->timestamp,
+            ]) ?? [];
+
+            // Media pesata per numero di campioni di ogni riga oraria (un
+            // trend con 60 campioni in quell'ora conta più di uno con 2) -
+            // non una semplice media delle medie orarie.
+            $weightedSum = [];
+            $weightTotal = [];
+            foreach ($trends as $trend) {
+                $itemId = (string) ($trend['itemid'] ?? '');
+                $num = (int) ($trend['num'] ?? 0);
+                $avg = (float) ($trend['value_avg'] ?? 0);
+                if ($num <= 0 || ! isset($hostIdByItemId[$itemId])) {
+                    continue;
+                }
+
+                $weightedSum[$itemId] = ($weightedSum[$itemId] ?? 0) + ($avg * $num);
+                $weightTotal[$itemId] = ($weightTotal[$itemId] ?? 0) + $num;
+            }
+
+            $result = [];
+            foreach ($hostIdByItemId as $itemId => $context) {
+                if (! isset($weightTotal[$itemId])) {
+                    continue;
+                }
+
+                $average = $weightedSum[$itemId] / $weightTotal[$itemId];
+                if ($context['metric'] === 'cpu' && ($cpuInvertByHost[$context['host_id']] ?? false)) {
+                    $average = 100 - $average;
+                }
+
+                $hostId = $context['host_id'];
+                $result[$hostId] ??= ['cpu_used_percent' => null, 'ram_used_percent' => null];
+                $result[$hostId][$context['metric'] === 'cpu' ? 'cpu_used_percent' : 'ram_used_percent'] = round($average, 1);
+            }
+
+            return $result;
+        } catch (Throwable $exception) {
+            Log::warning('Zabbix non raggiungibile per la media CPU/RAM del gruppo.', [
+                'customer_site_id' => $site->id,
+                'error' => $exception->getMessage(),
+            ]);
+
+            return [];
+        }
+    }
+
+    /**
      * Periodi di inattività REALE (mouse/tastiera fermi) per ogni host del
      * gruppo, dal trigger Zabbix "Inattività prolungata" (item
      * wifire.idle.seconds, script get-idle-seconds.ps1 via UserParameter -
