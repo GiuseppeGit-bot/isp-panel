@@ -173,7 +173,7 @@ class UpdateZabbixMonitoringReportTest extends TestCase
         $this->assertSame(2, substr_count($report->html, '<th>Logout</th>'));
         // Il punteggio reale (4) resta visibile anche se il PC e' "parziale".
         $this->assertStringContainsString('data-wf-popup-id="wf-incomplete-0-score">4<', $report->html);
-        $this->assertStringContainsString('2 volontari', $report->html);
+        $this->assertStringContainsString('2 da utente', $report->html);
         $this->assertStringContainsString('Dati parziali', $report->html);
     }
 
@@ -296,16 +296,16 @@ class UpdateZabbixMonitoringReportTest extends TestCase
         )->fresh();
 
         $this->assertStringContainsString('Velocità massima scheda:</strong> 1,0 Gbps', $report->html);
-        $this->assertStringContainsString('Non risulta necessaria alcuna azione in base ai dati della scansione più recente.', $report->html);
+        $this->assertStringContainsString('In base ai dati della scansione più recente non emergono interventi specifici da pianificare.', $report->html);
         $this->assertStringContainsString('Se la scheda supporta velocità superiori, verificare cavo, porta o switch.', $report->html);
         $this->assertStringContainsString('Verificare urgentemente cavo, porta e switch: la velocità rilevata è molto sotto lo standard.', $report->html);
     }
 
     /**
      * Stesso bug del popup rete, ma per gli aggiornamenti Windows -
-     * l'azione deve dire "nessuna azione necessaria" su un PC già
-     * aggiornato, non lo stesso invito a installare i critici mostrato
-     * anche quando non ce ne sono.
+     * l'azione deve restare prudenziale su un PC già aggiornato, non lo
+     * stesso invito a installare i critici mostrato anche quando non ce
+     * ne sono.
      */
     public function test_the_updates_popup_action_varies_with_the_pending_updates_status(): void
     {
@@ -333,8 +333,43 @@ class UpdateZabbixMonitoringReportTest extends TestCase
             Carbon::parse('2026-09-30'),
         )->fresh();
 
-        $this->assertStringContainsString('Non risulta necessaria alcuna azione: non è stato rilevato alcun aggiornamento in sospeso nella scansione più recente.', $report->html);
+        $this->assertStringContainsString('In base alla scansione più recente non emergono aggiornamenti in sospeso da pianificare.', $report->html);
         $this->assertStringNotContainsString('installare al più presto gli aggiornamenti critici', $report->html);
+    }
+
+    public function test_the_report_uses_prudential_wording_and_mentions_sampled_monitoring_data(): void
+    {
+        $customer = Customer::factory()->create();
+
+        $builder = Mockery::mock(ZabbixNativePcReportBuilder::class);
+        $builder->shouldReceive('build')->once()->andReturn([
+            'period' => ['from' => '2026-09-01', 'to' => '2026-09-30'],
+            'totals' => ['pcs' => 1, 'forced_logouts' => 0, 'voluntary_logouts' => 0],
+            'pcs' => [[
+                'technical_hostname' => 'PC-PRUDENZA',
+                'score' => 5,
+                'updates' => ['status' => 'green'],
+                'network' => ['status' => 'green', 'negotiated_speed' => '1,0 Gbps', 'detail' => null],
+                'active_unlocked_hours' => 8.0,
+                'active_unlocked_hours_daily' => [],
+                'logouts' => ['forced_count' => 0, 'voluntary_count' => 0, 'items' => []],
+                'raw' => ['metrics' => [], 'activity' => null],
+            ]],
+        ]);
+
+        $report = (new UpdateZabbixMonitoringReport($builder))->execute(
+            $customer,
+            Carbon::parse('2026-09-01'),
+            Carbon::parse('2026-09-30'),
+        )->fresh();
+
+        $this->assertStringContainsString('Senza evidenze critiche', $report->html);
+        $this->assertStringContainsString('campioni raccolti dal monitoraggio', $report->html);
+        $this->assertStringContainsString('non su una rilevazione continua di tutte le 24 ore', $report->html);
+        $this->assertStringContainsString('Nei dati della scansione più recente non emergono evidenze di anomalia di rete; la valutazione resta limitata ai campioni ricevuti.', $report->html);
+        $this->assertStringNotContainsString('Non risulta alcuna anomalia', $report->html);
+        $this->assertStringNotContainsString('Non risulta necessaria alcuna azione', $report->html);
+        $this->assertStringNotContainsString('Regolari', $report->html);
     }
 
     /**
@@ -343,7 +378,7 @@ class UpdateZabbixMonitoringReportTest extends TestCase
      * poi sotto il riepilogo... poi una sintesi... poi il disclaimer") -
      * il corpo dell'email è un riepilogo breve DIVERSO dal report
      * completo: punteggio 0-100, lo stesso riquadro PC monitorati/
-     * Normale/Buono/Critico/N/D, una sintesi testuale e un disclaimer -
+     * le categorie prudenziali, una sintesi testuale e un disclaimer -
      * mai la tabella PC per PC (quella resta solo nello ZIP allegato).
      */
     public function test_the_email_summary_shows_a_health_score_the_pc_counts_a_synthesis_and_a_disclaimer(): void
@@ -392,15 +427,16 @@ class UpdateZabbixMonitoringReportTest extends TestCase
         $this->assertStringNotContainsString('PC-OK', $summary);
         $this->assertStringNotContainsString('PC-CRITICO', $summary);
         $this->assertStringNotContainsString('health-table', $summary);
-        // Lo stesso riquadro PC monitorati/Normale/Buono/Critico/N/D -
+        // Lo stesso riquadro PC monitorati/categorie prudenziali -
         // stile solo inline (mai un blocco <style>, eliminato da molti
         // client email), quindi valore ed etichetta finiscono in <div>
         // separati invece delle classi CSS usate prima.
         $this->assertStringContainsString('>2</div>', $summary);
         $this->assertStringContainsString('>PC monitorati</div>', $summary);
-        $this->assertStringContainsString('>Normale</div>', $summary);
-        $this->assertStringContainsString('>Buono</div>', $summary);
-        $this->assertStringContainsString('>Critico</div>', $summary);
+        $this->assertStringContainsString('>Senza evidenze critiche</div>', $summary);
+        $this->assertStringContainsString('>Da monitorare</div>', $summary);
+        $this->assertStringContainsString('>Da verificare</div>', $summary);
+        $this->assertStringContainsString('campioni raccolti dal monitoraggio', $summary);
         $this->assertStringNotContainsString('<style>', $summary);
         // Nome del prodotto (richiesto esplicitamente, 18/09/2026:
         // "rendiamoli più accattivanti come una cosa seria").

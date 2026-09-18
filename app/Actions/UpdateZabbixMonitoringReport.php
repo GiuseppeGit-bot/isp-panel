@@ -142,16 +142,16 @@ class UpdateZabbixMonitoringReport
             .'<div class="wf-head"><div><h2 class="wf-title">Riepilogo PC</h2><hr class="wf-rule"></div><span class="wf-eyebrow">Composizione tecnica del parco monitorato</span></div>'
             .'<div class="summary-grid">'
             .'<div class="summary-card summary-blue"><strong>'.e((string) $total).'</strong><span>PC monitorati</span></div>'
-            .'<div class="summary-card summary-green"><strong>'.e((string) $normal).'</strong><span>Normale</span></div>'
-            .'<div class="summary-card summary-yellow"><strong>'.e((string) $good).'</strong><span>Buono</span></div>'
-            .'<div class="summary-card summary-red"><strong>'.e((string) $critical).'</strong><span>Critico</span></div>'
-            .'<div class="summary-card summary-gray"><strong>'.e((string) $unknown).'</strong><span>N/D</span></div>'
+            .'<div class="summary-card summary-green"><strong>'.e((string) $normal).'</strong><span>Senza evidenze critiche</span></div>'
+            .'<div class="summary-card summary-yellow"><strong>'.e((string) $good).'</strong><span>Da monitorare</span></div>'
+            .'<div class="summary-card summary-red"><strong>'.e((string) $critical).'</strong><span>Da verificare</span></div>'
+            .'<div class="summary-card summary-gray"><strong>'.e((string) $unknown).'</strong><span>Dati insufficienti</span></div>'
             .'</div>'
-            .'<section class="status-panel"><h2 class="wf-title">Stato dei PC</h2><hr class="wf-rule"><div class="legend"><span><i style="background:#1aa34a"></i>Normale ('.e((string) $normal).')</span><span><i style="background:#f2ad00"></i>Buono ('.e((string) $good).')</span><span><i style="background:#b91c1c"></i>Critico ('.e((string) $critical).')</span><span><i style="background:#d8dde8"></i>N/D ('.e((string) $unknown).')</span><span>Totale: '.e((string) $total).' PC</span></div><div class="pie-wrap"><div class="pie"></div></div></section>'
+            .'<section class="status-panel"><h2 class="wf-title">Stato dei PC</h2><hr class="wf-rule"><div class="legend"><span><i style="background:#1aa34a"></i>Senza evidenze critiche ('.e((string) $normal).')</span><span><i style="background:#f2ad00"></i>Da monitorare ('.e((string) $good).')</span><span><i style="background:#b91c1c"></i>Da verificare ('.e((string) $critical).')</span><span><i style="background:#d8dde8"></i>Dati insufficienti ('.e((string) $unknown).')</span><span>Totale: '.e((string) $total).' PC</span></div><p class="health-summary">Nota: le valutazioni sono basate sui dati disponibili e sui campioni raccolti dal monitoraggio, non su una rilevazione continua di tutte le 24 ore.</p><div class="pie-wrap"><div class="pie"></div></div></section>'
             .'<div class="detail-head"><h2 class="wf-title">Dettagli tecnici</h2><span class="wf-eyebrow">Approfondimento operativo</span></div><hr class="wf-rule">'
             .'<p class="health-title">• Salute PC ('.e((string) $total).')</p>'
-            .'<p class="health-summary">'.e((string) $total).' PC totali · '.e((string) $toVerify).' da verificare · '.e((string) $toMonitor).' da monitorare · '.e((string) $regular).' regolari</p>'
-            .'<div class="filters"><input type="text" placeholder="Cerca per nome, stato, note..."><span class="pill active">Tutti</span><span class="pill">Da verificare</span><span class="pill">Da monitorare</span><span class="pill">Regolari</span><span class="pill">Dati non disponibili</span><span class="pill">Con note attive</span><span class="pill">Rete sotto 1 Gbps</span></div>'
+            .'<p class="health-summary">'.e((string) $total).' PC totali · '.e((string) $toVerify).' da verificare · '.e((string) $toMonitor).' da monitorare · '.e((string) $regular).' senza evidenze critiche nei dati raccolti</p>'
+            .'<div class="filters"><input type="text" placeholder="Cerca per nome, stato, note..."><span class="pill active">Tutti</span><span class="pill">Da verificare</span><span class="pill">Da monitorare</span><span class="pill">Senza evidenze critiche</span><span class="pill">Dati non disponibili</span><span class="pill">Con note attive</span><span class="pill">Rete sotto 1 Gbps</span></div>'
             .'<div class="table-scroll"><table class="health-table"><thead><tr><th>Nome PC</th><th>Punteggio</th><th>Aggiornamenti</th><th>Velocita rete</th><th>Ore acceso e sbloccato</th><th>Logout</th></tr></thead><tbody>'
             .$rows
             .'</tbody></table></div>'.$incompleteTable
@@ -226,11 +226,12 @@ class UpdateZabbixMonitoringReport
             .'<div style="font-size:11px;font-weight:700;letter-spacing:.05em;text-transform:uppercase;color:#8a93ab;margin-bottom:10px;">Riepilogo PC</div>'
             .'<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0"><tr>'
             .$summaryCard('#eaf1fb', '#00509d', (string) $total, 'PC monitorati')
-            .$summaryCard('#e7f6ed', '#0e5c36', (string) $normal, 'Normale')
-            .$summaryCard('#fff3d6', '#946000', (string) $good, 'Buono')
-            .$summaryCard('#fde3e0', '#a01818', (string) $critical, 'Critico')
-            .$summaryCard('#ecf0f6', '#33466b', (string) $unknown, 'N/D')
+            .$summaryCard('#e7f6ed', '#0e5c36', (string) $normal, 'Senza evidenze critiche')
+            .$summaryCard('#fff3d6', '#946000', (string) $good, 'Da monitorare')
+            .$summaryCard('#fde3e0', '#a01818', (string) $critical, 'Da verificare')
+            .$summaryCard('#ecf0f6', '#33466b', (string) $unknown, 'Dati insufficienti')
             .'</tr></table>'
+            .'<div style="font-size:10px;line-height:1.5;color:#6b7890;margin-top:10px;">Le valutazioni sono basate sui dati disponibili e sui campioni raccolti dal monitoraggio, non su una rilevazione continua di tutte le 24 ore.</div>'
             .'</td></tr>'
 
             // Sintesi.
@@ -317,19 +318,19 @@ class UpdateZabbixMonitoringReport
     private function healthScoreBand(int $score): array
     {
         return match (true) {
-            $score >= 80 => ['#e7f6ed', '#0e5c36', 'Punteggio salute digitale - Ottimo'],
+            $score >= 80 => ['#e7f6ed', '#0e5c36', 'Punteggio salute digitale - senza evidenze critiche'],
             $score >= 50 => ['#fff3d6', '#946000', 'Punteggio salute digitale - Da monitorare'],
-            default => ['#fde3e0', '#a01818', 'Punteggio salute digitale - Critico'],
+            default => ['#fde3e0', '#a01818', 'Punteggio salute digitale - da verificare'],
         };
     }
 
     private function healthSynthesis(int $total, int $normal, int $good, int $critical, int $unknown, int $forcedLogouts, int $score): string
     {
         if ($total === 0) {
-            return 'Nessun PC monitorato in questo periodo: non è disponibile una valutazione.';
+            return 'Non sono disponibili PC monitorati in questo periodo: non è disponibile una valutazione.';
         }
 
-        $synthesis = "Su {$total} PC monitorati, {$normal} risultano regolari e {$good} da monitorare.";
+        $synthesis = "Su {$total} PC monitorati, {$normal} non mostrano evidenze critiche nei dati raccolti e {$good} sono da monitorare.";
 
         if ($critical > 0) {
             $synthesis .= " {$critical} ".($critical === 1 ? 'PC richiede' : 'PC richiedono').' una verifica prioritaria.';
@@ -351,8 +352,8 @@ class UpdateZabbixMonitoringReport
         $synthesis .= $score < 50
             ? ' Si segnalano criticità da verificare: consultare il dettaglio tecnico allegato.'
             : ($critical > 0
-                ? ' Non risultano criticità diffuse nei dati raccolti, ma si consiglia di verificare i PC segnalati.'
-                : ' Non risultano criticità rilevanti nei dati raccolti nel periodo.');
+                ? ' Nei dati raccolti non emergono criticità diffuse, ma si consiglia di verificare i PC segnalati.'
+                : ' Nei dati raccolti non emergono evidenze di criticità rilevanti nel periodo.');
 
         return $synthesis;
     }
@@ -541,7 +542,7 @@ class UpdateZabbixMonitoringReport
         $score = isset($pc['score']) ? (int) $pc['score'] : null;
         $status = match (true) {
             $score === null => ['Dato non disponibile', 'cell-muted'],
-            $score >= 5 => ['Regolare', 'cell-ok'],
+            $score >= 5 => ['Senza evidenze critiche', 'cell-ok'],
             $score >= 3 => ['Da monitorare', 'cell-warning'],
             default => ['Da verificare', 'cell-critical'],
         };
@@ -551,7 +552,7 @@ class UpdateZabbixMonitoringReport
         $cpu = $this->metricPercent($pc, 'cpu_used_percent');
 
         return '<div id="'.e($id).'" class="wf-template" data-wf-title="Punteggio PC" data-wf-status="'.e($status[0]).'" data-wf-severity="'.e($this->severityFromClass($status[1])).'">'
-            .'<p>Il punteggio nasce dai parametri tecnici raccolti durante il monitoraggio: stato rete, logout forzati, ore effettive, CPU, RAM e disco.</p>'
+            .'<p>Il punteggio nasce dai parametri tecnici disponibili nel monitoraggio: stato rete, logout forzati, ore rilevate, CPU, RAM e disco.</p>'
             .'<table class="mini-table"><thead><tr><th>Parametro</th><th>Valore</th><th>Esito</th></tr></thead><tbody>'
             .$this->metricRow('CPU media', $cpu, $this->higherIsWorseClass($cpu))
             .$this->metricRow('RAM media', $ram, $this->higherIsWorseClass($ram))
@@ -582,8 +583,8 @@ class UpdateZabbixMonitoringReport
                 .'<td>'.e($day['last_access'] ?? '-').'</td>'
                 .'<td class="cell-ok">'.e(number_format((float) $day['hours'], 1, ',', '')).' h</td></tr>')->implode('');
 
-        return '<div id="'.e($id).'" class="wf-template" data-wf-title="Ore accensione · '.e($name).'" data-wf-status="Regolare" data-wf-severity="ok">'
-            .'<p>Indica per quante ore la postazione risulta davvero usata in ciascun giorno del periodo analizzato, esclusi sospensione, blocco schermo e logout.</p>'
+        return '<div id="'.e($id).'" class="wf-template" data-wf-title="Ore accensione · '.e($name).'" data-wf-status="Senza evidenze critiche" data-wf-severity="ok">'
+            .'<p>Indica le ore di utilizzo ricostruite dai dati disponibili per ciascun giorno del periodo analizzato; il valore dipende dai campioni e dagli eventi ricevuti dal monitoraggio.</p>'
             .'<table class="mini-table"><thead><tr><th>Giorno</th><th>Accesso</th><th>Ultimo</th><th>Ore</th></tr></thead><tbody>'
             .$rows
             .'</tbody></table>'
@@ -602,7 +603,7 @@ class UpdateZabbixMonitoringReport
         $detail = data_get($pc, 'network.detail');
 
         if (! filled($detail)) {
-            $detail = 'Non risulta alcuna anomalia di rete nei dati della scansione più recente.';
+            $detail = 'Nei dati della scansione più recente non emergono evidenze di anomalia di rete; la valutazione resta limitata ai campioni ricevuti.';
         }
 
         // Severità reale dello stato (richiesto esplicitamente,
@@ -622,8 +623,8 @@ class UpdateZabbixMonitoringReport
         $action = match ($status) {
             'red' => 'Verificare urgentemente cavo, porta e switch: la velocità rilevata è molto sotto lo standard.',
             'yellow' => 'Se la scheda supporta velocità superiori, verificare cavo, porta o switch.',
-            'blue' => 'Non risulta necessaria alcuna azione: collegamento WiFi, non confrontabile con le soglie di un cavo.',
-            'green' => 'Non risulta necessaria alcuna azione in base ai dati della scansione più recente.',
+            'blue' => 'Collegamento WiFi: non confrontabile con le soglie di un cavo; valutare solo se sono presenti segnalazioni operative.',
+            'green' => 'In base ai dati della scansione più recente non emergono interventi specifici da pianificare.',
             default => 'Dato non ancora disponibile per questo PC.',
         };
 
@@ -651,19 +652,19 @@ class UpdateZabbixMonitoringReport
         $voluntary = (int) data_get($pc, 'logouts.voluntary_count', 0);
         $items = collect(data_get($pc, 'logouts.items', []));
         $detail = $items->isEmpty()
-            ? '<p>Non risulta alcun orario di logout per il periodo selezionato.</p>'
+            ? '<p>Nei dati disponibili non sono presenti orari di logout per il periodo selezionato.</p>'
             : '<table class="mini-table"><thead><tr><th>Giorno</th><th>Ora</th><th>Tipo</th></tr></thead><tbody>'.$items->map(function (array $logout): string {
                 $time = filled($logout['time'] ?? null) ? Carbon::parse($logout['time']) : null;
-                $type = ($logout['type'] ?? null) === 'forced' ? 'Forzato da WiFire' : 'Volontario';
+                $type = ($logout['type'] ?? null) === 'forced' ? 'Forzato da WiFire' : 'Da utente';
                 $class = ($logout['type'] ?? null) === 'forced' ? 'cell-critical' : 'cell-ok';
 
                 return '<tr><td>'.e($time?->format('d/m/Y') ?? 'N/D').'</td><td>'.e($time?->format('H:i') ?? 'N/D').'</td><td class="'.$class.'">'.e($type).'</td></tr>';
             })->implode('').'</tbody></table>';
 
         return '<div id="'.e($id).'" class="wf-template" data-wf-title="Logout" data-wf-status="'.e($this->logoutLabel($pc)).'" data-wf-severity="'.($forced > 0 ? 'critical' : 'ok').'">'
-            .'<p>Rosso = logout forzato da WiFire. Verde = logout volontario dell’utente.</p>'
+            .'<p>Rosso = logout forzato da WiFire. Verde = logout da utente, secondo gli eventi disponibili.</p>'
             .$detail
-            .'<p><strong>Totale:</strong> '.e("{$forced} forzati / {$voluntary} volontari").'</p>'
+            .'<p><strong>Totale:</strong> '.e("{$forced} forzati / {$voluntary} da utente").'</p>'
             .'</div>';
     }
 
@@ -687,7 +688,7 @@ class UpdateZabbixMonitoringReport
         };
         $items = collect(data_get($pc, 'updates.items', []));
         $detail = $items->isEmpty()
-            ? '<p>Non è stato rilevato alcun aggiornamento Windows in sospeso nella scansione più recente.</p>'
+            ? '<p>Nella scansione più recente non sono emersi aggiornamenti Windows in sospeso.</p>'
             : '<table class="mini-table"><thead><tr><th>Aggiornamento</th><th>Gravità</th></tr></thead><tbody>'.$items->map(function (array $update): string {
                 $severityLabel = filled($update['severity'] ?? null) ? (string) $update['severity'] : 'Facoltativo';
                 $class = in_array(strtolower($severityLabel), ['critical', 'important'], true) ? 'cell-critical' : 'cell-warning';
@@ -701,7 +702,7 @@ class UpdateZabbixMonitoringReport
         // esplicitamente, 18/09/2026: "in azione spiega sempre la stessa
         // cosa e non va per niente bene").
         $action = match ($status) {
-            'green' => 'Non risulta necessaria alcuna azione: non è stato rilevato alcun aggiornamento in sospeso nella scansione più recente.',
+            'green' => 'In base alla scansione più recente non emergono aggiornamenti in sospeso da pianificare.',
             'orange' => 'Solo facoltativi: possono attendere, ma è consigliato installarli quando possibile.',
             'red' => 'Installare al più presto gli aggiornamenti critici/importanti; i facoltativi possono attendere.',
             default => 'Dato non ancora disponibile per questo PC.',
@@ -721,7 +722,7 @@ class UpdateZabbixMonitoringReport
         $forced = (int) data_get($pc, 'logouts.forced_count', 0);
         $voluntary = (int) data_get($pc, 'logouts.voluntary_count', 0);
 
-        return "{$forced} forzati / {$voluntary} volontari";
+        return "{$forced} forzati / {$voluntary} da utente";
     }
 
     private function insightPopover(): string
@@ -845,7 +846,7 @@ class UpdateZabbixMonitoringReport
         'Tutti': 'all',
         'Da verificare': 'critical',
         'Da monitorare': 'warning',
-        'Regolari': 'ok',
+        'Senza evidenze critiche': 'ok',
         'Dati non disponibili': 'unavailable',
         'Con note attive': 'notes',
         'Rete sotto 1 Gbps': 'slow-network'
@@ -973,9 +974,9 @@ HTML;
     private function metricRow(string $label, string $value, string $class): string
     {
         $result = match ($class) {
-            'cell-critical' => 'Critico',
+            'cell-critical' => 'Da verificare',
             'cell-warning' => 'Da monitorare',
-            'cell-ok' => 'Regolare',
+            'cell-ok' => 'Senza evidenze critiche',
             default => 'N/D',
         };
 

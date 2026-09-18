@@ -107,7 +107,7 @@
             <span class="wf-badge {{ $forcedLogoutCount > 0 ? 'bg-critical-50 text-critical-700' : 'bg-success-50 text-success-700' }}">
                 {{ $forcedLogoutCount }} forzati
             </span>
-            <span class="wf-badge bg-ink-100 text-ink-700">{{ $voluntaryLogoutCount }} volontari</span>
+            <span class="wf-badge bg-ink-100 text-ink-700">{{ $voluntaryLogoutCount }} da utente</span>
             @if (count(data_get($pc, 'logouts.items', [])) > 0)
                 <button type="button" @click="open = ! open" class="text-xs font-medium text-brand-600 hover:underline">
                     Dettagli
@@ -123,7 +123,7 @@
                                 {{ \Illuminate\Support\Carbon::parse($logout['time'])->format('d/m/Y H:i') }}
                             </span>
                             <span class="{{ $logout['type'] === 'forced' ? 'font-semibold text-critical-700' : 'text-success-700' }}">
-                                {{ $logout['type'] === 'forced' ? 'Forzato' : 'Volontario' }}
+                                {{ $logout['type'] === 'forced' ? 'Forzato' : 'Da utente' }}
                             </span>
                         </li>
                     @endforeach

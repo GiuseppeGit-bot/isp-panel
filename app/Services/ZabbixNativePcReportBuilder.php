@@ -283,7 +283,7 @@ class ZabbixNativePcReportBuilder
             return [
                 'status' => 'unknown',
                 'pending_count' => 0,
-                'detail' => 'Nessun dato sugli aggiornamenti Windows ricevuto per questo PC.',
+                'detail' => 'Dato sugli aggiornamenti Windows non disponibile per questo PC.',
                 'items' => [],
             ];
         }
@@ -305,9 +305,9 @@ class ZabbixNativePcReportBuilder
         // dato è sempre relativo all'ultima scansione ricevuta, non una
         // garanzia sullo stato reale del PC in questo istante.
         $detail = match (true) {
-            $pending === [] => 'Nessun aggiornamento risultato in sospeso nella scansione più recente.',
+            $pending === [] => 'Nella scansione più recente non sono emersi aggiornamenti Windows in sospeso.',
             $hasCritical => count($pending).' aggiornamento/i risultati in sospeso nella scansione più recente, almeno uno critico/importante.',
-            default => count($pending).' aggiornamento/i facoltativo/i risultati in sospeso nella scansione più recente (nessuno critico).',
+            default => count($pending).' aggiornamento/i facoltativo/i risultati in sospeso nella scansione più recente; non emergono aggiornamenti critici nei dati ricevuti.',
         };
 
         return [
