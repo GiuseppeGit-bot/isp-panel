@@ -34,7 +34,7 @@ class MonitoringReportMailTest extends TestCase
             'html' => '<div class="wf-report"><h2>Riepilogo PC</h2></div>',
         ]);
 
-        $attachments = (new MonitoringReportMail($report))->attachments();
+        $attachments = (new MonitoringReportMail($report, '<div>riepilogo</div>'))->attachments();
         $attachment = $attachments[0];
 
         $this->assertCount(1, $attachments);
@@ -54,7 +54,7 @@ class MonitoringReportMailTest extends TestCase
             'html' => '<div class="wf-report"><h2>Riepilogo PC</h2><p>PC-01</p></div>',
         ]);
 
-        $attachments = (new MonitoringReportMail($report))->attachments();
+        $attachments = (new MonitoringReportMail($report, '<div>riepilogo</div>'))->attachments();
         $this->assertCount(1, $attachments);
 
         $zipBytes = $attachments[0]->attachWith(fn () => null, fn (\Closure $data): string => $data());

@@ -15,7 +15,7 @@ class MonitoringReportMail extends Mailable
 {
     use Queueable, SerializesModels;
 
-    public function __construct(public readonly MonitoringReport $report) {}
+    public function __construct(public readonly MonitoringReport $report, public readonly string $summaryHtml) {}
 
     public function envelope(): Envelope
     {
@@ -24,9 +24,13 @@ class MonitoringReportMail extends Mailable
         );
     }
 
+    // Corpo dell'email = solo il riepilogo esecutivo (richiesto
+    // esplicitamente, 18/09/2026: "nell'email mettiamo un html diverso") -
+    // il report completo PC per PC resta nello ZIP allegato, non nel
+    // corpo del messaggio.
     public function content(): Content
     {
-        return new Content(htmlString: (string) $this->report->html);
+        return new Content(htmlString: $this->summaryHtml);
     }
 
     /**

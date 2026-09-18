@@ -8,6 +8,7 @@ use App\Models\User;
 use App\Services\ZabbixNativePcReportBuilder;
 use Carbon\CarbonInterface;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\HtmlString;
 
@@ -64,11 +65,7 @@ class UpdateZabbixMonitoringReport
     private function html(array $snapshot): HtmlString
     {
         $pcs = collect($snapshot['pcs']);
-        $total = $pcs->count();
-        $normal = $pcs->filter(fn (array $pc): bool => (int) ($pc['score'] ?? 0) >= 5)->count();
-        $good = $pcs->filter(fn (array $pc): bool => (int) ($pc['score'] ?? 0) >= 3 && (int) ($pc['score'] ?? 0) < 5)->count();
-        $critical = $pcs->filter(fn (array $pc): bool => (int) ($pc['score'] ?? 0) > 0 && (int) ($pc['score'] ?? 0) < 3)->count();
-        $unknown = $pcs->filter(fn (array $pc): bool => ! isset($pc['score']))->count();
+        ['total' => $total, 'normal' => $normal, 'good' => $good, 'critical' => $critical, 'unknown' => $unknown] = $this->pcStatusCounts($pcs);
         $regular = $normal;
         $toMonitor = $good;
         $toVerify = $critical;
@@ -144,6 +141,155 @@ class UpdateZabbixMonitoringReport
             .$rows
             .'</tbody></table></div>'.$incompleteTable.$popupHtml.$this->insightPopover().$this->insightScript().'</div>',
         );
+    }
+
+    /**
+     * Corpo dell'email, DIVERSO dal report completo (richiesto
+     * esplicitamente, 18/09/2026: "nell'email mettiamo un html
+     * diverso... la tabella PC per PC" resta solo nello ZIP allegato e
+     * nell'anteprima nel gestionale) - un riepilogo esecutivo breve:
+     * punteggio di sintesi 0-100, lo stesso riquadro "PC monitorati/
+     * Normale/Buono/Critico/N/D" già presente nel report, un paragrafo
+     * di sintesi generato dai dati reali, e un disclaimer in fondo.
+     */
+    public function emailSummaryHtml(MonitoringReport $report): HtmlString
+    {
+        $pcs = collect(data_get($report->content, 'pcs', []));
+        ['total' => $total, 'normal' => $normal, 'good' => $good, 'critical' => $critical, 'unknown' => $unknown] = $this->pcStatusCounts($pcs);
+        $forcedLogouts = (int) $pcs->sum(fn (array $pc): int => (int) data_get($pc, 'logouts.forced_count', 0));
+        $score = $this->healthScore($pcs, $total, $forcedLogouts);
+        [$scoreBg, $scoreText, $scoreLabel] = $this->healthScoreBand($score);
+        $synthesis = $this->healthSynthesis($total, $normal, $good, $critical, $unknown, $forcedLogouts, $score);
+
+        return new HtmlString(
+            '<style>'
+            .'.wf-summary-mail{font-family:Arial,sans-serif;color:#06163a;background:#fff;padding:24px 30px;max-width:620px}'
+            .'.wf-summary-mail h2{margin:0 0 12px;color:#00509d;font-size:20px}'
+            .'.wf-summary-mail .wf-rule{border:0;border-top:1px solid #dce5f2;margin:8px 0 18px}'
+            .'.wf-score-card{border:1px solid #d6e2f2;border-radius:10px;padding:22px 16px;text-align:center;margin-bottom:24px;background:'.$scoreBg.'}'
+            .'.wf-score-card strong{display:block;font-size:38px;line-height:1;color:'.$scoreText.'}'
+            .'.wf-score-card .wf-score-label{display:block;margin-top:8px;font-size:12px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:'.$scoreText.'}'
+            .'.wf-score-card .wf-score-sub{margin:8px auto 0;max-width:420px;font-size:11px;font-style:italic;color:#4a6082}'
+            .'.summary-grid{display:grid;grid-template-columns:repeat(5,1fr);gap:6px;margin:14px 0 22px}'
+            .'.summary-card{border-radius:6px;padding:12px 10px;text-align:center;font-weight:700}'
+            .'.summary-card strong{display:block;font-size:24px;line-height:1;color:#00509d}'
+            .'.summary-card span{display:block;margin-top:6px;font-size:10px;text-transform:uppercase;letter-spacing:.04em}'
+            .'.summary-blue{background:#eaf1fb}.summary-green{background:#e7f6ed}.summary-yellow{background:#fff3d6}.summary-red{background:#fde3e0}.summary-gray{background:#ecf0f6}'
+            .'.wf-synthesis{font-size:13px;line-height:1.6;color:#173b67}'
+            .'.wf-mail-disclaimer{margin-top:28px;font-size:9px;line-height:1.5;color:#e3e7ed}'
+            .'</style>'
+            .'<div class="wf-summary-mail">'
+            .'<h2>Riepilogo PC - '.e($report->period_start->format('m/Y')).'</h2><hr class="wf-rule">'
+            .'<div class="wf-score-card">'
+            .'<strong>'.e((string) $score).'/100</strong>'
+            .'<span class="wf-score-label">'.e($scoreLabel).'</span>'
+            .'<p class="wf-score-sub">Media pesata di salute dei PC monitorati, copertura dei dati, qualità di rete e logout forzati registrati nel periodo.</p>'
+            .'</div>'
+            .'<div class="summary-grid">'
+            .'<div class="summary-card summary-blue"><strong>'.e((string) $total).'</strong><span>PC monitorati</span></div>'
+            .'<div class="summary-card summary-green"><strong>'.e((string) $normal).'</strong><span>Normale</span></div>'
+            .'<div class="summary-card summary-yellow"><strong>'.e((string) $good).'</strong><span>Buono</span></div>'
+            .'<div class="summary-card summary-red"><strong>'.e((string) $critical).'</strong><span>Critico</span></div>'
+            .'<div class="summary-card summary-gray"><strong>'.e((string) $unknown).'</strong><span>N/D</span></div>'
+            .'</div>'
+            .'<p class="wf-synthesis">'.e($synthesis).'</p>'
+            .'<p class="wf-mail-disclaimer">Il punteggio e la sintesi qui sopra sono generati automaticamente dai dati raccolti durante il monitoraggio periodico e hanno scopo puramente informativo: non costituiscono una diagnosi tecnica né sostituiscono una verifica diretta da parte del team WiFire. Il dettaglio tecnico completo, PC per PC, è disponibile nell\'allegato.</p>'
+            .'</div>',
+        );
+    }
+
+    /**
+     * @return array{total: int, normal: int, good: int, critical: int, unknown: int}
+     */
+    private function pcStatusCounts(Collection $pcs): array
+    {
+        return [
+            'total' => $pcs->count(),
+            'normal' => $pcs->filter(fn (array $pc): bool => (int) ($pc['score'] ?? 0) >= 5)->count(),
+            'good' => $pcs->filter(fn (array $pc): bool => (int) ($pc['score'] ?? 0) >= 3 && (int) ($pc['score'] ?? 0) < 5)->count(),
+            'critical' => $pcs->filter(fn (array $pc): bool => (int) ($pc['score'] ?? 0) > 0 && (int) ($pc['score'] ?? 0) < 3)->count(),
+            'unknown' => $pcs->filter(fn (array $pc): bool => ! isset($pc['score']))->count(),
+        ];
+    }
+
+    /**
+     * Punteggio 0-100 dell'andamento generale (richiesto esplicitamente,
+     * 18/09/2026: "fai un calcolo per capire che voto dare in generale
+     * all'andamento di quello che controlliamo") - media pesata di 4
+     * componenti, ciascuno già 0-100:
+     * - salute PC (50%): media dei punteggi 1-5 di ogni PC, normalizzata;
+     * - copertura (20%): quota di PC con un punteggio reale, non N/D;
+     * - rete (15%): quota di PC senza problemi di rete (verde/WiFi=100,
+     *   giallo=50, rosso=0);
+     * - logout forzati (15%): scende quanto più i logout forzati nel
+     *   periodo si avvicinano/superano 1 a PC in media.
+     *
+     * @param  Collection<int, array<string, mixed>>  $pcs
+     */
+    private function healthScore(Collection $pcs, int $total, int $forcedLogouts): int
+    {
+        if ($total === 0) {
+            return 0;
+        }
+
+        $scored = $pcs->filter(fn (array $pc): bool => isset($pc['score']));
+        $pcHealth = $scored->isEmpty() ? 0.0 : $scored->avg(fn (array $pc): float => ((int) $pc['score']) / 5 * 100);
+        $coverage = ($scored->count() / $total) * 100;
+
+        $networked = $pcs->filter(fn (array $pc): bool => in_array(data_get($pc, 'network.status'), ['green', 'yellow', 'red', 'blue'], true));
+        $network = $networked->isEmpty() ? 100.0 : $networked->avg(fn (array $pc): float => match (data_get($pc, 'network.status')) {
+            'green', 'blue' => 100.0,
+            'yellow' => 50.0,
+            'red' => 0.0,
+            default => 100.0,
+        });
+
+        $logoutHealth = max(0.0, 100 - min(100, ($forcedLogouts / $total) * 100));
+
+        $score = (0.5 * $pcHealth) + (0.2 * $coverage) + (0.15 * $network) + (0.15 * $logoutHealth);
+
+        return (int) max(0, min(100, round($score)));
+    }
+
+    /**
+     * @return array{0: string, 1: string, 2: string} colore sfondo, colore testo, etichetta
+     */
+    private function healthScoreBand(int $score): array
+    {
+        return match (true) {
+            $score >= 80 => ['#e7f6ed', '#0e5c36', 'Punteggio salute digitale - Ottimo'],
+            $score >= 50 => ['#fff3d6', '#946000', 'Punteggio salute digitale - Da monitorare'],
+            default => ['#fde3e0', '#a01818', 'Punteggio salute digitale - Critico'],
+        };
+    }
+
+    private function healthSynthesis(int $total, int $normal, int $good, int $critical, int $unknown, int $forcedLogouts, int $score): string
+    {
+        if ($total === 0) {
+            return 'Nessun PC monitorato in questo periodo: non è disponibile una valutazione.';
+        }
+
+        $synthesis = "Su {$total} PC monitorati, {$normal} risultano regolari e {$good} da monitorare.";
+
+        if ($critical > 0) {
+            $synthesis .= " {$critical} ".($critical === 1 ? 'PC richiede' : 'PC richiedono').' una verifica prioritaria.';
+        }
+
+        if ($unknown > 0) {
+            $synthesis .= " {$unknown} ".($unknown === 1 ? 'PC non ha' : 'PC non hanno').' fornito dati sufficienti per una valutazione completa.';
+        }
+
+        if ($forcedLogouts > 0) {
+            $synthesis .= " Nel periodo sono stati registrati {$forcedLogouts} ".($forcedLogouts === 1 ? 'logout forzato' : 'logout forzati').' per inattività prolungata.';
+        }
+
+        $synthesis .= $score < 50
+            ? ' Si segnalano criticità da verificare: consultare il dettaglio tecnico allegato.'
+            : ($critical > 0
+                ? ' Nessuna criticità diffusa, ma si consiglia di verificare i PC segnalati.'
+                : ' Non risultano criticità gravi da segnalare nel periodo.');
+
+        return $synthesis;
     }
 
     private function slicePercent(int $value, int $total): string

@@ -88,7 +88,7 @@ class MonitoringReportsController extends Controller
             ->with('status', 'Report approvato.');
     }
 
-    public function send(Customer $customer, MonitoringReport $monitoringReport, Request $request, MonitoringReportArchiver $archiver): RedirectResponse
+    public function send(Customer $customer, MonitoringReport $monitoringReport, Request $request, MonitoringReportArchiver $archiver, UpdateZabbixMonitoringReport $updateReport): RedirectResponse
     {
         abort_unless($monitoringReport->customer_id === $customer->id, 404);
 
@@ -124,7 +124,8 @@ class MonitoringReportsController extends Controller
         }
 
         try {
-            Mail::to($recipients)->send(new MonitoringReportMail($monitoringReport));
+            $summaryHtml = (string) $updateReport->emailSummaryHtml($monitoringReport);
+            Mail::to($recipients)->send(new MonitoringReportMail($monitoringReport, $summaryHtml));
         } catch (\Throwable $e) {
             $monitoringReport->update(['last_send_error' => $e->getMessage()]);
 

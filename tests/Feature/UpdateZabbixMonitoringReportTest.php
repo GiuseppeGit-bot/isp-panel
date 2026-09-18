@@ -336,4 +336,74 @@ class UpdateZabbixMonitoringReportTest extends TestCase
         $this->assertStringContainsString('Nessuna azione necessaria: nessun aggiornamento in sospeso.', $report->html);
         $this->assertStringNotContainsString('installare al più presto gli aggiornamenti critici', $report->html);
     }
+
+    /**
+     * Richiesto esplicitamente (18/09/2026: "nell'email mettiamo un html
+     * diverso... fai un calcolo per capire che voto dare in generale...
+     * poi sotto il riepilogo... poi una sintesi... poi il disclaimer") -
+     * il corpo dell'email è un riepilogo breve DIVERSO dal report
+     * completo: punteggio 0-100, lo stesso riquadro PC monitorati/
+     * Normale/Buono/Critico/N/D, una sintesi testuale e un disclaimer -
+     * mai la tabella PC per PC (quella resta solo nello ZIP allegato).
+     */
+    public function test_the_email_summary_shows_a_health_score_the_pc_counts_a_synthesis_and_a_disclaimer(): void
+    {
+        $customer = Customer::factory()->create();
+
+        $builder = Mockery::mock(ZabbixNativePcReportBuilder::class);
+        $builder->shouldReceive('build')->once()->andReturn([
+            'period' => ['from' => '2026-09-01', 'to' => '2026-09-30'],
+            'totals' => ['pcs' => 2, 'forced_logouts' => 1, 'voluntary_logouts' => 0],
+            'pcs' => [
+                [
+                    'technical_hostname' => 'PC-OK',
+                    'score' => 5,
+                    'updates' => ['status' => 'green'],
+                    'network' => ['status' => 'green', 'negotiated_speed' => '1,0 Gbps'],
+                    'active_unlocked_hours' => 10.0,
+                    'active_unlocked_hours_daily' => [],
+                    'logouts' => ['forced_count' => 0, 'voluntary_count' => 0, 'items' => []],
+                    'raw' => ['metrics' => [], 'activity' => null],
+                ],
+                [
+                    'technical_hostname' => 'PC-CRITICO',
+                    'score' => 1,
+                    'updates' => ['status' => 'red'],
+                    'network' => ['status' => 'red', 'negotiated_speed' => '10 Mbps'],
+                    'active_unlocked_hours' => 3.0,
+                    'active_unlocked_hours_daily' => [],
+                    'logouts' => ['forced_count' => 1, 'voluntary_count' => 0, 'items' => []],
+                    'raw' => ['metrics' => [], 'activity' => null],
+                ],
+            ],
+        ]);
+
+        $action = new UpdateZabbixMonitoringReport($builder);
+        $report = $action->execute(
+            $customer,
+            Carbon::parse('2026-09-01'),
+            Carbon::parse('2026-09-30'),
+        )->fresh();
+
+        $summary = (string) $action->emailSummaryHtml($report);
+
+        // Punteggio presente e nel range 0-100, PC per PC MAI nel corpo.
+        $this->assertMatchesRegularExpression('/\d{1,3}\/100/', $summary);
+        $this->assertStringNotContainsString('PC-OK', $summary);
+        $this->assertStringNotContainsString('PC-CRITICO', $summary);
+        $this->assertStringNotContainsString('health-table', $summary);
+        // Lo stesso riquadro PC monitorati/Normale/Buono/Critico/N/D.
+        $this->assertStringContainsString('PC monitorati', $summary);
+        $this->assertStringContainsString('<strong>2</strong><span>PC monitorati</span>', $summary);
+        $this->assertStringContainsString('<strong>1</strong><span>Normale</span>', $summary);
+        $this->assertStringContainsString('<strong>0</strong><span>Buono</span>', $summary);
+        $this->assertStringContainsString('<strong>1</strong><span>Critico</span>', $summary);
+        // Sintesi con i numeri reali e i logout forzati registrati.
+        $this->assertStringContainsString('Su 2 PC monitorati', $summary);
+        $this->assertStringContainsString('1 logout forzato', $summary);
+        $this->assertStringContainsString('richiede una verifica prioritaria', $summary);
+        // Disclaimer piccolo e chiaramente marcato come tale.
+        $this->assertStringContainsString('wf-mail-disclaimer', $summary);
+        $this->assertStringContainsString('scopo puramente informativo', $summary);
+    }
 }
