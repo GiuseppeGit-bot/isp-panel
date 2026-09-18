@@ -608,7 +608,7 @@ class ZabbixNativePcReportBuilder
      *
      * @param  iterable<array<string, mixed>>  $events
      * @param  array<string, mixed>|null  $activity
-     * @return list<array{date: string, hours: float}>
+     * @return list<array{date: string, hours: float, first_access: string|null, last_access: string|null}>
      */
     private function dailyActiveUnlockedHours(iterable $events, ?array $activity, CarbonInterface $from, CarbonInterface $to): array
     {
@@ -647,11 +647,60 @@ class ZabbixNativePcReportBuilder
             $awayMinutes = $this->minutesOverlapping($awayIntervals, $dayStart, $dayEnd);
             $hours = round(max(0, ($observedMinutes - $awayMinutes) / 60), 1);
 
-            $days[] = ['date' => $cursor->toDateString(), 'hours' => $hours];
+            $days[] = [
+                'date' => $cursor->toDateString(),
+                'hours' => $hours,
+                'first_access' => $this->firstAccessTime($events, $dayStart, $dayEnd),
+                'last_access' => $this->lastAccessTime($events, $dayStart, $dayEnd),
+            ];
             $cursor->addDay();
         }
 
         return $days;
+    }
+
+    /**
+     * Primo accesso reale della giornata (richiesto esplicitamente,
+     * 18/09/2026: "mi devi aggiungere... accesso il 1 della giornata") -
+     * il primo evento che segna "l'utente è tornato a usare il PC"
+     * (login, sblocco, avvio, ripresa da sospensione), non un orario
+     * stimato. Null se quel giorno non è arrivato nessun evento del
+     * genere.
+     *
+     * @param  list<array<string, mixed>>  $events
+     */
+    private function firstAccessTime(array $events, Carbon $dayStart, Carbon $dayEnd): ?string
+    {
+        // Solo login/sblocco: un avvio (boot) o una ripresa da sospensione
+        // (resume) non provano che un utente sia davvero tornato al PC in
+        // quel momento (può restare acceso alla schermata di accesso per
+        // ore) - un vero "accesso" richiede l'azione umana.
+        $time = collect($events)
+            ->filter(fn (array $event): bool => in_array($event['Type'], ['login', 'unlock'], true))
+            ->map(fn (array $event): Carbon => Carbon::parse($event['Time']))
+            ->filter(fn (Carbon $time): bool => $time->greaterThanOrEqualTo($dayStart) && $time->lessThan($dayEnd))
+            ->min();
+
+        return $time?->format('H:i');
+    }
+
+    /**
+     * Ultimo accesso reale della giornata (richiesto esplicitamente,
+     * 18/09/2026: "e l'ultimo della giornata") - l'ultimo evento che
+     * segna "l'utente ha smesso di usare il PC" (blocco, logout,
+     * spegnimento, sospensione) in quel giorno specifico.
+     *
+     * @param  list<array<string, mixed>>  $events
+     */
+    private function lastAccessTime(array $events, Carbon $dayStart, Carbon $dayEnd): ?string
+    {
+        $time = collect($events)
+            ->filter(fn (array $event): bool => in_array($event['Type'], ['lock', 'logout', 'shutdown', 'unexpected_shutdown', 'sleep'], true))
+            ->map(fn (array $event): Carbon => Carbon::parse($event['Time']))
+            ->filter(fn (Carbon $time): bool => $time->greaterThanOrEqualTo($dayStart) && $time->lessThan($dayEnd))
+            ->max();
+
+        return $time?->format('H:i');
     }
 
     /**

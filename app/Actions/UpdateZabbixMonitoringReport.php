@@ -349,15 +349,21 @@ class UpdateZabbixMonitoringReport
         // quel giorno") - una riga per ogni giorno reale del periodo, non
         // più una singola stima "giorni ~ media".
         $daily = collect(data_get($pc, 'active_unlocked_hours_daily', []));
+        // Primo/ultimo accesso della giornata (richiesto esplicitamente,
+        // 18/09/2026: "accesso il 1 della giornata e l'ultimo della
+        // giornata") - orari reali (login/sblocco più presto, blocco/
+        // logout più tardi), non stimati.
         $rows = $daily->isEmpty()
-            ? '<tr><td colspan="2">Dato non disponibile</td></tr>'
+            ? '<tr><td colspan="4">Dato non disponibile</td></tr>'
             : $daily->map(fn (array $day): string => '<tr><td>'.e(Carbon::parse($day['date'])->format('d/m/Y')).'</td>'
+                .'<td>'.e($day['first_access'] ?? '-').'</td>'
+                .'<td>'.e($day['last_access'] ?? '-').'</td>'
                 .'<td class="cell-ok">'.e(number_format((float) $day['hours'], 1, ',', '')).' h</td></tr>')->implode('');
 
         return '<div id="'.e($id).'" class="wf-template" data-wf-title="Ore accensione · '.e($name).'" data-wf-status="Regolare" data-wf-severity="ok">'
             .'<strong>• Ore accensione · '.e($name).'</strong><br><span class="wf-badge-mini cell-ok">Regolare</span>'
             .'<p>Indica per quante ore la postazione risulta davvero usata in ciascun giorno del periodo analizzato, esclusi sospensione, blocco schermo e logout.</p>'
-            .'<table class="mini-table"><thead><tr><th>Giorno</th><th>Ore</th></tr></thead><tbody>'
+            .'<table class="mini-table"><thead><tr><th>Giorno</th><th>Accesso</th><th>Ultimo</th><th>Ore</th></tr></thead><tbody>'
             .$rows
             .'</tbody></table>'
             .'<p><strong>Azione:</strong> un giorno con un valore molto alto o molto basso rispetto agli altri puo meritare una verifica.</p>'

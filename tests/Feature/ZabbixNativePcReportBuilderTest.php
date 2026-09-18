@@ -1008,6 +1008,53 @@ class ZabbixNativePcReportBuilderTest extends TestCase
     }
 
     /**
+     * Richiesto esplicitamente (18/09/2026: "in ore accesso mi devi
+     * aggiungere la colonna accesso il 1 della giornata e l'ultimo della
+     * giornata") - per ogni giorno, il primo evento reale che segna
+     * "l'utente è tornato al PC" (login/sblocco/avvio/ripresa) e
+     * l'ultimo che segna "ha smesso" (blocco/logout/spegnimento/
+     * sospensione), orari reali, non stimati.
+     */
+    public function test_active_unlocked_hours_daily_reports_first_and_last_access_of_each_day(): void
+    {
+        $customer = Customer::factory()->create();
+        $site = CustomerSite::factory()->for($customer)->create([
+            'zabbix_url' => 'http://zabbix.internal/api_jsonrpc.php',
+            'zabbix_host_group' => 'Cliente',
+        ]);
+
+        $zabbix = Mockery::mock(ZabbixApiService::class);
+        $zabbix->shouldReceive('findAllHostsInGroup')->once()->andReturn([
+            ['hostid' => '101', 'host' => 'PC-ORARI', 'name' => 'PC-ORARI', 'is_network_device' => false, 'metrics' => []],
+        ]);
+        $zabbix->shouldReceive('findWindowsSessionEventsForGroup')->once()->andReturn([
+            ['Computer' => 'PC-ORARI', 'Type' => 'login', 'Time' => '2026-09-01T08:30:00+00:00', 'EventId' => 4624, 'Source' => 'Security', 'Channel' => 'security', 'User' => 'mario'],
+            ['Computer' => 'PC-ORARI', 'Type' => 'lock', 'Time' => '2026-09-01T12:00:00+00:00', 'EventId' => 4800, 'Source' => 'Security', 'Channel' => 'security', 'User' => 'mario'],
+            ['Computer' => 'PC-ORARI', 'Type' => 'unlock', 'Time' => '2026-09-01T13:00:00+00:00', 'EventId' => 4801, 'Source' => 'Security', 'Channel' => 'security', 'User' => 'mario'],
+            ['Computer' => 'PC-ORARI', 'Type' => 'logout', 'Time' => '2026-09-01T17:45:00+00:00', 'EventId' => 4647, 'Source' => 'Security', 'Channel' => 'security', 'User' => 'mario'],
+        ]);
+        $zabbix->shouldReceive('findWindowsSystemEventsForGroup')->once()->andReturn([
+            ['Computer' => 'PC-ORARI', 'Type' => 'boot', 'Time' => '2026-09-01T00:00:00+00:00', 'EventId' => 6005, 'Source' => 'EventLog'],
+        ]);
+        $zabbix->shouldReceive('findActivityHoursForGroup')->once()->andReturn([]);
+        $zabbix->shouldReceive('findAverageCpuRamForGroup')->once()->andReturn([]);
+
+        $report = (new ZabbixNativePcReportBuilder($zabbix))->build(
+            $customer->fresh('sites'),
+            Carbon::parse('2026-09-01'),
+            Carbon::parse('2026-09-01'),
+        );
+
+        $day = collect($report['pcs'][0]['active_unlocked_hours_daily'])->firstWhere('date', '2026-09-01');
+
+        // Primo accesso = login delle 08:30 (non lo sblocco delle 13:00,
+        // arrivato dopo). Ultimo = logout delle 17:45 (non il blocco
+        // delle 12:00, seguito da un rientro).
+        $this->assertSame('08:30', $day['first_access']);
+        $this->assertSame('17:45', $day['last_access']);
+    }
+
+    /**
      * Bug reale corretto il 17/09/2026 (caso reale: un report del mese in
      * corso mostrava "24,0h" per il 23/09 con oggi 17/09) - nessun giorno
      * futuro rispetto a "adesso" può comparire nel dettaglio, anche se il

@@ -83,11 +83,13 @@
             <p class="mt-1 text-xs text-warning-700">{{ $hours['hint'] }}</p>
         @endif
         @if (count($dailyHours) > 0)
-            <div x-show="hoursOpen" x-cloak class="mt-2 max-h-64 max-w-xs overflow-y-auto rounded-xl border border-ink-100 bg-ink-50/70 p-3">
+            <div x-show="hoursOpen" x-cloak class="mt-2 max-h-64 max-w-sm overflow-y-auto rounded-xl border border-ink-100 bg-ink-50/70 p-3">
                 <table class="w-full text-xs">
                     <thead>
                         <tr class="text-ink-500">
                             <th class="pb-1 text-left font-medium">Giorno</th>
+                            <th class="pb-1 text-right font-medium">Accesso</th>
+                            <th class="pb-1 text-right font-medium">Ultimo</th>
                             <th class="pb-1 text-right font-medium">Ore</th>
                         </tr>
                     </thead>
@@ -95,6 +97,8 @@
                         @foreach ($dailyHours as $day)
                             <tr>
                                 <td class="py-1 text-ink-700">{{ \Illuminate\Support\Carbon::parse($day['date'])->format('d/m/Y') }}</td>
+                                <td class="py-1 text-right text-ink-700">{{ $day['first_access'] ?? '-' }}</td>
+                                <td class="py-1 text-right text-ink-700">{{ $day['last_access'] ?? '-' }}</td>
                                 <td class="py-1 text-right font-medium text-ink-800">{{ $day['hours'] }} h</td>
                             </tr>
                         @endforeach
