@@ -176,4 +176,66 @@ class UpdateZabbixMonitoringReportTest extends TestCase
         $this->assertStringContainsString('2 volontari', $report->html);
         $this->assertStringContainsString('Dati parziali', $report->html);
     }
+
+    /**
+     * Richiesto esplicitamente (18/09/2026: "sistemiamo i filtri che non
+     * sono cliccabili" e ordinamento a 3 stati crescente/decrescente/
+     * normale su Punteggio/Velocita rete/Ore) - ogni riga porta gli
+     * attributi che il JS lato client usa per filtrare e ordinare, non
+     * derivati da un ricalcolo separato che potrebbe disallinearsi dal
+     * colore/testo mostrato.
+     */
+    public function test_pc_rows_carry_filter_and_sort_data_attributes(): void
+    {
+        $customer = Customer::factory()->create();
+
+        $builder = Mockery::mock(ZabbixNativePcReportBuilder::class);
+        $builder->shouldReceive('build')->once()->andReturn([
+            'period' => ['from' => '2026-09-01', 'to' => '2026-09-30'],
+            'totals' => ['pcs' => 2, 'forced_logouts' => 0, 'voluntary_logouts' => 0],
+            'pcs' => [
+                [
+                    'technical_hostname' => 'PC-VELOCE',
+                    'score' => 5,
+                    'updates' => ['status' => 'green'],
+                    'network' => ['status' => 'green', 'negotiated_speed' => '1,0 Gbps'],
+                    'active_unlocked_hours' => 12.5,
+                    'active_unlocked_hours_daily' => [],
+                    'logouts' => ['forced_count' => 0, 'voluntary_count' => 0, 'items' => []],
+                    'raw' => ['metrics' => [], 'activity' => null],
+                ],
+                [
+                    'technical_hostname' => 'PC-LENTO',
+                    'score' => 2,
+                    'updates' => ['status' => 'green'],
+                    'network' => ['status' => 'red', 'negotiated_speed' => '100 Mbps'],
+                    'active_unlocked_hours' => 3.0,
+                    'active_unlocked_hours_daily' => [],
+                    'logouts' => ['forced_count' => 0, 'voluntary_count' => 0, 'items' => []],
+                    'raw' => ['metrics' => [], 'activity' => null],
+                ],
+            ],
+        ]);
+
+        $report = (new UpdateZabbixMonitoringReport($builder))->execute(
+            $customer,
+            Carbon::parse('2026-09-01'),
+            Carbon::parse('2026-09-30'),
+        )->fresh();
+
+        // PC-VELOCE: punteggio ok, rete >= 1 Gbps (non sotto la soglia).
+        $this->assertStringContainsString('data-quality="ok"', $report->html);
+        $this->assertStringContainsString('data-network-under-1gbps="0"', $report->html);
+        // PC-LENTO: punteggio critico, rete sotto 1 Gbps.
+        $this->assertStringContainsString('data-quality="critical"', $report->html);
+        $this->assertStringContainsString('data-network-under-1gbps="1"', $report->html);
+        // Valori numerici per l'ordinamento: 1000 Mbps e 100 Mbps, non le stringhe formattate.
+        $this->assertStringContainsString('data-sort-value="1000"', $report->html);
+        $this->assertStringContainsString('data-sort-value="100"', $report->html);
+        $this->assertStringContainsString('data-sort-value="12.5"', $report->html);
+        $this->assertStringContainsString('data-sort-value="3"', $report->html);
+        // Il JS di ordinamento/filtro e' presente.
+        $this->assertStringContainsString('makeSortable', $report->html);
+        $this->assertStringContainsString('applyFilters', $report->html);
+    }
 }

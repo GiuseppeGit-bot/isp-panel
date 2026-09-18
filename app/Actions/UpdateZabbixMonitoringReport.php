@@ -220,14 +220,55 @@ class UpdateZabbixMonitoringReport
         $popups[] = $this->logoutPopup($logoutId, $pc);
         $popups[] = $this->updatesPopup($updatesId, $pc);
 
-        return '<tr>'
+        // Attributi per filtri/ordinamento lato client (richiesto
+        // esplicitamente, 18/09/2026: pillole cliccabili e colonne
+        // ordinabili a 3 stati crescente/decrescente/normale) - stesso
+        // bucket già usato per il colore del punteggio, non una
+        // classificazione parallela che potrebbe disallinearsi.
+        $qualityBucket = match (true) {
+            $score === null => 'unavailable',
+            $score >= 5 => 'ok',
+            $score >= 3 => 'warning',
+            default => 'critical',
+        };
+        $hasNote = $qualityStatus !== 'complete' ? '1' : '0';
+        $underOneGbps = in_array($networkStatus, ['yellow', 'red'], true) ? '1' : '0';
+        $scoreSortValue = $score ?? -1;
+        $networkSortValue = $this->networkMbpsForSort($pc, $networkStatus);
+        $hoursRaw = $pc['active_unlocked_hours'] ?? null;
+        $hoursSortValue = is_numeric($hoursRaw) ? (float) $hoursRaw : -1;
+
+        return '<tr data-quality="'.e($qualityBucket).'" data-has-note="'.$hasNote.'" data-network-under-1gbps="'.$underOneGbps.'">'
             .'<td><strong>'.e($name).'</strong>'.$user.$qualityNote.'</td>'
-            .'<td class="score-cell '.$scoreClass.'">'.$this->popupLink($scoreId, (string) ($score ?? '-'), 'score-button').'</td>'
+            .'<td class="score-cell '.$scoreClass.'" data-sort-value="'.e((string) $scoreSortValue).'">'.$this->popupLink($scoreId, (string) ($score ?? '-'), 'score-button').'</td>'
             .'<td class="click-cell '.$updatesClass.'">'.$this->popupLink($updatesId, $updatesLabel, 'cell-button').'</td>'
-            .'<td class="click-cell '.$networkClass.'">'.$this->popupLink($networkId, $networkLabel, 'cell-button').'</td>'
-            .'<td class="click-cell cell-ok">'.$this->popupLink($hoursId, $hours, 'cell-button').'</td>'
+            .'<td class="click-cell '.$networkClass.'" data-sort-value="'.e((string) $networkSortValue).'">'.$this->popupLink($networkId, $networkLabel, 'cell-button').'</td>'
+            .'<td class="click-cell cell-ok" data-sort-value="'.e((string) $hoursSortValue).'">'.$this->popupLink($hoursId, $hours, 'cell-button').'</td>'
             .'<td class="click-cell '.$logoutClass.'">'.$this->popupLink($logoutId, $this->logoutLabel($pc), 'cell-button').'</td>'
             .'</tr>';
+    }
+
+    /**
+     * Mbps numerici per l'ordinamento della colonna "Velocita rete" -
+     * WiFi e "dato non disponibile" non sono paragonabili a un numero
+     * reale, restano in fondo (-1) invece di essere stimati.
+     *
+     * @param  array<string, mixed>  $pc
+     */
+    private function networkMbpsForSort(array $pc, string $networkStatus): float
+    {
+        if ($networkStatus === 'blue') {
+            return -1;
+        }
+
+        $raw = data_get($pc, 'network.negotiated_speed');
+        if (! is_string($raw) || ! preg_match('/([0-9]+(?:[.,][0-9]+)?)\s*(Mbps|Gbps)/i', $raw, $matches)) {
+            return -1;
+        }
+
+        $value = (float) str_replace(',', '.', $matches[1]);
+
+        return strtolower($matches[2]) === 'gbps' ? $value * 1000 : $value;
     }
 
     /**
@@ -489,6 +530,114 @@ class UpdateZabbixMonitoringReport
     document.addEventListener('keydown', function (event) {
         if (event.key === 'Escape') closePopover();
     });
+
+    // Filtri e ricerca (richiesto esplicitamente, 18/09/2026: le pillole
+    // "Tutti/Da verificare/..." erano solo decorative) - operano sulla
+    // tabella principale "Salute PC", dove sta la barra dei filtri.
+    var searchInput = report.querySelector('.filters input[type="text"]');
+    var pills = report.querySelectorAll('.filters .pill');
+    var mainTable = report.querySelector('.health-table');
+    var mainRows = mainTable ? Array.prototype.slice.call(mainTable.querySelectorAll('tbody > tr')) : [];
+    var pillFilters = {
+        'Tutti': 'all',
+        'Da verificare': 'critical',
+        'Da monitorare': 'warning',
+        'Regolari': 'ok',
+        'Dati non disponibili': 'unavailable',
+        'Con note attive': 'notes',
+        'Rete sotto 1 Gbps': 'slow-network'
+    };
+    var activeFilter = 'all';
+
+    function applyFilters() {
+        var term = searchInput ? searchInput.value.trim().toLowerCase() : '';
+        mainRows.forEach(function (row) {
+            var matchesFilter = true;
+            if (activeFilter === 'notes') {
+                matchesFilter = row.getAttribute('data-has-note') === '1';
+            } else if (activeFilter === 'slow-network') {
+                matchesFilter = row.getAttribute('data-network-under-1gbps') === '1';
+            } else if (activeFilter !== 'all') {
+                matchesFilter = row.getAttribute('data-quality') === activeFilter;
+            }
+            var matchesTerm = term === '' || row.textContent.toLowerCase().indexOf(term) !== -1;
+            row.style.display = (matchesFilter && matchesTerm) ? '' : 'none';
+        });
+    }
+
+    if (searchInput) {
+        searchInput.addEventListener('input', applyFilters);
+    }
+
+    pills.forEach(function (pill) {
+        pill.addEventListener('click', function () {
+            for (var i = 0; i < pills.length; i++) {
+                pills[i].classList.remove('active');
+            }
+            pill.classList.add('active');
+            activeFilter = pillFilters[pill.textContent.trim()] || 'all';
+            applyFilters();
+        });
+    });
+
+    // Ordinamento colonne a 3 stati: crescente, decrescente, normale
+    // (richiesto esplicitamente, 18/09/2026) - Punteggio, Velocita rete e
+    // Ore acceso e sbloccato, indipendente per ciascuna delle due tabelle
+    // (Salute PC e PC con dati parziali), che condividono le stesse
+    // colonne da oggi.
+    var sortableColumns = { 1: true, 3: true, 4: true };
+
+    function makeSortable(table) {
+        var tbody = table.querySelector('tbody');
+        if (!tbody) return;
+        var originalOrder = Array.prototype.slice.call(tbody.querySelectorAll('tr'));
+        var headers = table.querySelectorAll('thead th');
+        var sortedColumn = null;
+        var sortedDirection = null;
+
+        headers.forEach(function (th, index) {
+            if (!sortableColumns[index]) return;
+            th.style.cursor = 'pointer';
+            th.title = 'Clicca per ordinare';
+
+            th.addEventListener('click', function () {
+                var next;
+                if (sortedColumn !== index) {
+                    next = 'asc';
+                } else if (sortedDirection === 'asc') {
+                    next = 'desc';
+                } else {
+                    next = null;
+                }
+
+                if (next === null) {
+                    sortedColumn = null;
+                    sortedDirection = null;
+                    originalOrder.forEach(function (row) { tbody.appendChild(row); });
+                    return;
+                }
+
+                sortedColumn = index;
+                sortedDirection = next;
+
+                var rows = Array.prototype.slice.call(tbody.querySelectorAll('tr'));
+                rows.sort(function (a, b) {
+                    var cellA = a.children[index];
+                    var cellB = b.children[index];
+                    var valueA = parseFloat(cellA ? cellA.getAttribute('data-sort-value') : '') || -1;
+                    var valueB = parseFloat(cellB ? cellB.getAttribute('data-sort-value') : '') || -1;
+
+                    return next === 'asc' ? valueA - valueB : valueB - valueA;
+                });
+                rows.forEach(function (row) { tbody.appendChild(row); });
+            });
+        });
+    }
+
+    var sortableTables = report.querySelectorAll('.health-table');
+    for (var t = 0; t < sortableTables.length; t++) {
+        makeSortable(sortableTables[t]);
+    }
 }());
 </script>
 HTML;
