@@ -187,6 +187,95 @@ class ZabbixNativePcReportBuilderTest extends TestCase
         $this->assertSame(5, $report['pcs'][0]['score']);
     }
 
+    /**
+     * Richiesto esplicitamente (18/09/2026: "deve pesare questi valori
+     * nel punteggio") - CPU/RAM medie e disco libero tolgono un punto
+     * ciascuno in stato critico (CPU/RAM >= 90%, disco libero < 10%),
+     * stesse soglie dei popup di dettaglio.
+     */
+    public function test_high_cpu_ram_and_low_disk_free_each_lower_the_score_by_one(): void
+    {
+        $customer = Customer::factory()->create();
+        $site = CustomerSite::factory()->for($customer)->create([
+            'zabbix_url' => 'http://zabbix.internal/api_jsonrpc.php',
+            'zabbix_host_group' => 'Cliente',
+        ]);
+
+        $zabbix = Mockery::mock(ZabbixApiService::class);
+        $zabbix->shouldReceive('findAllHostsInGroup')->once()->andReturn([
+            [
+                'hostid' => '101',
+                'host' => 'PC-SOTTO-STRESS',
+                'name' => 'PC-SOTTO-STRESS',
+                'is_network_device' => false,
+                'metrics' => [
+                    'network_speed' => '1000 Mbps',
+                    'cpu_used_percent' => 92.0,
+                    'ram_used_percent' => 95.0,
+                    'disk_free_percent' => 5.0,
+                ],
+            ],
+        ]);
+        $zabbix->shouldReceive('findWindowsSessionEventsForGroup')->once()->andReturn([]);
+        $zabbix->shouldReceive('findWindowsSystemEventsForGroup')->once()->andReturn([]);
+        $zabbix->shouldReceive('findActivityHoursForGroup')->once()->andReturn([]);
+        $zabbix->shouldReceive('findAverageCpuRamForGroup')->once()->andReturn([
+            '101' => ['cpu_used_percent' => 92.0, 'ram_used_percent' => 95.0],
+        ]);
+
+        $report = (new ZabbixNativePcReportBuilder($zabbix))->build(
+            $customer->fresh('sites'),
+            Carbon::parse('2026-09-01'),
+            Carbon::parse('2026-09-30'),
+        );
+
+        // 5 - 1 (CPU) - 1 (RAM) - 1 (disco) = 2.
+        $this->assertSame(2, $report['pcs'][0]['score']);
+    }
+
+    /**
+     * CPU/RAM/disco sotto soglia critica non devono togliere punti - solo
+     * il superamento conta, non il solo fatto che il dato sia disponibile.
+     */
+    public function test_normal_cpu_ram_and_disk_free_do_not_affect_the_score(): void
+    {
+        $customer = Customer::factory()->create();
+        $site = CustomerSite::factory()->for($customer)->create([
+            'zabbix_url' => 'http://zabbix.internal/api_jsonrpc.php',
+            'zabbix_host_group' => 'Cliente',
+        ]);
+
+        $zabbix = Mockery::mock(ZabbixApiService::class);
+        $zabbix->shouldReceive('findAllHostsInGroup')->once()->andReturn([
+            [
+                'hostid' => '101',
+                'host' => 'PC-NORMALE',
+                'name' => 'PC-NORMALE',
+                'is_network_device' => false,
+                'metrics' => [
+                    'network_speed' => '1000 Mbps',
+                    'cpu_used_percent' => 30.0,
+                    'ram_used_percent' => 50.0,
+                    'disk_free_percent' => 40.0,
+                ],
+            ],
+        ]);
+        $zabbix->shouldReceive('findWindowsSessionEventsForGroup')->once()->andReturn([]);
+        $zabbix->shouldReceive('findWindowsSystemEventsForGroup')->once()->andReturn([]);
+        $zabbix->shouldReceive('findActivityHoursForGroup')->once()->andReturn([]);
+        $zabbix->shouldReceive('findAverageCpuRamForGroup')->once()->andReturn([
+            '101' => ['cpu_used_percent' => 30.0, 'ram_used_percent' => 50.0],
+        ]);
+
+        $report = (new ZabbixNativePcReportBuilder($zabbix))->build(
+            $customer->fresh('sites'),
+            Carbon::parse('2026-09-01'),
+            Carbon::parse('2026-09-30'),
+        );
+
+        $this->assertSame(5, $report['pcs'][0]['score']);
+    }
+
     public function test_network_detail_distinguishes_cable_limit_from_adapter_limit(): void
     {
         $customer = Customer::factory()->create();

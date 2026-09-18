@@ -751,6 +751,13 @@ class ZabbixNativePcReportBuilder
     }
 
     /**
+     * Richiesto esplicitamente (18/09/2026: "deve pesare questi valori
+     * nel punteggio") - CPU/RAM medie (da trend Zabbix) e disco libero
+     * (ultimo valore) tolgono un punto ciascuno se in stato critico,
+     * stesse identiche soglie già usate nei popup di dettaglio
+     * (UpdateZabbixMonitoringReport::higherIsWorseClass()/
+     * lowerIsWorseClass()) - non una seconda scala inventata qui.
+     *
      * @param  array<string, mixed>  $metrics
      */
     private function score(array $metrics): int
@@ -762,6 +769,21 @@ class ZabbixNativePcReportBuilder
         }
 
         if (($this->updatesSummary($metrics)['status'] ?? 'unknown') === 'red') {
+            $score -= 1;
+        }
+
+        $cpu = $metrics['cpu_used_percent'] ?? null;
+        if (is_numeric($cpu) && (float) $cpu >= 90) {
+            $score -= 1;
+        }
+
+        $ram = $metrics['ram_used_percent'] ?? null;
+        if (is_numeric($ram) && (float) $ram >= 90) {
+            $score -= 1;
+        }
+
+        $diskFree = $metrics['disk_free_percent'] ?? null;
+        if (is_numeric($diskFree) && (float) $diskFree < 10) {
             $score -= 1;
         }
 
