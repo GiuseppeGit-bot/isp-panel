@@ -373,6 +373,46 @@ class ZabbixNativePcReportBuilderTest extends TestCase
         $this->assertSame(0, $logouts['voluntary_count']);
     }
 
+    /**
+     * Richiesto esplicitamente (18/09/2026: "se non usano più il pc,
+     * quindi va in blocco schermo, sospensione o qualsiasi altra cosa,
+     * deve contare come logout volontario... 1 differenza solo è quando
+     * il forzato lo facciamo noi") - ogni momento in cui l'utente smette
+     * di usare il PC conta come logout volontario, non solo il logout
+     * esplicito di Windows.
+     */
+    public function test_locking_the_screen_or_sleeping_counts_as_a_voluntary_logout(): void
+    {
+        $customer = Customer::factory()->create();
+        $site = CustomerSite::factory()->for($customer)->create([
+            'zabbix_url' => 'http://zabbix.internal/api_jsonrpc.php',
+            'zabbix_host_group' => 'Cliente',
+        ]);
+
+        $zabbix = Mockery::mock(ZabbixApiService::class);
+        $zabbix->shouldReceive('findAllHostsInGroup')->once()->andReturn([
+            ['hostid' => '101', 'host' => 'PC-PAUSE', 'name' => 'PC-PAUSE', 'is_network_device' => false, 'metrics' => []],
+        ]);
+        $zabbix->shouldReceive('findWindowsSessionEventsForGroup')->once()->andReturn([
+            ['Computer' => 'PC-PAUSE', 'Type' => 'lock', 'Time' => '2026-09-17T12:00:00+00:00', 'EventId' => 4800, 'Source' => 'Security', 'Channel' => 'security', 'User' => 'mario'],
+            ['Computer' => 'PC-PAUSE', 'Type' => 'unlock', 'Time' => '2026-09-17T12:30:00+00:00', 'EventId' => 4801, 'Source' => 'Security', 'Channel' => 'security', 'User' => 'mario'],
+        ]);
+        $zabbix->shouldReceive('findWindowsSystemEventsForGroup')->once()->andReturn([
+            ['Computer' => 'PC-PAUSE', 'Type' => 'sleep', 'Time' => '2026-09-17T18:00:00+00:00', 'EventId' => 42, 'Source' => 'Microsoft-Windows-Kernel-Power'],
+        ]);
+        $zabbix->shouldReceive('findActivityHoursForGroup')->once()->andReturn([]);
+
+        $report = (new ZabbixNativePcReportBuilder($zabbix))->build(
+            $customer->fresh('sites'),
+            Carbon::parse('2026-09-01'),
+            Carbon::parse('2026-09-30'),
+        );
+
+        $logouts = $report['pcs'][0]['logouts'];
+        $this->assertSame(0, $logouts['forced_count']);
+        $this->assertSame(2, $logouts['voluntary_count']);
+    }
+
     public function test_a_wifire_marker_without_windows_logout_event_still_counts_as_forced_logout(): void
     {
         $customer = Customer::factory()->create();

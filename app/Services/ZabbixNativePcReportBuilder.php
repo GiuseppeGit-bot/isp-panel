@@ -642,8 +642,16 @@ class ZabbixNativePcReportBuilder
                 'event_id' => $marker['event']['EventId'],
             ]);
 
+        // Ogni momento in cui il PC smette di essere usato conta come
+        // "logout" (richiesto esplicitamente, 18/09/2026: "se non usano
+        // più il pc, quindi va in blocco schermo, sospensione o
+        // qualsiasi altra cosa, deve contare come logout volontario") -
+        // non solo il logout esplicito (4647): anche blocco schermo
+        // (4800) e sospensione (42), oltre a spegnimento. L'unica
+        // differenza tra forzato e volontario è se corrisponde al marker
+        // GPO (999) scritto da noi.
         $voluntaryItems = $events
-            ->whereIn('Type', ['logout', 'shutdown', 'unexpected_shutdown'])
+            ->whereIn('Type', ['logout', 'shutdown', 'unexpected_shutdown', 'lock', 'sleep'])
             ->reject(function (array $event) use ($markers): bool {
                 $time = Carbon::parse($event['Time']);
 
