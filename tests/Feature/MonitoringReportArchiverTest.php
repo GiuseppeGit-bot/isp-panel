@@ -66,7 +66,7 @@ class MonitoringReportArchiverTest extends TestCase
 
         $item = $this->archiver()->archive($report, '<h1>Report</h1>');
 
-        $this->assertSame('Report-PC-2026-09.html', $item->name);
+        $this->assertSame('WiFire-Digital-Insight-2026-09.html', $item->name);
         $this->assertSame('2026', $item->parent->name);
         $this->assertSame('PC', $item->parent->parent->name);
         $this->assertSame('Report', $item->parent->parent->parent->name);

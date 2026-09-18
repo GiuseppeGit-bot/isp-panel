@@ -43,7 +43,7 @@ class MonitoringReportArchiver
 
     public function documentName(MonitoringReport $report): string
     {
-        return 'Report-PC-'.$report->period_start->format('Y-m').'.html';
+        return 'WiFire-Digital-Insight-'.$report->period_start->format('Y-m').'.html';
     }
 
     /**

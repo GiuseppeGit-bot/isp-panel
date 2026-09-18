@@ -367,7 +367,7 @@ class MonitoringReportsControllerTest extends TestCase
 
         $item = app(MonitoringReportArchiver::class)->findArchivedItem($report->fresh());
         $this->assertNotNull($item);
-        $this->assertSame('Report-PC-2026-09.html', $item->name);
+        $this->assertSame('WiFire-Digital-Insight-2026-09.html', $item->name);
         $this->assertNull($report->fresh()->archive_error);
 
         $this->actingAs($user)

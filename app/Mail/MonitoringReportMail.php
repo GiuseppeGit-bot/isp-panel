@@ -17,10 +17,16 @@ class MonitoringReportMail extends Mailable
 
     public function __construct(public readonly MonitoringReport $report, public readonly string $summaryHtml) {}
 
+    // Nome del prodotto (richiesto esplicitamente, 18/09/2026: "rendiamoli
+    // più accattivanti come una cosa seria tipo Business Insight") - lo
+    // stesso nome compare nell'oggetto dell'email, nell'intestazione del
+    // riepilogo e nel nome del file allegato, per coerenza.
+    public const PRODUCT_NAME = 'WiFire Digital Insight';
+
     public function envelope(): Envelope
     {
         return new Envelope(
-            subject: 'Report PC '.$this->report->period_start->format('m/Y').' - '.$this->report->customer->name,
+            subject: self::PRODUCT_NAME.' · '.$this->report->customer->name.' · '.$this->report->period_start->format('m/Y'),
         );
     }
 
@@ -48,7 +54,7 @@ class MonitoringReportMail extends Mailable
     public function attachments(): array
     {
         $html = (string) $this->report->html;
-        $baseName = 'Report-PC-'.$this->report->period_start->format('Y-m');
+        $baseName = 'WiFire-Digital-Insight-'.$this->report->period_start->format('Y-m');
 
         return [
             Attachment::fromData(fn (): string => $this->buildZip($html, $baseName.'.html'), $baseName.'.zip')

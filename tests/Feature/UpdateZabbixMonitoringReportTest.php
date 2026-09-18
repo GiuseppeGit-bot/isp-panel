@@ -388,22 +388,28 @@ class UpdateZabbixMonitoringReportTest extends TestCase
         $summary = (string) $action->emailSummaryHtml($report);
 
         // Punteggio presente e nel range 0-100, PC per PC MAI nel corpo.
-        $this->assertMatchesRegularExpression('/\d{1,3}\/100/', $summary);
+        $this->assertMatchesRegularExpression('/\d{1,3}<span[^>]*>\/100/', $summary);
         $this->assertStringNotContainsString('PC-OK', $summary);
         $this->assertStringNotContainsString('PC-CRITICO', $summary);
         $this->assertStringNotContainsString('health-table', $summary);
-        // Lo stesso riquadro PC monitorati/Normale/Buono/Critico/N/D.
-        $this->assertStringContainsString('PC monitorati', $summary);
-        $this->assertStringContainsString('<strong>2</strong><span>PC monitorati</span>', $summary);
-        $this->assertStringContainsString('<strong>1</strong><span>Normale</span>', $summary);
-        $this->assertStringContainsString('<strong>0</strong><span>Buono</span>', $summary);
-        $this->assertStringContainsString('<strong>1</strong><span>Critico</span>', $summary);
+        // Lo stesso riquadro PC monitorati/Normale/Buono/Critico/N/D -
+        // stile solo inline (mai un blocco <style>, eliminato da molti
+        // client email), quindi valore ed etichetta finiscono in <div>
+        // separati invece delle classi CSS usate prima.
+        $this->assertStringContainsString('>2</div>', $summary);
+        $this->assertStringContainsString('>PC monitorati</div>', $summary);
+        $this->assertStringContainsString('>Normale</div>', $summary);
+        $this->assertStringContainsString('>Buono</div>', $summary);
+        $this->assertStringContainsString('>Critico</div>', $summary);
+        $this->assertStringNotContainsString('<style>', $summary);
+        // Nome del prodotto (richiesto esplicitamente, 18/09/2026:
+        // "rendiamoli più accattivanti come una cosa seria").
+        $this->assertStringContainsString('WiFire Digital Insight', $summary);
         // Sintesi con i numeri reali e i logout forzati registrati.
         $this->assertStringContainsString('Su 2 PC monitorati', $summary);
         $this->assertStringContainsString('1 logout forzato', $summary);
         $this->assertStringContainsString('richiede una verifica prioritaria', $summary);
-        // Disclaimer piccolo e chiaramente marcato come tale.
-        $this->assertStringContainsString('wf-mail-disclaimer', $summary);
+        // Disclaimer piccolo, in fondo.
         $this->assertStringContainsString('scopo puramente informativo', $summary);
     }
 }

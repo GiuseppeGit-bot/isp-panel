@@ -2,6 +2,7 @@
 
 namespace App\Actions;
 
+use App\Mail\MonitoringReportMail;
 use App\Models\Customer;
 use App\Models\MonitoringReport;
 use App\Models\User;
@@ -122,6 +123,20 @@ class UpdateZabbixMonitoringReport
             // di un semplice scatto tra "hidden" e "visibile" - lo stato
             // .is-open lo aggiunge il JS, non è mai il default statico.
             .'.v2-insight-popover{transition:opacity .16s ease,transform .16s ease;opacity:0;transform:translateY(6px) scale(.98)}.v2-insight-popover.is-open{opacity:1;transform:translateY(0) scale(1)}'
+            // Pulsante "Stampa PDF" (richiesto esplicitamente, 18/09/2026:
+            // "in basso... deve essere bello e sistemato") - usa la stampa
+            // nativa del browser (nessuna libreria PDF lato server: il
+            // documento è già lo stesso HTML autosufficiente visto a
+            // schermo, quindi il PDF risulta identico invece di una
+            // versione ricostruita con un motore di rendering diverso).
+            .'.wf-print-actions{display:flex;justify-content:center;margin-top:30px}.wf-print-button{display:inline-flex;align-items:center;gap:8px;border:0;border-radius:10px;background:#0f6fa7;color:#fff;font:inherit;font-weight:700;font-size:13px;padding:11px 22px;cursor:pointer;box-shadow:0 8px 20px rgba(15,111,167,.25)}.wf-print-button:hover{background:#0c5c8c}'
+            // In stampa: via i controlli interattivi (filtri, pulsante,
+            // popover), tabella mai tagliata dallo scroll orizzontale né
+            // spezzata a metà riga tra una pagina e l'altra, animazioni
+            // disattivate (altrimenti una riga potrebbe restare "a metà
+            // animazione" nell'istante in cui il browser genera il PDF).
+            .'@media print{.filters,.wf-print-actions,.v2-insight-popover{display:none!important}.wf-report{padding:0}.table-scroll{overflow:visible!important;border:0}.health-table{font-size:9.5px}.health-table thead{display:table-header-group}.health-table tr{break-inside:avoid}.status-panel,.summary-card,.detail-head,.wf-head{break-inside:avoid}*{animation:none!important;transition:none!important}}'
+            .'@page{size:A4 landscape;margin:14mm 10mm}'
             .'</style>'
             .'<div class="wf-report">'
             .'<div class="wf-head"><div><h2 class="wf-title">Riepilogo PC</h2><hr class="wf-rule"></div><span class="wf-eyebrow">Composizione tecnica del parco monitorato</span></div>'
@@ -139,7 +154,9 @@ class UpdateZabbixMonitoringReport
             .'<div class="filters"><input type="text" placeholder="Cerca per nome, stato, note..."><span class="pill active">Tutti</span><span class="pill">Da verificare</span><span class="pill">Da monitorare</span><span class="pill">Regolari</span><span class="pill">Dati non disponibili</span><span class="pill">Con note attive</span><span class="pill">Rete sotto 1 Gbps</span></div>'
             .'<div class="table-scroll"><table class="health-table"><thead><tr><th>Nome PC</th><th>Punteggio</th><th>Aggiornamenti</th><th>Velocita rete</th><th>Ore acceso e sbloccato</th><th>Logout</th></tr></thead><tbody>'
             .$rows
-            .'</tbody></table></div>'.$incompleteTable.$popupHtml.$this->insightPopover().$this->insightScript().'</div>',
+            .'</tbody></table></div>'.$incompleteTable
+            .'<div class="wf-print-actions"><button type="button" class="wf-print-button" data-wf-print><svg viewBox="0 0 24 24" fill="none" width="16" height="16"><path d="M7 8V3h10v5M7 17h10v4H7v-4Zm-3 0H3a1 1 0 0 1-1-1v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a1 1 0 0 1-1 1h-1" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></svg>Stampa PDF</button></div>'
+            .$popupHtml.$this->insightPopover().$this->insightScript().'</div>',
         );
     }
 
@@ -161,40 +178,80 @@ class UpdateZabbixMonitoringReport
         [$scoreBg, $scoreText, $scoreLabel] = $this->healthScoreBand($score);
         $synthesis = $this->healthSynthesis($total, $normal, $good, $critical, $unknown, $forcedLogouts, $score);
 
+        // Stile SOLO inline, mai un blocco <style> (bug reale, 18/09/2026:
+        // "0 colori e solo scritto, veramente brutto") - la maggior parte
+        // dei client email (Outlook desktop in testa) elimina il <style>
+        // in testa al documento, lasciando solo testo grezzo senza
+        // nessuna delle regole CSS. Layout a tabelle innestate (tecnica
+        // standard per l'HTML email "a prova di client"), niente grid/
+        // flexbox/box-shadow/variabili CSS: nessuno di questi è affidabile
+        // in un client email.
+        $summaryCard = fn (string $bg, string $text, string $value, string $label): string => '<td width="20%" valign="top" style="padding:0 3px;">'
+            .'<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0"><tr><td align="center" style="background:'.$bg.';border-radius:10px;padding:14px 4px;">'
+            .'<div style="font-family:Arial,Helvetica,sans-serif;font-size:22px;line-height:1;font-weight:700;color:'.$text.';">'.e($value).'</div>'
+            .'<div style="font-family:Arial,Helvetica,sans-serif;font-size:9px;line-height:1.3;font-weight:700;text-transform:uppercase;letter-spacing:.04em;color:'.$text.';margin-top:6px;">'.e($label).'</div>'
+            .'</td></tr></table></td>';
+
         return new HtmlString(
-            '<style>'
-            .'.wf-summary-mail{font-family:Arial,sans-serif;color:#06163a;background:#fff;padding:24px 30px;max-width:620px}'
-            .'.wf-summary-mail h2{margin:0 0 12px;color:#00509d;font-size:20px}'
-            .'.wf-summary-mail .wf-rule{border:0;border-top:1px solid #dce5f2;margin:8px 0 18px}'
-            .'.wf-score-card{border:1px solid #d6e2f2;border-radius:10px;padding:22px 16px;text-align:center;margin-bottom:24px;background:'.$scoreBg.'}'
-            .'.wf-score-card strong{display:block;font-size:38px;line-height:1;color:'.$scoreText.'}'
-            .'.wf-score-card .wf-score-label{display:block;margin-top:8px;font-size:12px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:'.$scoreText.'}'
-            .'.wf-score-card .wf-score-sub{margin:8px auto 0;max-width:420px;font-size:11px;font-style:italic;color:#4a6082}'
-            .'.summary-grid{display:grid;grid-template-columns:repeat(5,1fr);gap:6px;margin:14px 0 22px}'
-            .'.summary-card{border-radius:6px;padding:12px 10px;text-align:center;font-weight:700}'
-            .'.summary-card strong{display:block;font-size:24px;line-height:1;color:#00509d}'
-            .'.summary-card span{display:block;margin-top:6px;font-size:10px;text-transform:uppercase;letter-spacing:.04em}'
-            .'.summary-blue{background:#eaf1fb}.summary-green{background:#e7f6ed}.summary-yellow{background:#fff3d6}.summary-red{background:#fde3e0}.summary-gray{background:#ecf0f6}'
-            .'.wf-synthesis{font-size:13px;line-height:1.6;color:#173b67}'
-            .'.wf-mail-disclaimer{margin-top:28px;font-size:9px;line-height:1.5;color:#e3e7ed}'
-            .'</style>'
-            .'<div class="wf-summary-mail">'
-            .'<h2>Riepilogo PC - '.e($report->period_start->format('m/Y')).'</h2><hr class="wf-rule">'
-            .'<div class="wf-score-card">'
-            .'<strong>'.e((string) $score).'/100</strong>'
-            .'<span class="wf-score-label">'.e($scoreLabel).'</span>'
-            .'<p class="wf-score-sub">Media pesata di salute dei PC monitorati, copertura dei dati, qualità di rete e logout forzati registrati nel periodo.</p>'
-            .'</div>'
-            .'<div class="summary-grid">'
-            .'<div class="summary-card summary-blue"><strong>'.e((string) $total).'</strong><span>PC monitorati</span></div>'
-            .'<div class="summary-card summary-green"><strong>'.e((string) $normal).'</strong><span>Normale</span></div>'
-            .'<div class="summary-card summary-yellow"><strong>'.e((string) $good).'</strong><span>Buono</span></div>'
-            .'<div class="summary-card summary-red"><strong>'.e((string) $critical).'</strong><span>Critico</span></div>'
-            .'<div class="summary-card summary-gray"><strong>'.e((string) $unknown).'</strong><span>N/D</span></div>'
-            .'</div>'
-            .'<p class="wf-synthesis">'.e($synthesis).'</p>'
-            .'<p class="wf-mail-disclaimer">Il punteggio e la sintesi qui sopra sono generati automaticamente dai dati raccolti durante il monitoraggio periodico e hanno scopo puramente informativo: non costituiscono una diagnosi tecnica né sostituiscono una verifica diretta da parte del team WiFire. Il dettaglio tecnico completo, PC per PC, è disponibile nell\'allegato.</p>'
-            .'</div>',
+            '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="background:#eef2f7;padding:32px 12px;">'
+            .'<tr><td align="center">'
+            .'<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="max-width:600px;background:#ffffff;border-radius:16px;overflow:hidden;font-family:Arial,Helvetica,sans-serif;">'
+
+            // Intestazione con il nome del prodotto (richiesto
+            // esplicitamente, 18/09/2026: "rendiamoli più accattivanti
+            // come una cosa seria tipo Business Insight").
+            .'<tr><td style="background:#0f6fa7;padding:26px 32px;">'
+            .'<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0"><tr>'
+            .'<td valign="middle" width="40">'
+            .'<table role="presentation" cellpadding="0" cellspacing="0" border="0"><tr><td width="36" height="36" align="center" valign="middle" style="background:#ffffff;border-radius:9px;font-size:16px;font-weight:700;color:#0f6fa7;">W</td></tr></table>'
+            .'</td>'
+            .'<td valign="middle" style="padding-left:12px;">'
+            .'<div style="font-size:10.5px;font-weight:700;letter-spacing:.09em;text-transform:uppercase;color:#bfe0f5;">'.e(MonitoringReportMail::PRODUCT_NAME).'</div>'
+            .'<div style="font-size:17px;font-weight:700;color:#ffffff;margin-top:2px;">'.e($report->customer->name).' · '.e($report->period_start->format('m/Y')).'</div>'
+            .'</td>'
+            .'</tr></table>'
+            .'</td></tr>'
+
+            // Card del punteggio.
+            .'<tr><td style="padding:30px 32px 6px;">'
+            .'<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0"><tr><td align="center" style="background:'.$scoreBg.';border-radius:14px;padding:26px 20px;">'
+            .'<div style="font-size:42px;line-height:1;font-weight:800;color:'.$scoreText.';">'.e((string) $score).'<span style="font-size:19px;font-weight:700;">/100</span></div>'
+            .'<table role="presentation" cellpadding="0" cellspacing="0" border="0" style="margin:12px auto 0;"><tr><td style="background:#ffffff;border-radius:999px;padding:5px 14px;font-size:10.5px;font-weight:700;letter-spacing:.05em;text-transform:uppercase;color:'.$scoreText.';">'.e($scoreLabel).'</td></tr></table>'
+            .'<div style="max-width:420px;margin:14px auto 0;font-size:11.5px;line-height:1.5;font-style:italic;color:#4a6082;">Media pesata di salute dei PC monitorati, copertura dei dati, qualità di rete e logout forzati registrati nel periodo.</div>'
+            .'</td></tr></table>'
+            .'</td></tr>'
+
+            // Riepilogo PC (stesso riquadro del report completo).
+            .'<tr><td style="padding:22px 32px 6px;">'
+            .'<div style="font-size:11px;font-weight:700;letter-spacing:.05em;text-transform:uppercase;color:#8a93ab;margin-bottom:10px;">Riepilogo PC</div>'
+            .'<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0"><tr>'
+            .$summaryCard('#eaf1fb', '#00509d', (string) $total, 'PC monitorati')
+            .$summaryCard('#e7f6ed', '#0e5c36', (string) $normal, 'Normale')
+            .$summaryCard('#fff3d6', '#946000', (string) $good, 'Buono')
+            .$summaryCard('#fde3e0', '#a01818', (string) $critical, 'Critico')
+            .$summaryCard('#ecf0f6', '#33466b', (string) $unknown, 'N/D')
+            .'</tr></table>'
+            .'</td></tr>'
+
+            // Sintesi.
+            .'<tr><td style="padding:22px 32px 4px;">'
+            .'<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0"><tr><td style="background:#f5f8fc;border-left:3px solid #0f6fa7;border-radius:6px;padding:16px 18px;font-size:13px;line-height:1.6;color:#173b67;">'.e($synthesis).'</td></tr></table>'
+            .'</td></tr>'
+
+            // Nota per aprire il dettaglio tecnico completo.
+            .'<tr><td style="padding:18px 32px 0;">'
+            .'<div style="font-size:12px;line-height:1.6;color:#4a6082;">Il dettaglio tecnico completo, PC per PC, è nel file allegato a questa email.</div>'
+            .'</td></tr>'
+
+            // Disclaimer (richiesto esplicitamente, 18/09/2026: piccolo,
+            // grigio quasi sul bianco).
+            .'<tr><td style="padding:28px 32px 30px;">'
+            .'<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0"><tr><td style="border-top:1px solid #eef1f6;padding-top:16px;font-size:9px;line-height:1.6;color:#e3e7ed;">Il punteggio e la sintesi qui sopra sono generati automaticamente dai dati raccolti durante il monitoraggio periodico e hanno scopo puramente informativo: non costituiscono una diagnosi tecnica né sostituiscono una verifica diretta da parte del team WiFire.</td></tr></table>'
+            .'</td></tr>'
+
+            .'</table>'
+            .'</td></tr>'
+            .'</table>',
         );
     }
 
@@ -749,6 +806,14 @@ class UpdateZabbixMonitoringReport
     });
 
     close.addEventListener('click', closePopover);
+
+    var printButton = report.querySelector('[data-wf-print]');
+    if (printButton) {
+        printButton.addEventListener('click', function () {
+            closePopover();
+            window.print();
+        });
+    }
 
     // Chiude anche scorrendo la pagina (richiesto esplicitamente,
     // 18/09/2026: "non per forza dobbiamo cliccare x... se scrolliamo

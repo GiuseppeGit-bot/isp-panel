@@ -38,7 +38,7 @@ class MonitoringReportMailTest extends TestCase
         $attachment = $attachments[0];
 
         $this->assertCount(1, $attachments);
-        $this->assertSame('Report-PC-2026-09.zip', $attachment->as);
+        $this->assertSame('WiFire-Digital-Insight-2026-09.zip', $attachment->as);
         $this->assertSame('application/zip', $attachment->mime);
     }
 
@@ -65,7 +65,7 @@ class MonitoringReportMailTest extends TestCase
         $zip->open($zipPath);
 
         $this->assertSame(1, $zip->numFiles);
-        $this->assertSame('Report-PC-2026-09.html', $zip->getNameIndex(0));
+        $this->assertSame('WiFire-Digital-Insight-2026-09.html', $zip->getNameIndex(0));
         $this->assertStringContainsString('Riepilogo PC', $zip->getFromIndex(0));
         $this->assertStringContainsString('PC-01', $zip->getFromIndex(0));
 
