@@ -65,6 +65,43 @@ class ZabbixNativePcReportBuilderTest extends TestCase
         $this->assertSame(5, $report['pcs'][0]['score']);
     }
 
+    public function test_it_uses_the_zabbix_host_field_not_the_visible_name_as_the_pc_name(): void
+    {
+        $customer = Customer::factory()->create();
+        CustomerSite::factory()->for($customer)->create([
+            'name' => 'Sede',
+            'zabbix_url' => 'http://zabbix.internal/api_jsonrpc.php',
+            'zabbix_host_group' => 'Cliente',
+        ]);
+
+        $zabbix = Mockery::mock(ZabbixApiService::class);
+        $zabbix->shouldReceive('findAllHostsInGroup')->once()->andReturn([[
+            'hostid' => '101',
+            'host' => 'DESKTOP-GMARLETTA',
+            'name' => 'Giovanni Marletta',
+            'is_network_device' => false,
+            'interfaces' => [['ip' => '192.168.1.10', 'dns' => '']],
+            'metrics' => ['network_speed' => '1,0 Gbps'],
+        ]]);
+        $zabbix->shouldReceive('findWindowsSessionEventsForGroup')->once()->andReturn([
+            ['Computer' => 'DESKTOP-GMARLETTA', 'Type' => 'unlock', 'Time' => '2026-09-17T08:00:00+00:00', 'EventId' => 4801, 'Source' => 'Security', 'Channel' => 'security', 'User' => 'giovanni.marlettta'],
+            ['Computer' => 'Giovanni Marletta', 'Type' => 'logout', 'Time' => '2026-09-17T17:00:00+00:00', 'EventId' => 4647, 'Source' => 'Security', 'Channel' => 'security', 'User' => 'giovanni.marlettta'],
+        ]);
+        $zabbix->shouldReceive('findWindowsSystemEventsForGroup')->once()->andReturn([]);
+        $zabbix->shouldReceive('findActivityHoursForGroup')->once()->andReturn([]);
+        $zabbix->shouldReceive('findAverageCpuRamForGroup')->once()->andReturn([]);
+
+        $report = (new ZabbixNativePcReportBuilder($zabbix))->build(
+            $customer->fresh('sites'),
+            Carbon::parse('2026-09-01'),
+            Carbon::parse('2026-09-30'),
+        );
+
+        $this->assertSame('DESKTOP-GMARLETTA', $report['pcs'][0]['technical_hostname']);
+        $this->assertNotSame('Giovanni Marletta', $report['pcs'][0]['technical_hostname']);
+        $this->assertSame(1, $report['pcs'][0]['logouts']['voluntary_count']);
+    }
+
     /**
      * Richiesto esplicitamente (18/09/2026: "facciamo il fattore media
      * cpu e ram però che la prende Zabbix, non noi") - la media reale del

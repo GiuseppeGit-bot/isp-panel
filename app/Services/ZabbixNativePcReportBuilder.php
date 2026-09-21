@@ -48,9 +48,12 @@ class ZabbixNativePcReportBuilder
             $averageCpuRam = $this->zabbix->findAverageCpuRamForGroup($site, $from, $to);
 
             foreach ($hosts as $host) {
-                $hostname = (string) ($host['name'] ?: $host['host']);
-                $events = $sessionEvents->get($hostname, collect())
-                    ->concat($systemEvents->get($hostname, collect()))
+                $hostname = (string) ($host['host'] ?: $host['name']);
+                $visibleName = (string) ($host['name'] ?: $host['host']);
+                $hostAliases = collect([$hostname, $visibleName])->filter()->unique()->values();
+                $events = $hostAliases
+                    ->flatMap(fn (string $hostAlias): array => $sessionEvents->get($hostAlias, collect())->all())
+                    ->concat($hostAliases->flatMap(fn (string $hostAlias): array => $systemEvents->get($hostAlias, collect())->all()))
                     ->values();
                 $hostId = (string) ($host['hostid'] ?? '');
                 $metrics = $host['metrics'] ?? [];
