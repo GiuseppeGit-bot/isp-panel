@@ -764,6 +764,40 @@ class ZabbixNativePcReportBuilderTest extends TestCase
         $this->assertSame(2, $logouts['voluntary_count']);
     }
 
+    public function test_logout_items_include_the_previous_login_time_without_counting_it(): void
+    {
+        $customer = Customer::factory()->create();
+        $site = CustomerSite::factory()->for($customer)->create([
+            'zabbix_url' => 'http://zabbix.internal/api_jsonrpc.php',
+            'zabbix_host_group' => 'Cliente',
+        ]);
+
+        $zabbix = Mockery::mock(ZabbixApiService::class);
+        $zabbix->shouldReceive('findAllHostsInGroup')->once()->andReturn([
+            ['hostid' => '101', 'host' => 'PC-LOGIN-LOGOUT', 'name' => 'PC-LOGIN-LOGOUT', 'is_network_device' => false, 'metrics' => []],
+        ]);
+        $zabbix->shouldReceive('findWindowsSessionEventsForGroup')->once()->andReturn([
+            ['Computer' => 'PC-LOGIN-LOGOUT', 'Type' => 'login', 'Time' => '2026-09-17T08:15:00+00:00', 'EventId' => 4624, 'Source' => 'Security', 'Channel' => 'security', 'User' => 'mario'],
+            ['Computer' => 'PC-LOGIN-LOGOUT', 'Type' => 'logout', 'Time' => '2026-09-17T17:40:00+00:00', 'EventId' => 4647, 'Source' => 'Security', 'Channel' => 'security', 'User' => 'mario'],
+        ]);
+        $zabbix->shouldReceive('findWindowsSystemEventsForGroup')->once()->andReturn([]);
+        $zabbix->shouldReceive('findActivityHoursForGroup')->once()->andReturn([]);
+        $zabbix->shouldReceive('findAverageCpuRamForGroup')->once()->andReturn([]);
+
+        $report = (new ZabbixNativePcReportBuilder($zabbix))->build(
+            $customer->fresh('sites'),
+            Carbon::parse('2026-09-01'),
+            Carbon::parse('2026-09-30'),
+        );
+
+        $logouts = $report['pcs'][0]['logouts'];
+
+        $this->assertSame(0, $logouts['forced_count']);
+        $this->assertSame(1, $logouts['voluntary_count']);
+        $this->assertSame('08:15', Carbon::parse($logouts['items'][0]['login_time'])->format('H:i'));
+        $this->assertSame('17:40', Carbon::parse($logouts['items'][0]['time'])->format('H:i'));
+    }
+
     public function test_a_wifire_marker_without_windows_logout_event_still_counts_as_forced_logout(): void
     {
         $customer = Customer::factory()->create();

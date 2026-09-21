@@ -201,6 +201,45 @@ class UpdateZabbixMonitoringReportTest extends TestCase
         $this->assertStringContainsString('09:45', $report->html);
     }
 
+    public function test_logout_popup_shows_login_and_logout_columns(): void
+    {
+        $customer = Customer::factory()->create();
+
+        $builder = Mockery::mock(ZabbixNativePcReportBuilder::class);
+        $builder->shouldReceive('build')->once()->andReturn([
+            'period' => ['from' => '2026-09-17', 'to' => '2026-09-17'],
+            'totals' => ['pcs' => 1, 'forced_logouts' => 0, 'voluntary_logouts' => 1],
+            'pcs' => [[
+                'technical_hostname' => 'PC-LOGOUT',
+                'score' => 5,
+                'updates' => ['status' => 'green'],
+                'network' => ['status' => 'green', 'negotiated_speed' => '1 Gbps'],
+                'active_unlocked_hours' => null,
+                'active_unlocked_hours_daily' => [],
+                'logouts' => [
+                    'forced_count' => 0,
+                    'voluntary_count' => 1,
+                    'items' => [[
+                        'time' => '2026-09-17T17:40:00+00:00',
+                        'login_time' => '2026-09-17T08:15:00+00:00',
+                        'type' => 'voluntary',
+                        'event_id' => 4647,
+                    ]],
+                ],
+                'raw' => ['metrics' => [], 'activity' => null],
+            ]],
+        ]);
+
+        $report = (new UpdateZabbixMonitoringReport($builder))->execute(
+            $customer,
+            Carbon::parse('2026-09-17'),
+            Carbon::parse('2026-09-17'),
+        )->fresh();
+
+        $this->assertStringContainsString('<th>Login</th><th>Logout</th><th>Tipo</th>', $report->html);
+        $this->assertStringContainsString('<td>08:15</td><td>17:40</td><td class="cell-ok">Da utente</td>', $report->html);
+    }
+
     /**
      * Richiesto esplicitamente (18/09/2026: "la tabella deve essere
      * uguale solo che nelle rispettive tabelle dove manca il tutto deve

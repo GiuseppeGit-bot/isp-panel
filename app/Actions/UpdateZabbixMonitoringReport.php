@@ -718,12 +718,13 @@ class UpdateZabbixMonitoringReport
         $items = collect(data_get($pc, 'logouts.items', []));
         $detail = $items->isEmpty()
             ? '<p>Nei dati disponibili non sono presenti orari di logout per il periodo selezionato.</p>'
-            : '<table class="mini-table"><thead><tr><th>Giorno</th><th>Ora</th><th>Tipo</th></tr></thead><tbody>'.$items->map(function (array $logout): string {
+            : '<table class="mini-table"><thead><tr><th>Giorno</th><th>Login</th><th>Logout</th><th>Tipo</th></tr></thead><tbody>'.$items->map(function (array $logout): string {
                 $time = filled($logout['time'] ?? null) ? Carbon::parse($logout['time']) : null;
+                $loginTime = filled($logout['login_time'] ?? null) ? Carbon::parse($logout['login_time']) : null;
                 $type = ($logout['type'] ?? null) === 'forced' ? 'Forzata da policy' : 'Da utente';
                 $class = ($logout['type'] ?? null) === 'forced' ? 'cell-critical' : 'cell-ok';
 
-                return '<tr><td>'.e($time?->format('d/m/Y') ?? 'N/D').'</td><td>'.e($time?->format('H:i') ?? 'N/D').'</td><td class="'.$class.'">'.e($type).'</td></tr>';
+                return '<tr><td>'.e($time?->format('d/m/Y') ?? 'N/D').'</td><td>'.e($loginTime?->format('H:i') ?? '-').'</td><td>'.e($time?->format('H:i') ?? 'N/D').'</td><td class="'.$class.'">'.e($type).'</td></tr>';
             })->implode('').'</tbody></table>';
 
         return '<div id="'.e($id).'" class="wf-template" data-wf-title="Logout" data-wf-status="'.e($this->logoutLabel($pc)).'" data-wf-severity="'.($forced > 0 ? 'critical' : 'ok').'">'

@@ -812,7 +812,7 @@ class ZabbixNativePcReportBuilder
     }
 
     /**
-     * @return array{forced_count: int, voluntary_count: int, items: list<array{time: string, type: string, event_id: int}>}
+     * @return array{forced_count: int, voluntary_count: int, items: list<array{time: string, login_time: string|null, type: string, event_id: int}>}
      */
     private function logoutSummary(iterable $events): array
     {
@@ -839,11 +839,7 @@ class ZabbixNativePcReportBuilder
         // lo registra/forwarda. Se esiste anche un 4647 ravvicinato, non va
         // contato una seconda volta.
         $forcedItems = $markers
-            ->map(fn (array $marker): array => [
-                'time' => $marker['event']['Time'],
-                'type' => 'forced',
-                'event_id' => $marker['event']['EventId'],
-            ]);
+            ->map(fn (array $marker): array => $this->logoutItem($marker['event'], 'forced', $events));
 
         // Ogni momento in cui il PC smette di essere usato conta come
         // "logout" (richiesto esplicitamente, 18/09/2026: "se non usano
@@ -862,13 +858,7 @@ class ZabbixNativePcReportBuilder
                     fn (array $marker): bool => abs($marker['time']->diffInSeconds($time, false)) <= 120,
                 );
             })
-            ->map(function (array $event): array {
-                return [
-                    'time' => $event['Time'],
-                    'type' => 'voluntary',
-                    'event_id' => $event['EventId'],
-                ];
-            });
+            ->map(fn (array $event): array => $this->logoutItem($event, 'voluntary', $events));
 
         $items = $forcedItems
             ->concat($voluntaryItems)
@@ -881,6 +871,33 @@ class ZabbixNativePcReportBuilder
             'voluntary_count' => collect($items)->where('type', 'voluntary')->count(),
             'items' => $items,
         ];
+    }
+
+    /**
+     * @param  iterable<array<string, mixed>>  $events
+     * @return array{time: string, login_time: string|null, type: string, event_id: int}
+     */
+    private function logoutItem(array $event, string $type, iterable $events): array
+    {
+        return [
+            'time' => $event['Time'],
+            'login_time' => $this->previousLoginTime($events, Carbon::parse($event['Time'])),
+            'type' => $type,
+            'event_id' => $event['EventId'],
+        ];
+    }
+
+    /**
+     * @param  iterable<array<string, mixed>>  $events
+     */
+    private function previousLoginTime(iterable $events, Carbon $exitTime): ?string
+    {
+        return collect($events)
+            ->filter(fn (array $event): bool => ($event['Type'] ?? null) === 'login')
+            ->map(fn (array $event): Carbon => Carbon::parse($event['Time']))
+            ->filter(fn (Carbon $time): bool => $time->lessThanOrEqualTo($exitTime))
+            ->max()
+            ?->toIso8601String();
     }
 
     /**
