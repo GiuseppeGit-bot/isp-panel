@@ -71,6 +71,8 @@ class UpdateZabbixMonitoringReportTest extends TestCase
         $this->assertStringContainsString('Riepilogo PC', $report->html);
         $this->assertStringContainsString('Dati raccolti: 17/09/2026 - 17/09/2026', $report->html);
         $this->assertStringContainsString('Salute PC', $report->html);
+        $this->assertStringContainsString('class="pie" aria-label="Distribuzione stato PC"', $report->html);
+        $this->assertStringContainsString('class="pie-label pie-label-warning">100%</span>', $report->html);
         $this->assertStringContainsString('Ore acceso e sbloccato', $report->html);
         $this->assertStringContainsString('Logout', $report->html);
         $this->assertStringContainsString('PC-01', $report->html);
