@@ -71,8 +71,20 @@ class ZabbixNativePcReportBuilder
                 $updates = $this->updatesSummary($metrics);
                 $network = $this->networkSummary($metrics);
                 $activity = $activityHours[$hostId] ?? null;
-                $activeUnlockedHours = $hasTelemetry ? $this->activeUnlockedHours($events, $activity, $from, $to) : null;
                 $activeUnlockedHoursDaily = $hasTelemetry ? $this->dailyActiveUnlockedHours($events, $activity, $from, $to) : [];
+                $activeUnlockedHours = $hasTelemetry ? $this->activeUnlockedHours($events, $activity, $from, $to) : null;
+
+                if ($activeUnlockedHoursDaily !== []) {
+                    $dailyHours = collect($activeUnlockedHoursDaily)
+                        ->pluck('hours')
+                        ->filter(fn (mixed $hours): bool => is_numeric($hours));
+
+                    if ($dailyHours->isNotEmpty()) {
+                        $activeUnlockedHours = round((float) $dailyHours->sum(), 1);
+                    } elseif (collect($activeUnlockedHoursDaily)->contains(fn (array $day): bool => ($day['first_access'] ?? null) !== null && ($day['last_access'] ?? null) === null)) {
+                        $activeUnlockedHours = null;
+                    }
+                }
 
                 $pcs[] = [
                     'site_id' => $site->id,
@@ -673,7 +685,7 @@ class ZabbixNativePcReportBuilder
      *
      * @param  iterable<array<string, mixed>>  $events
      * @param  array<string, mixed>|null  $activity
-     * @return list<array{date: string, hours: float, standby_hours: float|null, first_access: string|null, last_access: string|null}>
+     * @return list<array{date: string, hours: float|null, standby_hours: float|null, first_access: string|null, last_access: string|null}>
      */
     private function dailyActiveUnlockedHours(iterable $events, ?array $activity, CarbonInterface $from, CarbonInterface $to): array
     {
@@ -716,16 +728,13 @@ class ZabbixNativePcReportBuilder
             $firstAccess = $this->firstAccessTime($events, $dayStart, $dayEnd);
             $lastAccess = $this->lastAccessTime($events, $dayStart, $dayEnd);
 
-            $observedStart = $dayStart;
-            $observedEnd = $dayEnd;
+            $hours = null;
+            $awayMinutes = 0;
             if ($firstAccess !== null && $lastAccess !== null && $lastAccess->greaterThan($firstAccess)) {
-                $observedStart = $firstAccess;
-                $observedEnd = $lastAccess;
+                $observedMinutes = max(0, $firstAccess->diffInMinutes($lastAccess));
+                $awayMinutes = $this->minutesOverlapping($awayIntervals, $firstAccess, $lastAccess);
+                $hours = round(max(0, ($observedMinutes - $awayMinutes) / 60), 1);
             }
-
-            $observedMinutes = max(0, $observedStart->diffInMinutes($observedEnd));
-            $awayMinutes = $this->minutesOverlapping($awayIntervals, $observedStart, $observedEnd);
-            $hours = round(max(0, ($observedMinutes - $awayMinutes) / 60), 1);
             $standbyHours = null;
             if ($firstAccess !== null && $lastAccess !== null && $lastAccess->greaterThan($firstAccess)) {
                 $standbyHours = round(max(0, $awayMinutes / 60), 1);

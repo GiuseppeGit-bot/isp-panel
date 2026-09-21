@@ -1078,7 +1078,9 @@ class ZabbixNativePcReportBuilderTest extends TestCase
      * attive" (richiesto esplicitamente, 17/09/2026: "mi deve uscire per
      * giorni e quante ore ha fatto quel giorno") - per ogni giorno del
      * periodo, 24h meno spegnimento/sospensione (intervalli Zabbix) meno
-     * schermo bloccato IN QUEL giorno, non solo il totale del mese.
+     * schermo bloccato IN QUEL giorno quando la finestra Accesso-Ultimo è
+     * completa. Se manca Accesso o Ultimo, il giorno resta visibile ma le
+     * ore non vengono inventate.
      */
     public function test_active_unlocked_hours_daily_breaks_down_hours_per_day(): void
     {
@@ -1120,14 +1122,13 @@ class ZabbixNativePcReportBuilderTest extends TestCase
 
         $daily = collect($report['pcs'][0]['active_unlocked_hours_daily'])->keyBy('date');
 
-        // 1 settembre: 24h - 2h bloccate (22:00-24:00) = 22h.
-        $this->assertSame(22.0, $daily['2026-09-01']['hours']);
+        // Mancano finestre complete Accesso-Ultimo: le ore non vengono
+        // inventate sull'intera giornata.
+        $this->assertNull($daily['2026-09-01']['hours']);
         $this->assertNull($daily['2026-09-01']['standby_hours']);
-        // 2 settembre: 24h - 6h bloccate (00:00-06:00) = 18h.
-        $this->assertSame(18.0, $daily['2026-09-02']['hours']);
+        $this->assertNull($daily['2026-09-02']['hours']);
         $this->assertNull($daily['2026-09-02']['standby_hours']);
-        // 3 settembre: 24h - 5h spente = 19h.
-        $this->assertSame(19.0, $daily['2026-09-03']['hours']);
+        $this->assertNull($daily['2026-09-03']['hours']);
         $this->assertNull($daily['2026-09-03']['standby_hours']);
     }
 
@@ -1313,9 +1314,46 @@ class ZabbixNativePcReportBuilderTest extends TestCase
         );
 
         $pc = $report['pcs'][0];
-        $dailySum = collect($pc['active_unlocked_hours_daily'])->sum('hours');
 
         $this->assertSame(['2026-09-17'], collect($pc['active_unlocked_hours_daily'])->pluck('date')->all());
-        $this->assertSame($dailySum, $pc['active_unlocked_hours']);
+        $this->assertNull($pc['active_unlocked_hours_daily'][0]['hours']);
+        $this->assertSame(22.0, $pc['active_unlocked_hours']);
+    }
+
+    public function test_active_unlocked_hours_are_not_invented_when_last_access_is_missing(): void
+    {
+        $this->travelTo('2026-09-21 12:00:00');
+
+        $customer = Customer::factory()->create();
+        $site = CustomerSite::factory()->for($customer)->create([
+            'zabbix_url' => 'http://zabbix.internal/api_jsonrpc.php',
+            'zabbix_host_group' => 'Cliente',
+        ]);
+
+        $zabbix = Mockery::mock(ZabbixApiService::class);
+        $zabbix->shouldReceive('findAllHostsInGroup')->once()->andReturn([
+            ['hostid' => '101', 'host' => 'DESKTOP-U0O2OTM', 'name' => 'DESKTOP-U0O2OTM', 'is_network_device' => false, 'metrics' => []],
+        ]);
+        $zabbix->shouldReceive('findWindowsSessionEventsForGroup')->once()->andReturn([
+            ['Computer' => 'DESKTOP-U0O2OTM', 'Type' => 'login', 'Time' => '2026-09-20T09:45:00+00:00', 'EventId' => 4624, 'Source' => 'Security', 'Channel' => 'security', 'User' => 'mario'],
+        ]);
+        $zabbix->shouldReceive('findWindowsSystemEventsForGroup')->once()->andReturn([
+            ['Computer' => 'DESKTOP-U0O2OTM', 'Type' => 'boot', 'Time' => '2026-09-20T09:40:00+00:00', 'EventId' => 6005, 'Source' => 'EventLog'],
+        ]);
+        $zabbix->shouldReceive('findActivityHoursForGroup')->once()->andReturn([]);
+        $zabbix->shouldReceive('findAverageCpuRamForGroup')->once()->andReturn([]);
+
+        $report = (new ZabbixNativePcReportBuilder($zabbix))->build(
+            $customer->fresh('sites'),
+            Carbon::parse('2026-09-20'),
+            Carbon::parse('2026-09-20'),
+        );
+
+        $pc = $report['pcs'][0];
+
+        $this->assertSame('09:45', $pc['active_unlocked_hours_daily'][0]['first_access']);
+        $this->assertNull($pc['active_unlocked_hours_daily'][0]['last_access']);
+        $this->assertNull($pc['active_unlocked_hours_daily'][0]['hours']);
+        $this->assertNull($pc['active_unlocked_hours']);
     }
 }
