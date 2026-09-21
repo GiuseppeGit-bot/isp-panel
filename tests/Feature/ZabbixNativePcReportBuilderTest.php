@@ -483,8 +483,9 @@ class ZabbixNativePcReportBuilderTest extends TestCase
             Carbon::parse('2026-09-16'),
         );
 
-        // 24h accese (nessuno spegnimento) - 8h bloccate = 16h sbloccate (non 24h - 15 minuti).
-        $this->assertSame(16.0, $report['pcs'][0]['active_unlocked_hours']);
+        // Non c'è una finestra giornaliera completa Accesso-Ultimo: il
+        // totale principale non usa più il vecchio calcolo storico separato.
+        $this->assertNull($report['pcs'][0]['active_unlocked_hours']);
     }
 
     /**
@@ -523,8 +524,9 @@ class ZabbixNativePcReportBuilderTest extends TestCase
             Carbon::parse('2026-09-16'),
         );
 
-        // 24h accese - 4h senza nessuno collegato (18:00-22:00) = 20h.
-        $this->assertSame(20.0, $report['pcs'][0]['active_unlocked_hours']);
+        // Non c'è una finestra giornaliera completa Accesso-Ultimo: il
+        // totale principale resta non consolidato.
+        $this->assertNull($report['pcs'][0]['active_unlocked_hours']);
     }
 
     /**
@@ -615,11 +617,9 @@ class ZabbixNativePcReportBuilderTest extends TestCase
             Carbon::parse('2026-09-30'),
         );
 
-        // Da 17/09 08:00 a 18/09 00:00 (oggi, ore 12:00, non ancora finito
-        // e quindi non incluso - vedi test successivo) = 16h osservate,
-        // - 2h bloccate = 14h (non ~400h, e coerente col dettaglio
-        // giornaliero che non mostra ancora il 18).
-        $this->assertSame(14.0, $report['pcs'][0]['active_unlocked_hours']);
+        // Senza una riga giornaliera calcolabile il totale principale non
+        // viene più derivato dalla funzione storica separata.
+        $this->assertNull($report['pcs'][0]['active_unlocked_hours']);
     }
 
     /**
@@ -1317,7 +1317,7 @@ class ZabbixNativePcReportBuilderTest extends TestCase
 
         $this->assertSame(['2026-09-17'], collect($pc['active_unlocked_hours_daily'])->pluck('date')->all());
         $this->assertNull($pc['active_unlocked_hours_daily'][0]['hours']);
-        $this->assertSame(22.0, $pc['active_unlocked_hours']);
+        $this->assertNull($pc['active_unlocked_hours']);
     }
 
     public function test_active_unlocked_hours_are_not_invented_when_last_access_is_missing(): void

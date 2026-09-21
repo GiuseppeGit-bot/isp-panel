@@ -550,7 +550,15 @@ class UpdateZabbixMonitoringReport
         }
 
         if ($daily->isNotEmpty()) {
-            $average = $daily->avg('hours');
+            $dailyHours = $daily
+                ->pluck('hours')
+                ->filter(fn (mixed $hours): bool => is_numeric($hours));
+
+            if ($dailyHours->isEmpty()) {
+                return 'Dato parziale / non consolidato';
+            }
+
+            $average = $dailyHours->avg();
 
             return number_format((float) $hours, 1, ',', '').' h (media '.number_format($average, 1, ',', '').' h/g)';
         }
@@ -628,7 +636,7 @@ class UpdateZabbixMonitoringReport
             : $daily->map(fn (array $day): string => '<tr><td>'.e(Carbon::parse($day['date'])->format('d/m/Y')).'</td>'
                 .'<td>'.e($day['first_access'] ?? '-').'</td>'
                 .'<td>'.e($day['last_access'] ?? '-').'</td>'
-                .'<td class="'.(is_numeric($day['hours'] ?? null) ? 'cell-ok' : 'cell-muted').'">'.e(is_numeric($day['hours'] ?? null) ? number_format((float) $day['hours'], 1, ',', '').' h' : 'Dato non disponibile').'</td>'
+                .'<td class="'.(is_numeric($day['hours'] ?? null) ? 'cell-ok' : 'cell-muted').'">'.e(is_numeric($day['hours'] ?? null) ? number_format((float) $day['hours'], 1, ',', '').' h' : 'Dato parziale / non consolidato').'</td>'
                 .'<td class="cell-muted">'.e(is_numeric($day['standby_hours'] ?? null) ? number_format((float) $day['standby_hours'], 1, ',', '').' h' : '-').'</td></tr>')->implode('');
 
         return '<div id="'.e($id).'" class="wf-template" data-wf-title="Ore accensione · '.e($name).'" data-wf-status="Senza evidenze critiche" data-wf-severity="ok">'

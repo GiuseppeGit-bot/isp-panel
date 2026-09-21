@@ -79,11 +79,9 @@ class ZabbixNativePcReportBuilder
                         ->pluck('hours')
                         ->filter(fn (mixed $hours): bool => is_numeric($hours));
 
-                    if ($dailyHours->isNotEmpty()) {
-                        $activeUnlockedHours = round((float) $dailyHours->sum(), 1);
-                    } elseif (collect($activeUnlockedHoursDaily)->contains(fn (array $day): bool => ($day['first_access'] ?? null) !== null && ($day['last_access'] ?? null) === null)) {
-                        $activeUnlockedHours = null;
-                    }
+                    $activeUnlockedHours = $dailyHours->isEmpty()
+                        ? null
+                        : round((float) $dailyHours->sum(), 1);
                 }
 
                 $pcs[] = [
