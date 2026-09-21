@@ -99,7 +99,41 @@ class ZabbixNativePcReportBuilderTest extends TestCase
 
         $this->assertSame('DESKTOP-GMARLETTA', $report['pcs'][0]['technical_hostname']);
         $this->assertNotSame('Giovanni Marletta', $report['pcs'][0]['technical_hostname']);
+        $this->assertSame('giovanni.marlettta', $report['pcs'][0]['habitual_user']);
         $this->assertSame(1, $report['pcs'][0]['logouts']['voluntary_count']);
+    }
+
+    public function test_visible_zabbix_name_is_used_as_user_fallback_when_session_user_is_missing(): void
+    {
+        $customer = Customer::factory()->create();
+        CustomerSite::factory()->for($customer)->create([
+            'name' => 'Sede',
+            'zabbix_url' => 'http://zabbix.internal/api_jsonrpc.php',
+            'zabbix_host_group' => 'Cliente',
+        ]);
+
+        $zabbix = Mockery::mock(ZabbixApiService::class);
+        $zabbix->shouldReceive('findAllHostsInGroup')->once()->andReturn([[
+            'hostid' => '101',
+            'host' => 'DESKTOP-GMARLETTA',
+            'name' => 'Giovanni Marletta',
+            'is_network_device' => false,
+            'interfaces' => [['ip' => '192.168.1.10', 'dns' => '']],
+            'metrics' => ['network_speed' => '1,0 Gbps'],
+        ]]);
+        $zabbix->shouldReceive('findWindowsSessionEventsForGroup')->once()->andReturn([]);
+        $zabbix->shouldReceive('findWindowsSystemEventsForGroup')->once()->andReturn([]);
+        $zabbix->shouldReceive('findActivityHoursForGroup')->once()->andReturn([]);
+        $zabbix->shouldReceive('findAverageCpuRamForGroup')->once()->andReturn([]);
+
+        $report = (new ZabbixNativePcReportBuilder($zabbix))->build(
+            $customer->fresh('sites'),
+            Carbon::parse('2026-09-01'),
+            Carbon::parse('2026-09-30'),
+        );
+
+        $this->assertSame('DESKTOP-GMARLETTA', $report['pcs'][0]['technical_hostname']);
+        $this->assertSame('Giovanni Marletta', $report['pcs'][0]['habitual_user']);
     }
 
     /**

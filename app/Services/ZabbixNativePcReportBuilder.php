@@ -80,7 +80,7 @@ class ZabbixNativePcReportBuilder
                     'host_id' => $hostId,
                     'technical_hostname' => $hostname,
                     'ip_dns' => $this->hostAddress($host),
-                    'habitual_user' => $this->habitualUser($events),
+                    'habitual_user' => $this->habitualUser($events, $visibleName, $hostname),
                     'score' => $hasTelemetry ? $this->score($metrics) : null,
                     'updates' => $updates,
                     'network' => $network,
@@ -196,7 +196,7 @@ class ZabbixNativePcReportBuilder
             : (string) $interface['dns'];
     }
 
-    private function habitualUser(iterable $events): ?string
+    private function habitualUser(iterable $events, ?string $visibleName = null, ?string $technicalHostname = null): ?string
     {
         $counts = collect($events)
             ->whereIn('Type', ['login', 'unlock'])
@@ -205,7 +205,19 @@ class ZabbixNativePcReportBuilder
             ->countBy()
             ->sortDesc();
 
-        return $counts->keys()->first();
+        $eventUser = $counts->keys()->first();
+        if (filled($eventUser)) {
+            return (string) $eventUser;
+        }
+
+        $visibleName = filled($visibleName) ? trim((string) $visibleName) : null;
+        $technicalHostname = filled($technicalHostname) ? trim((string) $technicalHostname) : null;
+
+        if ($visibleName !== null && strcasecmp($visibleName, (string) $technicalHostname) !== 0) {
+            return $visibleName;
+        }
+
+        return null;
     }
 
     /**
