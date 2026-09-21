@@ -531,8 +531,13 @@ class UpdateZabbixMonitoringReport
     private function hoursLabel(array $pc): string
     {
         $hours = $pc['active_unlocked_hours'] ?? null;
+        $daily = collect(data_get($pc, 'active_unlocked_hours_daily', []));
 
         if (! is_numeric($hours)) {
+            if ($daily->isNotEmpty()) {
+                return 'Dato parziale / non consolidato';
+            }
+
             return 'Dato non disponibile';
         }
 
@@ -543,8 +548,6 @@ class UpdateZabbixMonitoringReport
         // non sempre dal primo del mese). Ora si calcola dalla stessa
         // lista di giorni realmente mostrata nel popup sotto, non da una
         // fonte parallela che può disallinearsi.
-        $daily = collect(data_get($pc, 'active_unlocked_hours_daily', []));
-
         if ((float) $hours === 0.0 && $daily->isEmpty()) {
             return '0,0 h rilevate (giorno corrente non consolidato)';
         }

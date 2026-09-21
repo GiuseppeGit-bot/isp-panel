@@ -169,6 +169,38 @@ class UpdateZabbixMonitoringReportTest extends TestCase
         $this->assertStringContainsString('0,0 h rilevate (giorno corrente non consolidato)', $report->html);
     }
 
+    public function test_incomplete_daily_hours_are_marked_as_partial_in_the_main_table(): void
+    {
+        $customer = Customer::factory()->create();
+
+        $builder = Mockery::mock(ZabbixNativePcReportBuilder::class);
+        $builder->shouldReceive('build')->once()->andReturn([
+            'period' => ['from' => '2026-09-20', 'to' => '2026-09-20'],
+            'totals' => ['pcs' => 1, 'forced_logouts' => 0, 'voluntary_logouts' => 0],
+            'pcs' => [[
+                'technical_hostname' => 'PC-PARZIALE',
+                'score' => 5,
+                'updates' => ['status' => 'green'],
+                'network' => ['status' => 'green', 'negotiated_speed' => '1 Gbps'],
+                'active_unlocked_hours' => null,
+                'active_unlocked_hours_daily' => [
+                    ['date' => '2026-09-20', 'hours' => null, 'standby_hours' => null, 'first_access' => '09:45', 'last_access' => null],
+                ],
+                'logouts' => ['forced_count' => 0, 'voluntary_count' => 0, 'items' => []],
+                'raw' => ['metrics' => [], 'activity' => null],
+            ]],
+        ]);
+
+        $report = (new UpdateZabbixMonitoringReport($builder))->execute(
+            $customer,
+            Carbon::parse('2026-09-20'),
+            Carbon::parse('2026-09-20'),
+        )->fresh();
+
+        $this->assertStringContainsString('Dato parziale / non consolidato', $report->html);
+        $this->assertStringContainsString('09:45', $report->html);
+    }
+
     /**
      * Richiesto esplicitamente (18/09/2026: "la tabella deve essere
      * uguale solo che nelle rispettive tabelle dove manca il tutto deve
