@@ -948,7 +948,8 @@ class ZabbixApiService
                     $eventId = (int) ($entry['logeventid'] ?? 0);
                     $source = (string) ($entry['source'] ?? '');
                     $channel = $itemContextById[(string) ($entry['itemid'] ?? '')]['channel'] ?? null;
-                    $type = $this->windowsSessionEventType($eventId, $source, $channel);
+                    $message = (string) ($entry['value'] ?? '');
+                    $type = $this->windowsSessionEventType($eventId, $source, $channel, $message);
                     if ($type === null) {
                         return null;
                     }
@@ -958,8 +959,6 @@ class ZabbixApiService
                     if ($computer === null || $computer === '') {
                         return null;
                     }
-
-                    $message = (string) ($entry['value'] ?? '');
 
                     return [
                         'Computer' => $computer,
@@ -999,7 +998,7 @@ class ZabbixApiService
         };
     }
 
-    private function windowsSessionEventType(int $eventId, string $source, ?string $channel): ?string
+    private function windowsSessionEventType(int $eventId, string $source, ?string $channel, string $message = ''): ?string
     {
         $source = strtolower($source);
 
@@ -1008,13 +1007,35 @@ class ZabbixApiService
         }
 
         return match ($eventId) {
-            4624 => 'login',
+            4624 => $this->isInteractiveWindowsLogon($message) ? 'login' : null,
             4634 => 'session_end',
             4647 => 'logout',
             4800 => 'lock',
             4801 => 'unlock',
             default => null,
         };
+    }
+
+    private function isInteractiveWindowsLogon(string $message): bool
+    {
+        $logonType = $this->windowsEventLogonType($message);
+
+        return in_array($logonType, [2, 7, 10, 11], true);
+    }
+
+    private function windowsEventLogonType(string $message): ?int
+    {
+        if ($message === '') {
+            return null;
+        }
+
+        foreach (['Logon Type:', 'Tipo di accesso:', 'Tipo accesso:'] as $label) {
+            if (preg_match('/'.preg_quote($label, '/').'\s*(\d+)/i', $message, $matches) === 1) {
+                return (int) $matches[1];
+            }
+        }
+
+        return null;
     }
 
     private function eventlogChannel(string $key): ?string

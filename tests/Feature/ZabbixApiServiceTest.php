@@ -1153,6 +1153,52 @@ class ZabbixApiServiceTest extends TestCase
         $this->assertSame('application', $events[1]['Channel']);
     }
 
+    public function test_find_windows_session_events_for_group_ignores_service_logon_events(): void
+    {
+        $site = CustomerSite::factory()->create([
+            'zabbix_url' => 'http://zabbix.internal/api_jsonrpc.php',
+            'zabbix_host_group' => 'De Vivo s.r.l.',
+        ]);
+
+        Http::fake(fn ($request) => match (true) {
+            str_contains($request->body(), '"hostgroup.get"') => Http::response(['jsonrpc' => '2.0', 'result' => [['groupid' => '22']], 'id' => 1]),
+            str_contains($request->body(), '"host.get"') => Http::response(['jsonrpc' => '2.0', 'result' => [
+                ['hostid' => '101', 'host' => 'DESKTOP-VDNKQHU', 'name' => 'DESKTOP-VDNKQHU'],
+            ], 'id' => 1]),
+            str_contains($request->body(), '"item.get"') => Http::response(['jsonrpc' => '2.0', 'result' => [
+                ['itemid' => '9001', 'hostid' => '101', 'key_' => 'eventlog[Security,,,,skip]'],
+            ], 'id' => 1]),
+            str_contains($request->body(), '"history.get"') => Http::response(['jsonrpc' => '2.0', 'result' => [
+                [
+                    'itemid' => '9001',
+                    'clock' => (string) Carbon::parse('2026-09-18 00:07:00')->timestamp,
+                    'logeventid' => '4624',
+                    'source' => 'Microsoft-Windows-Security-Auditing',
+                    'value' => "Account Name:\tSYSTEM\r\nLogon Type:\t5\r\nProcess Name:\tC:\\Windows\\System32\\services.exe",
+                ],
+                [
+                    'itemid' => '9001',
+                    'clock' => (string) Carbon::parse('2026-09-18 08:15:00')->timestamp,
+                    'logeventid' => '4624',
+                    'source' => 'Microsoft-Windows-Security-Auditing',
+                    'value' => "Account Name:\tmario\r\nLogon Type:\t2",
+                ],
+            ], 'id' => 1]),
+            default => Http::response(['jsonrpc' => '2.0', 'result' => [], 'id' => 1]),
+        });
+
+        $events = $this->service()->findWindowsSessionEventsForGroup(
+            $site,
+            Carbon::parse('2026-09-18'),
+            Carbon::parse('2026-09-18'),
+        );
+
+        $this->assertCount(1, $events);
+        $this->assertSame('login', $events[0]['Type']);
+        $this->assertSame('08:15', Carbon::parse($events[0]['Time'])->format('H:i'));
+        $this->assertSame('mario', $events[0]['User']);
+    }
+
     public function test_find_windows_session_events_for_group_falls_back_to_named_event_items(): void
     {
         $site = CustomerSite::factory()->create([
