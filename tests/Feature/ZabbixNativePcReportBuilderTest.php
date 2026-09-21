@@ -1176,6 +1176,7 @@ class ZabbixNativePcReportBuilderTest extends TestCase
         // delle 12:00, seguito da un rientro).
         $this->assertSame('08:30', $day['first_access']);
         $this->assertSame('17:45', $day['last_access']);
+        $this->assertSame(8.3, $day['hours']);
         $this->assertSame(1.0, $day['standby_hours']);
     }
 
@@ -1220,9 +1221,9 @@ class ZabbixNativePcReportBuilderTest extends TestCase
 
         $this->assertSame('09:45', $day['first_access']);
         $this->assertSame('11:09', $day['last_access']);
-        // Dalla mezzanotte alle 11:09 (accensione+login), il resto della
-        // giornata resta bloccato: 11h09 = 11,15h.
-        $this->assertSame(11.2, $day['hours']);
+        // Le ore sono coerenti con la finestra Accesso-Ultimo mostrata:
+        // 09:45 -> 11:09 = 1h24, arrotondato a 1,4h.
+        $this->assertSame(1.4, $day['hours']);
     }
 
     /**

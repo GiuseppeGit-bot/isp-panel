@@ -716,12 +716,19 @@ class ZabbixNativePcReportBuilder
             $firstAccess = $this->firstAccessTime($events, $dayStart, $dayEnd);
             $lastAccess = $this->lastAccessTime($events, $dayStart, $dayEnd);
 
-            $observedMinutes = max(0, $dayStart->diffInMinutes($dayEnd));
-            $awayMinutes = $this->minutesOverlapping($awayIntervals, $dayStart, $dayEnd);
+            $observedStart = $dayStart;
+            $observedEnd = $dayEnd;
+            if ($firstAccess !== null && $lastAccess !== null && $lastAccess->greaterThan($firstAccess)) {
+                $observedStart = $firstAccess;
+                $observedEnd = $lastAccess;
+            }
+
+            $observedMinutes = max(0, $observedStart->diffInMinutes($observedEnd));
+            $awayMinutes = $this->minutesOverlapping($awayIntervals, $observedStart, $observedEnd);
             $hours = round(max(0, ($observedMinutes - $awayMinutes) / 60), 1);
             $standbyHours = null;
             if ($firstAccess !== null && $lastAccess !== null && $lastAccess->greaterThan($firstAccess)) {
-                $standbyHours = round(max(0, $this->minutesOverlapping($awayIntervals, $firstAccess, $lastAccess) / 60), 1);
+                $standbyHours = round(max(0, $awayMinutes / 60), 1);
             }
 
             $days[] = [
