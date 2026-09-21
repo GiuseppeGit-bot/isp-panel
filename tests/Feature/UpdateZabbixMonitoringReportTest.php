@@ -69,7 +69,7 @@ class UpdateZabbixMonitoringReportTest extends TestCase
         $this->assertSame($preparedBy->id, $report->prepared_by);
         $this->assertSame('zabbix_native_pc_report', $report->content['type']);
         $this->assertStringContainsString('Riepilogo PC', $report->html);
-        $this->assertStringContainsString('01/09/2026 - 30/09/2026', $report->html);
+        $this->assertStringContainsString('Dati raccolti: 17/09/2026 - 17/09/2026', $report->html);
         $this->assertStringContainsString('Salute PC', $report->html);
         $this->assertStringContainsString('Ore acceso e sbloccato', $report->html);
         $this->assertStringContainsString('Logout', $report->html);
