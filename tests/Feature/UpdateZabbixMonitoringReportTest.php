@@ -141,6 +141,35 @@ class UpdateZabbixMonitoringReportTest extends TestCase
         $this->assertStringNotContainsString('999,9', $report->html);
     }
 
+    public function test_zero_hours_without_daily_breakdown_are_marked_as_not_consolidated(): void
+    {
+        $customer = Customer::factory()->create();
+
+        $builder = Mockery::mock(ZabbixNativePcReportBuilder::class);
+        $builder->shouldReceive('build')->once()->andReturn([
+            'period' => ['from' => '2026-09-21', 'to' => '2026-09-21'],
+            'totals' => ['pcs' => 1, 'forced_logouts' => 0, 'voluntary_logouts' => 0],
+            'pcs' => [[
+                'technical_hostname' => 'PC-OGGI',
+                'score' => 5,
+                'updates' => ['status' => 'green'],
+                'network' => ['status' => 'green', 'negotiated_speed' => '1 Gbps'],
+                'active_unlocked_hours' => 0.0,
+                'active_unlocked_hours_daily' => [],
+                'logouts' => ['forced_count' => 0, 'voluntary_count' => 0, 'items' => []],
+                'raw' => ['metrics' => [], 'activity' => null],
+            ]],
+        ]);
+
+        $report = (new UpdateZabbixMonitoringReport($builder))->execute(
+            $customer,
+            Carbon::parse('2026-09-21'),
+            Carbon::parse('2026-09-21'),
+        )->fresh();
+
+        $this->assertStringContainsString('0,0 h rilevate (giorno corrente non consolidato)', $report->html);
+    }
+
     /**
      * Richiesto esplicitamente (18/09/2026: "la tabella deve essere
      * uguale solo che nelle rispettive tabelle dove manca il tutto deve

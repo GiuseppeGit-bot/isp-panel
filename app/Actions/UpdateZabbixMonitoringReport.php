@@ -545,6 +545,10 @@ class UpdateZabbixMonitoringReport
         // fonte parallela che può disallinearsi.
         $daily = collect(data_get($pc, 'active_unlocked_hours_daily', []));
 
+        if ((float) $hours === 0.0 && $daily->isEmpty()) {
+            return '0,0 h rilevate (giorno corrente non consolidato)';
+        }
+
         if ($daily->isNotEmpty()) {
             $average = $daily->avg('hours');
 
