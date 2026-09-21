@@ -185,6 +185,40 @@ class UpdateZabbixMonitoringReportTest extends TestCase
         $this->assertStringContainsString('Dati parziali', $report->html);
     }
 
+    public function test_unavailable_pcs_do_not_show_partial_logout_counts_to_the_customer(): void
+    {
+        $customer = Customer::factory()->create();
+
+        $builder = Mockery::mock(ZabbixNativePcReportBuilder::class);
+        $builder->shouldReceive('build')->once()->andReturn([
+            'period' => ['from' => '2026-09-01', 'to' => '2026-09-30'],
+            'totals' => ['pcs' => 1, 'forced_logouts' => 0, 'voluntary_logouts' => 2],
+            'pcs' => [[
+                'technical_hostname' => 'PC-NON-DISP',
+                'habitual_user' => 'rino',
+                'score' => null,
+                'updates' => ['status' => 'unknown'],
+                'network' => ['status' => 'unknown'],
+                'active_unlocked_hours' => null,
+                'active_unlocked_hours_daily' => [],
+                'logouts' => ['forced_count' => 0, 'voluntary_count' => 2, 'items' => []],
+                'data_quality' => ['status' => 'unavailable', 'label' => 'Dati non disponibili', 'reasons' => ['Il monitoraggio non ha ancora ricevuto dati utili per questo PC.']],
+                'raw' => ['metrics' => [], 'activity' => null],
+            ]],
+        ]);
+
+        $report = (new UpdateZabbixMonitoringReport($builder))->execute(
+            $customer,
+            Carbon::parse('2026-09-01'),
+            Carbon::parse('2026-09-30'),
+        )->fresh();
+
+        $this->assertStringContainsString('PC-NON-DISP', $report->html);
+        $this->assertStringContainsString('Dato non disponibile', $report->html);
+        $this->assertStringContainsString('conteggi di logout affidabili', $report->html);
+        $this->assertStringNotContainsString('2 da utente', $report->html);
+    }
+
     /**
      * Richiesto esplicitamente (18/09/2026: "sistemiamo i filtri che non
      * sono cliccabili" e ordinamento a 3 stati crescente/decrescente/

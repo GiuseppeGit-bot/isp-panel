@@ -465,7 +465,9 @@ class UpdateZabbixMonitoringReport
             ? 'WiFi'
             : (string) data_get($pc, 'network.negotiated_speed', 'Dato non disponibile');
         $forced = (int) data_get($pc, 'logouts.forced_count', 0);
-        $logoutClass = $forced > 0 ? 'cell-critical' : 'cell-ok';
+        $logoutClass = $this->hasUnavailableMonitoringData($pc)
+            ? 'cell-muted'
+            : ($forced > 0 ? 'cell-critical' : 'cell-ok');
         $popups[] = $this->scorePopup($scoreId, $pc);
         $popups[] = $this->networkPopup($networkId, $pc);
         $popups[] = $this->hoursPopup($hoursId, $pc, $name);
@@ -690,6 +692,12 @@ class UpdateZabbixMonitoringReport
      */
     private function logoutPopup(string $id, array $pc): string
     {
+        if ($this->hasUnavailableMonitoringData($pc)) {
+            return '<div id="'.e($id).'" class="wf-template" data-wf-title="Logout" data-wf-status="Dato non disponibile" data-wf-severity="info">'
+                .'<p>Il monitoraggio non ha raccolto dati sufficienti per indicare conteggi di logout affidabili per questo PC.</p>'
+                .'</div>';
+        }
+
         $forced = (int) data_get($pc, 'logouts.forced_count', 0);
         $voluntary = (int) data_get($pc, 'logouts.voluntary_count', 0);
         $items = collect(data_get($pc, 'logouts.items', []));
@@ -761,10 +769,22 @@ class UpdateZabbixMonitoringReport
      */
     private function logoutLabel(array $pc): string
     {
+        if ($this->hasUnavailableMonitoringData($pc)) {
+            return 'Dato non disponibile';
+        }
+
         $forced = (int) data_get($pc, 'logouts.forced_count', 0);
         $voluntary = (int) data_get($pc, 'logouts.voluntary_count', 0);
 
         return "{$forced} forzati / {$voluntary} da utente";
+    }
+
+    /**
+     * @param  array<string, mixed>  $pc
+     */
+    private function hasUnavailableMonitoringData(array $pc): bool
+    {
+        return (string) data_get($pc, 'data_quality.status', 'complete') === 'unavailable';
     }
 
     private function insightPopover(): string
