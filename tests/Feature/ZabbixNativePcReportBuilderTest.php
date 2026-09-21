@@ -36,6 +36,7 @@ class ZabbixNativePcReportBuilderTest extends TestCase
             ],
         ]);
         $zabbix->shouldReceive('findWindowsSessionEventsForGroup')->once()->andReturn([
+            ['Computer' => 'PC-01', 'Type' => 'login', 'Time' => '2026-09-17T07:45:00+00:00', 'EventId' => 4624, 'Source' => 'Security', 'Channel' => 'security', 'User' => 'mario'],
             ['Computer' => 'PC-01', 'Type' => 'unlock', 'Time' => '2026-09-17T08:00:00+00:00', 'EventId' => 4801, 'Source' => 'Security', 'Channel' => 'security', 'User' => 'mario'],
             ['Computer' => 'PC-01', 'Type' => 'unlock', 'Time' => '2026-09-17T09:00:00+00:00', 'EventId' => 4801, 'Source' => 'Security', 'Channel' => 'security', 'User' => 'mario'],
             ['Computer' => 'PC-01', 'Type' => 'unlock', 'Time' => '2026-09-17T10:00:00+00:00', 'EventId' => 4801, 'Source' => 'Security', 'Channel' => 'security', 'User' => 'anna'],
@@ -84,6 +85,7 @@ class ZabbixNativePcReportBuilderTest extends TestCase
             'metrics' => ['network_speed' => '1,0 Gbps'],
         ]]);
         $zabbix->shouldReceive('findWindowsSessionEventsForGroup')->once()->andReturn([
+            ['Computer' => 'DESKTOP-GMARLETTA', 'Type' => 'login', 'Time' => '2026-09-17T07:45:00+00:00', 'EventId' => 4624, 'Source' => 'Security', 'Channel' => 'security', 'User' => 'giovanni.marlettta'],
             ['Computer' => 'DESKTOP-GMARLETTA', 'Type' => 'unlock', 'Time' => '2026-09-17T08:00:00+00:00', 'EventId' => 4801, 'Source' => 'Security', 'Channel' => 'security', 'User' => 'giovanni.marlettta'],
             ['Computer' => 'Giovanni Marletta', 'Type' => 'logout', 'Time' => '2026-09-17T17:00:00+00:00', 'EventId' => 4647, 'Source' => 'Security', 'Channel' => 'security', 'User' => 'giovanni.marlettta'],
         ]);
@@ -239,6 +241,7 @@ class ZabbixNativePcReportBuilderTest extends TestCase
             ],
         ]);
         $zabbix->shouldReceive('findWindowsSessionEventsForGroup')->once()->andReturn([
+            ['Computer' => 'PC-01', 'Type' => 'login', 'Time' => '2026-09-17T08:00:00+00:00', 'EventId' => 4624, 'Source' => 'Security', 'Channel' => 'security', 'User' => 'mario'],
             ['Computer' => 'PC-01', 'Type' => 'forced_logoff_marker', 'Time' => '2026-09-17T17:00:00+00:00', 'EventId' => 999, 'Source' => 'WifireGPO', 'Channel' => 'application', 'User' => 'mario'],
             ['Computer' => 'PC-01', 'Type' => 'logout', 'Time' => '2026-09-17T17:00:03+00:00', 'EventId' => 4647, 'Source' => 'Security', 'Channel' => 'security', 'User' => 'mario'],
         ]);
@@ -701,6 +704,7 @@ class ZabbixNativePcReportBuilderTest extends TestCase
             ],
         ]);
         $zabbix->shouldReceive('findWindowsSessionEventsForGroup')->once()->andReturn([
+            ['Computer' => 'PC-INATTIVO', 'Type' => 'login', 'Time' => '2026-09-17T14:45:00+00:00', 'EventId' => 4624, 'Source' => 'Security', 'Channel' => 'security', 'User' => 'mario'],
             // Marcatore scritto dallo script GPO PRIMA di shutdown.exe /l.
             ['Computer' => 'PC-INATTIVO', 'Type' => 'forced_logoff_marker', 'Time' => '2026-09-17T15:00:00+00:00', 'EventId' => 999, 'Source' => 'WifireGPO', 'Channel' => 'application', 'User' => 'mario'],
             ['Computer' => 'PC-INATTIVO', 'Type' => 'logout', 'Time' => '2026-09-17T15:00:02+00:00', 'EventId' => 4647, 'Source' => 'Security', 'Channel' => 'security', 'User' => 'mario'],
@@ -744,7 +748,9 @@ class ZabbixNativePcReportBuilderTest extends TestCase
             ['hostid' => '101', 'host' => 'PC-PAUSE', 'name' => 'PC-PAUSE', 'is_network_device' => false, 'metrics' => []],
         ]);
         $zabbix->shouldReceive('findWindowsSessionEventsForGroup')->once()->andReturn([
+            ['Computer' => 'PC-PAUSE', 'Type' => 'login', 'Time' => '2026-09-17T08:00:00+00:00', 'EventId' => 4624, 'Source' => 'Security', 'Channel' => 'security', 'User' => 'mario'],
             ['Computer' => 'PC-PAUSE', 'Type' => 'lock', 'Time' => '2026-09-17T12:00:00+00:00', 'EventId' => 4800, 'Source' => 'Security', 'Channel' => 'security', 'User' => 'mario'],
+            ['Computer' => 'PC-PAUSE', 'Type' => 'login', 'Time' => '2026-09-17T12:15:00+00:00', 'EventId' => 4624, 'Source' => 'Security', 'Channel' => 'security', 'User' => 'mario'],
             ['Computer' => 'PC-PAUSE', 'Type' => 'unlock', 'Time' => '2026-09-17T12:30:00+00:00', 'EventId' => 4801, 'Source' => 'Security', 'Channel' => 'security', 'User' => 'mario'],
         ]);
         $zabbix->shouldReceive('findWindowsSystemEventsForGroup')->once()->andReturn([
@@ -821,6 +827,7 @@ class ZabbixNativePcReportBuilderTest extends TestCase
             ],
         ]);
         $zabbix->shouldReceive('findWindowsSessionEventsForGroup')->once()->andReturn([
+            ['Computer' => 'DESKTOP-U0O2OTM', 'Type' => 'login', 'Time' => '2026-09-17T09:45:00+00:00', 'EventId' => 4624, 'Source' => 'Security', 'Channel' => 'security', 'User' => 'mario'],
             ['Computer' => 'DESKTOP-U0O2OTM', 'Type' => 'forced_logoff_marker', 'Time' => '2026-09-17T09:56:32+00:00', 'EventId' => 999, 'Source' => 'WifireGPO', 'Channel' => 'application', 'User' => null],
         ]);
         $zabbix->shouldReceive('findWindowsSystemEventsForGroup')->once()->andReturn([]);
@@ -927,6 +934,41 @@ class ZabbixNativePcReportBuilderTest extends TestCase
         ], $rows);
     }
 
+    public function test_daily_login_pairing_discards_extra_logouts_without_a_fresh_login(): void
+    {
+        $customer = Customer::factory()->create();
+        $site = CustomerSite::factory()->for($customer)->create([
+            'zabbix_url' => 'http://zabbix.internal/api_jsonrpc.php',
+            'zabbix_host_group' => 'Cliente',
+        ]);
+
+        $zabbix = Mockery::mock(ZabbixApiService::class);
+        $zabbix->shouldReceive('findAllHostsInGroup')->once()->andReturn([
+            ['hostid' => '101', 'host' => 'PC-POLICY-EXTRA', 'name' => 'PC-POLICY-EXTRA', 'is_network_device' => false, 'metrics' => []],
+        ]);
+        $zabbix->shouldReceive('findWindowsSessionEventsForGroup')->once()->andReturn([
+            ['Computer' => 'PC-POLICY-EXTRA', 'Type' => 'login', 'Time' => '2026-09-21T10:07:00+00:00', 'EventId' => 4624, 'Source' => 'Security', 'Channel' => 'security', 'User' => 'mario'],
+            ['Computer' => 'PC-POLICY-EXTRA', 'Type' => 'forced_logoff_marker', 'Time' => '2026-09-21T10:22:00+00:00', 'EventId' => 999, 'Source' => 'WifireGPO', 'Channel' => 'application', 'User' => 'mario'],
+            ['Computer' => 'PC-POLICY-EXTRA', 'Type' => 'forced_logoff_marker', 'Time' => '2026-09-21T10:52:00+00:00', 'EventId' => 999, 'Source' => 'WifireGPO', 'Channel' => 'application', 'User' => 'mario'],
+        ]);
+        $zabbix->shouldReceive('findWindowsSystemEventsForGroup')->once()->andReturn([]);
+        $zabbix->shouldReceive('findActivityHoursForGroup')->once()->andReturn([]);
+        $zabbix->shouldReceive('findAverageCpuRamForGroup')->once()->andReturn([]);
+
+        $report = (new ZabbixNativePcReportBuilder($zabbix))->build(
+            $customer->fresh('sites'),
+            Carbon::parse('2026-09-01'),
+            Carbon::parse('2026-09-30'),
+        );
+
+        $items = $report['pcs'][0]['logouts']['items'];
+
+        $this->assertCount(1, $items);
+        $this->assertSame(1, $report['pcs'][0]['logouts']['forced_count']);
+        $this->assertSame('10:07', Carbon::parse($items[0]['login_time'])->format('H:i'));
+        $this->assertSame('10:22', Carbon::parse($items[0]['time'])->format('H:i'));
+    }
+
     public function test_duplicate_wifire_markers_in_the_same_second_are_counted_once(): void
     {
         $customer = Customer::factory()->create();
@@ -946,6 +988,7 @@ class ZabbixNativePcReportBuilderTest extends TestCase
             ],
         ]);
         $zabbix->shouldReceive('findWindowsSessionEventsForGroup')->once()->andReturn([
+            ['Computer' => 'DESKTOP-U0O2OTM', 'Type' => 'login', 'Time' => '2026-09-17T16:45:00+00:00', 'EventId' => 4624, 'Source' => 'Security', 'Channel' => 'security', 'User' => 'mario'],
             ['Computer' => 'DESKTOP-U0O2OTM', 'Type' => 'forced_logoff_marker', 'Time' => '2026-09-17T17:00:00+00:00', 'EventId' => 999, 'Source' => 'WifireGPO', 'Channel' => 'application', 'User' => null],
             ['Computer' => 'DESKTOP-U0O2OTM', 'Type' => 'forced_logoff_marker', 'Time' => '2026-09-17T17:00:00+00:00', 'EventId' => 999, 'Source' => 'WifireGPO', 'Channel' => 'application', 'User' => null],
         ]);
@@ -983,7 +1026,9 @@ class ZabbixNativePcReportBuilderTest extends TestCase
                 'metrics' => [],
             ],
         ]);
-        $zabbix->shouldReceive('findWindowsSessionEventsForGroup')->once()->andReturn([]);
+        $zabbix->shouldReceive('findWindowsSessionEventsForGroup')->once()->andReturn([
+            ['Computer' => 'PC-UFFICIO', 'Type' => 'login', 'Time' => '2026-09-17T08:00:00+00:00', 'EventId' => 4624, 'Source' => 'Security', 'Channel' => 'security', 'User' => 'mario'],
+        ]);
         $zabbix->shouldReceive('findWindowsSystemEventsForGroup')->once()->andReturn([
             ['Computer' => 'PC-UFFICIO', 'Type' => 'shutdown', 'Time' => '2026-09-17T18:00:00+00:00', 'EventId' => 6006, 'Source' => 'EventLog'],
         ]);

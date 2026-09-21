@@ -904,19 +904,22 @@ class ZabbixNativePcReportBuilder
         $usedByDay = [];
 
         return collect($items)
-            ->map(function (array $item) use (&$loginsByDay, &$usedByDay): array {
+            ->map(function (array $item) use (&$loginsByDay, &$usedByDay): ?array {
                 $logoutTime = Carbon::parse($item['time']);
                 $day = $logoutTime->toDateString();
                 $usedByDay[$day] ??= 0;
                 $login = $loginsByDay[$day][$usedByDay[$day]] ?? null;
 
-                if ($login instanceof Carbon && $login->lessThanOrEqualTo($logoutTime)) {
-                    $item['login_time'] = $login->toIso8601String();
-                    $usedByDay[$day]++;
+                if (! $login instanceof Carbon || $login->greaterThan($logoutTime)) {
+                    return null;
                 }
+
+                $item['login_time'] = $login->toIso8601String();
+                $usedByDay[$day]++;
 
                 return $item;
             })
+            ->filter()
             ->values()
             ->all();
     }
