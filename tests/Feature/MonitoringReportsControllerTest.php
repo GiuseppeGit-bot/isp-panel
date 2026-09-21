@@ -223,7 +223,7 @@ class MonitoringReportsControllerTest extends TestCase
             'status' => 'approved',
             'approved_at' => now(),
             'content' => ['totals' => ['pcs' => 0], 'pcs' => []],
-            'html' => '<div class="wf-report"><h2>Riepilogo PC</h2></div>',
+            'html' => '<div class="wf-report"><h2>Riepilogo PC</h2><p>HTML UGUALE ANTEPRIMA</p></div>',
         ]);
 
         $this->actingAs($user)
@@ -233,7 +233,9 @@ class MonitoringReportsControllerTest extends TestCase
             ->assertRedirect(route('monitoring-reports.show', [$customer, $report]))
             ->assertSessionHas('status', 'Report inviato a cliente@example.com.');
 
-        Mail::assertSent(MonitoringReportMail::class, fn (MonitoringReportMail $mail): bool => $mail->hasTo('cliente@example.com') && $mail->report->is($report));
+        Mail::assertSent(MonitoringReportMail::class, fn (MonitoringReportMail $mail): bool => $mail->hasTo('cliente@example.com')
+            && $mail->report->is($report)
+            && str_contains($mail->summaryHtml, 'HTML UGUALE ANTEPRIMA'));
 
         $report->refresh();
         $this->assertSame('sent', $report->status);
