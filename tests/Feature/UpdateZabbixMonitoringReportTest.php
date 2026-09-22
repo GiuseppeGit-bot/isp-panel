@@ -318,6 +318,44 @@ class UpdateZabbixMonitoringReportTest extends TestCase
         $this->assertStringContainsString('<td>08:15</td><td>17:40</td><td class="cell-ok">Da utente</td>', $report->html);
     }
 
+    public function test_logout_popup_shows_the_login_date_when_the_session_crosses_midnight(): void
+    {
+        $customer = Customer::factory()->create();
+
+        $builder = Mockery::mock(ZabbixNativePcReportBuilder::class);
+        $builder->shouldReceive('build')->once()->andReturn([
+            'period' => ['from' => '2026-09-21', 'to' => '2026-09-22'],
+            'totals' => ['pcs' => 1, 'forced_logouts' => 1, 'voluntary_logouts' => 0],
+            'pcs' => [[
+                'technical_hostname' => 'PC-NOTTE',
+                'score' => 5,
+                'updates' => ['status' => 'green'],
+                'network' => ['status' => 'green', 'negotiated_speed' => '1 Gbps'],
+                'active_unlocked_hours' => null,
+                'active_unlocked_hours_daily' => [],
+                'logouts' => [
+                    'forced_count' => 1,
+                    'voluntary_count' => 0,
+                    'items' => [[
+                        'time' => '2026-09-22T07:03:00+00:00',
+                        'login_time' => '2026-09-21T14:48:00+00:00',
+                        'type' => 'forced',
+                        'event_id' => 999,
+                    ]],
+                ],
+                'raw' => ['metrics' => [], 'activity' => null],
+            ]],
+        ]);
+
+        $report = (new UpdateZabbixMonitoringReport($builder))->execute(
+            $customer,
+            Carbon::parse('2026-09-21'),
+            Carbon::parse('2026-09-22'),
+        )->fresh();
+
+        $this->assertStringContainsString('<td>22/09/2026</td><td>21/09 14:48</td><td>07:03</td><td class="cell-critical">Forzata da policy</td>', $report->html);
+    }
+
     /**
      * Richiesto esplicitamente (18/09/2026: "la tabella deve essere
      * uguale solo che nelle rispettive tabelle dove manca il tutto deve
