@@ -19,7 +19,18 @@
             </div>
 
             @can('monitoring_reports.edit')
-                <form method="POST" action="{{ route('monitoring-reports.store', $customer) }}" class="flex flex-wrap items-end gap-3">
+                @php
+                    $reportColumns = [
+                        'pc' => 'PC',
+                        'score' => 'Stato',
+                        'updates' => 'Aggiornamenti',
+                        'network' => 'Scheda di rete',
+                        'hours' => 'Ore',
+                        'logout' => 'Logout',
+                    ];
+                    $selectedColumns = old('columns', array_keys($reportColumns));
+                @endphp
+                <form method="POST" action="{{ route('monitoring-reports.store', $customer) }}" class="flex max-w-3xl flex-wrap items-end gap-3">
                     @csrf
                     <div>
                         <label for="month" class="mb-1.5 block text-xs font-medium uppercase tracking-wide text-ink-500">Mese</label>
@@ -32,6 +43,26 @@
                             class="rounded-xl border border-ink-200 px-3 py-2 text-sm text-ink-800 focus:border-brand-400 focus:outline-none focus:ring-4 focus:ring-brand-100"
                         />
                         @error('month')
+                            <p class="mt-1 text-xs text-critical-700">{{ $message }}</p>
+                        @enderror
+                    </div>
+                    <div class="min-w-[320px] flex-1">
+                        <p class="mb-1.5 text-xs font-medium uppercase tracking-wide text-ink-500">Colonne report finale</p>
+                        <div class="flex flex-wrap gap-2 rounded-2xl border border-ink-100 bg-ink-50/70 p-2">
+                            @foreach ($reportColumns as $value => $label)
+                                <label class="inline-flex cursor-pointer items-center gap-2 rounded-xl border border-ink-200 bg-white px-3 py-2 text-xs font-semibold text-ink-700 shadow-sm transition hover:border-brand-200 hover:text-brand-700">
+                                    <input
+                                        type="checkbox"
+                                        name="columns[]"
+                                        value="{{ $value }}"
+                                        @checked(in_array($value, $selectedColumns, true))
+                                        class="h-4 w-4 rounded border-ink-300 text-brand-600 focus:ring-brand-500"
+                                    >
+                                    <span>{{ $label }}</span>
+                                </label>
+                            @endforeach
+                        </div>
+                        @error('columns')
                             <p class="mt-1 text-xs text-critical-700">{{ $message }}</p>
                         @enderror
                     </div>

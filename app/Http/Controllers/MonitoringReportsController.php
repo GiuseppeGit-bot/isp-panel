@@ -67,6 +67,7 @@ class MonitoringReportsController extends Controller
                 $month->clone(),
                 $month->clone()->endOfMonth(),
                 $request->user(),
+                (array) $validated['columns'],
             );
         } catch (\RuntimeException $e) {
             return redirect()

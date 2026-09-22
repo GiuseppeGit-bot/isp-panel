@@ -84,12 +84,13 @@ class MonitoringReportsControllerTest extends TestCase
                 Mockery::on(fn ($date): bool => $date instanceof CarbonInterface && $date->isSameDay('2026-09-01')),
                 Mockery::on(fn ($date): bool => $date instanceof CarbonInterface && $date->isSameDay('2026-09-30')),
                 Mockery::on(fn (User $argument): bool => $argument->is($user)),
+                ['pc', 'updates', 'logout'],
             )
             ->andReturn($report);
         $this->app->instance(UpdateZabbixMonitoringReport::class, $action);
 
         $this->actingAs($user)
-            ->post(route('monitoring-reports.store', $customer), ['month' => '2026-09'])
+            ->post(route('monitoring-reports.store', $customer), ['month' => '2026-09', 'columns' => ['pc', 'updates', 'logout']])
             ->assertRedirect(route('monitoring-reports.show', [$customer, $report]))
             ->assertSessionHas('status', 'Report Zabbix rigenerato.');
     }
@@ -107,7 +108,7 @@ class MonitoringReportsControllerTest extends TestCase
         $this->app->instance(UpdateZabbixMonitoringReport::class, $action);
 
         $this->actingAs($user)
-            ->post(route('monitoring-reports.store', $customer), ['month' => '2026-09'])
+            ->post(route('monitoring-reports.store', $customer), ['month' => '2026-09', 'columns' => ['pc']])
             ->assertRedirect(route('monitoring-reports.index', $customer))
             ->assertSessionHas('status', 'Zabbix non ha restituito nessun PC: rigenerazione annullata per non sovrascrivere il report esistente.');
     }

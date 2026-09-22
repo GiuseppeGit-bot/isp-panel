@@ -17,9 +17,12 @@ class UpdateZabbixMonitoringReport
 {
     public function __construct(private readonly ZabbixNativePcReportBuilder $builder) {}
 
-    public function execute(Customer $customer, CarbonInterface $from, CarbonInterface $to, ?User $preparedBy = null): MonitoringReport
+    /**
+     * @param  list<string>|null  $columns
+     */
+    public function execute(Customer $customer, CarbonInterface $from, CarbonInterface $to, ?User $preparedBy = null, ?array $columns = null): MonitoringReport
     {
-        return DB::transaction(function () use ($customer, $from, $to, $preparedBy): MonitoringReport {
+        return DB::transaction(function () use ($customer, $from, $to, $preparedBy, $columns): MonitoringReport {
             $report = MonitoringReport::query()
                 ->where('customer_id', $customer->id)
                 ->whereDate('period_start', $from->toDateString())
@@ -33,6 +36,7 @@ class UpdateZabbixMonitoringReport
             }
 
             $snapshot = $this->builder->build($customer->fresh('sites'), $from, $to);
+            $selectedColumns = $this->normalizeColumns($columns);
 
             if ($report->exists
                 && (int) data_get($report->content, 'totals.pcs', 0) > 0
@@ -48,14 +52,16 @@ class UpdateZabbixMonitoringReport
                     'title' => 'Report PC',
                     'period' => $snapshot['period'],
                     'totals' => $snapshot['totals'],
+                    'columns' => $selectedColumns,
                     'pcs' => $snapshot['pcs'],
                 ],
                 'source_data' => [
                     'source' => 'zabbix_native',
                     'generated_at' => now()->toIso8601String(),
+                    'columns' => $selectedColumns,
                     'snapshot' => $snapshot,
                 ],
-                'html' => $this->html($snapshot)->toHtml(),
+                'html' => $this->html($snapshot, $selectedColumns)->toHtml(),
                 'prepared_by' => $preparedBy?->id ?? $report->prepared_by,
                 'prepared_at' => now(),
             ]);
@@ -69,8 +75,9 @@ class UpdateZabbixMonitoringReport
     /**
      * @param  array{period: array{from: string, to: string}, pcs: list<array<string, mixed>>, totals: array<string, int>}  $snapshot
      */
-    private function html(array $snapshot): HtmlString
+    private function html(array $snapshot, ?array $columns = null): HtmlString
     {
+        $columns = $this->normalizeColumns($columns);
         $pcs = collect($snapshot['pcs']);
         ['total' => $total, 'normal' => $normal, 'good' => $good, 'critical' => $critical, 'unknown' => $unknown] = $this->pcStatusCounts($pcs);
         $regular = $normal;
@@ -101,19 +108,19 @@ class UpdateZabbixMonitoringReport
             ->reject(fn (array $pc): bool => (string) data_get($pc, 'data_quality.status', 'complete') === 'complete')
             ->values();
         $rows = $completePcs
-            ->map(function (array $pc, int $index) use (&$popups): string {
-                return $this->pcRow($pc, 'wf-'.$index, $popups);
+            ->map(function (array $pc, int $index) use (&$popups, $columns): string {
+                return $this->pcRow($pc, 'wf-'.$index, $popups, $columns);
             })
             ->implode('');
         $incompleteRows = $incompletePcs
-            ->map(function (array $pc, int $index) use (&$popups): string {
-                return $this->pcRow($pc, 'wf-incomplete-'.$index, $popups);
+            ->map(function (array $pc, int $index) use (&$popups, $columns): string {
+                return $this->pcRow($pc, 'wf-incomplete-'.$index, $popups, $columns);
             })
             ->implode('');
         $incompleteTable = $incompleteRows !== ''
             ? '<p class="health-title">• PC con dati parziali o mancanti ('.e((string) $incompletePcs->count()).')</p>'
                 .'<p class="health-summary">Separati dal report principale perché il monitoraggio non ha raccolto tutti i dati necessari.</p>'
-                .'<div class="table-scroll"><table class="health-table"><thead><tr><th>Nome PC</th><th>Punteggio</th><th>Aggiornamenti</th><th>Velocita rete</th><th>Ore acceso e sbloccato</th><th>Logout</th></tr></thead><tbody>'
+                .'<div class="table-scroll"><table class="health-table"><thead><tr>'.$this->tableHeaders($columns).'</tr></thead><tbody>'
                 .$incompleteRows
                 .'</tbody></table></div>'
             : '';
@@ -125,7 +132,7 @@ class UpdateZabbixMonitoringReport
 
         return new HtmlString(
             '<style>'
-            .'.wf-report{font-family:Arial,sans-serif;color:#06163a;background:#fff;padding:16px 22px;max-width:1320px;margin:0 auto;box-sizing:border-box;--brand-primary:#0f6fa7}.wf-head{display:flex;justify-content:space-between;align-items:flex-start;gap:12px}.wf-eyebrow,.v2-eyebrow{font-size:10.5px;color:#25446d}.wf-title{margin:0 0 8px;color:#00509d;font-size:18px}.wf-title-period{display:inline-block;margin-left:8px;color:#4a6082;font-size:11.5px;font-weight:700;vertical-align:middle}.wf-rule{border:0;border-top:1px solid #dce5f2;margin:6px 0 12px}.summary-grid{display:grid;grid-template-columns:repeat(5,1fr);gap:6px;margin:8px 0 18px}.summary-card{border-radius:5px;padding:9px 10px;text-align:center;font-weight:700}.summary-card strong{display:block;font-size:22px;line-height:1;color:#00509d}.summary-card span{display:block;margin-top:5px;font-size:9.5px;text-transform:uppercase;letter-spacing:.035em}.summary-blue{background:#eaf1fb}.summary-green{background:#e7f6ed}.summary-yellow{background:#fff3d6}.summary-red{background:#fde3e0}.summary-gray{background:#ecf0f6}.status-panel{border:1px solid #d6e2f2;border-radius:7px;padding:10px 12px;margin-bottom:24px}.legend{display:flex;flex-wrap:wrap;gap:8px 10px;align-items:center;font-size:10.5px;color:#173b67}.legend i{display:inline-block;width:7px;height:7px;margin-right:3px}.pie-wrap{display:flex;align-items:center;justify-content:center;padding:6px 0 2px}.pie{position:relative;width:118px;height:118px;border-radius:50%;background:conic-gradient(#1aa34a 0 '.$normalSlice.'%,#f2ad00 '.$normalSlice.'% '.$goodSlice.'%,#b91c1c '.$goodSlice.'% '.$criticalSlice.'%,#d8dde8 '.$criticalSlice.'% 100%);box-shadow:0 10px 24px rgba(15,42,94,.13),inset 0 0 0 2px rgba(255,255,255,.85);overflow:hidden}.pie-label{position:absolute;z-index:2;color:#fff;font-size:11px;font-weight:900;line-height:1;text-shadow:0 1px 3px rgba(0,0,0,.42)}.pie-label-ok{left:58%;top:57%;transform:translate(-50%,-50%)}.pie-label-warning{left:32%;top:18%;transform:translate(-50%,-50%)}.pie-label-critical{right:12%;top:42%;transform:translate(50%,-50%)}.pie-label-muted{left:48%;top:16%;transform:translate(-50%,-50%);color:#fff}.detail-head{display:flex;justify-content:space-between;align-items:center;margin-top:4px}.health-title{font-weight:700;margin:14px 0 7px}.health-summary{font-size:11px;font-weight:700;color:#4a6082}.filters{display:flex;flex-wrap:wrap;gap:6px;margin:9px 0}.filters input{border:1px solid #d6e2f2;border-radius:7px;padding:6px 9px;font-size:11px;min-width:220px}.pill{border:1px solid #d6e2f2;border-radius:999px;padding:6px 11px;font-size:10.5px;font-weight:700;background:#fff}.pill.active{background:#0f6fa7;color:#fff;border-color:#0f6fa7}.table-scroll{border:1px solid #cbd8ea;border-radius:6px;overflow:hidden}.health-table{width:100%;border-collapse:separate;border-spacing:0;table-layout:fixed;font-size:10.2px;line-height:1.2}.health-table th{background:#0f6fa7;color:#fff;text-align:left;padding:6px 6px;border-right:1px solid #d6e2f2}.health-table th:first-child{border-top-left-radius:6px}.health-table th:last-child{border-top-right-radius:6px;border-right:0}.health-table th:nth-child(1){width:23%}.health-table th:nth-child(2){width:11%;text-align:center}.health-table th:nth-child(3){width:16%}.health-table th:nth-child(4){width:17%}.health-table th:nth-child(5){width:17%}.health-table th:nth-child(6){width:16%}.health-table td{border-top:1px solid #d1dceb;border-right:1px solid #d1dceb;padding:5px 6px;vertical-align:top;font-weight:700;word-break:break-word}.health-table td:last-child{border-right:0}.health-table tr:first-child td{border-top:0}.health-table tr:nth-child(even) td{background:#f4f7fb}.health-table small{font-size:9.5px;font-weight:400;color:#264365}.wf-detail-link,.v2-cell-detail-btn{border:0;background:transparent;color:#00509d;font:inherit;font-weight:700;cursor:pointer;padding:0;text-decoration:underline;text-underline-offset:2px}.score-cell{padding:0!important;text-align:center;vertical-align:middle!important}.score-button{display:flex;width:100%;height:100%;min-height:31px;color:inherit!important;text-decoration:none!important;font-size:14px;line-height:1;align-items:center;justify-content:center;gap:5px}.score-value{font-size:15px;font-weight:800}.score-stars{color:#ffe082;font-size:11px;letter-spacing:1px;text-shadow:0 1px 1px rgba(0,0,0,.22);white-space:nowrap}.click-cell{padding:0!important;vertical-align:stretch!important}.cell-button{display:block;width:100%;min-height:31px;padding:5px 6px;color:inherit!important;text-align:left;text-decoration:none!important}.score-cell.cell-ok{background:#15803d!important;color:#fff}.score-cell.cell-warning{background:#f2a51a!important;color:#fff}.score-cell.cell-critical{background:#b42318!important;color:#fff}.score-cell.cell-muted{background:#d8dde8!important;color:#26324a}.v2-insight-popover{position:fixed;z-index:80;width:min(420px,calc(100vw - 32px));border:1px solid #cbd8ea;border-radius:14px;background:#fff;padding:16px 18px 18px;box-shadow:0 18px 55px rgba(15,42,94,.25)}.v2-insight-popover h3{margin:0 24px 6px 0;color:#171a2b;font-size:14px}.v2-insight-popover p{margin:5px 0;font-size:12px;line-height:1.4}.v2-insight-status{display:inline-block;margin:2px 0 8px;padding:2px 9px;border-radius:100px;font-size:10px;font-weight:700;letter-spacing:.02em;text-transform:uppercase}.v2-insight-status-ok{background:#e3f5ea;color:#1b7a43}.v2-insight-status-warning{background:#fdf1d8;color:#92620a}.v2-insight-status-critical{background:#fbe4e1;color:#a3241f}.v2-insight-status-info{background:#e8edf9;color:#2a4a9e}.v2-insight-close{position:absolute;top:7px;right:10px;border:0;background:transparent;color:#64748b;cursor:pointer;font-size:24px;line-height:1}.wf-template{display:none}.mini-table{width:100%;margin-top:10px;border-collapse:separate;border-spacing:0;font-size:11px}.mini-table th{background:#0f6fa7;color:#fff;padding:7px;border-right:1px solid #d6e2f2;text-align:left}.mini-table th:first-child{border-top-left-radius:5px}.mini-table th:last-child{border-top-right-radius:5px;border-right:0}.mini-table td{border-top:1px solid #cbd8ea;border-right:1px solid #cbd8ea;padding:7px;background:#fff;font-weight:700}.mini-table td:last-child{border-right:0}.wf-badge-mini{display:inline-block;border-radius:999px;padding:3px 8px;font-size:9px;text-transform:uppercase;letter-spacing:.04em}.cell-ok{background:#e6f6ed!important;color:#006b35}.cell-warning{background:#fff2cc!important;color:#946000}.cell-critical{background:#fde2e2!important;color:#a01818}.cell-muted{background:#eceff5!important;color:#33466b}.cell-info{background:#e8edf9!important;color:#2a4a9e}@media screen and (max-width:900px){.summary-grid{grid-template-columns:1fr 1fr}.wf-report{padding:16px;max-width:none}.health-table{min-width:920px}.table-scroll{overflow-x:auto}}'
+            .'.wf-report{font-family:Arial,sans-serif;color:#06163a;background:#fff;padding:16px 22px;max-width:1320px;margin:0 auto;box-sizing:border-box;--brand-primary:#0f6fa7}.wf-head{display:flex;justify-content:space-between;align-items:flex-start;gap:12px}.wf-eyebrow,.v2-eyebrow{font-size:10.5px;color:#25446d}.wf-title{margin:0 0 8px;color:#00509d;font-size:18px}.wf-title-period{display:inline-block;margin-left:8px;color:#4a6082;font-size:11.5px;font-weight:700;vertical-align:middle}.wf-rule{border:0;border-top:1px solid #dce5f2;margin:6px 0 12px}.summary-grid{display:grid;grid-template-columns:repeat(5,1fr);gap:6px;margin:8px 0 18px}.summary-card{border-radius:5px;padding:9px 10px;text-align:center;font-weight:700}.summary-card strong{display:block;font-size:22px;line-height:1;color:#00509d}.summary-card span{display:block;margin-top:5px;font-size:9.5px;text-transform:uppercase;letter-spacing:.035em}.summary-blue{background:#eaf1fb}.summary-green{background:#e7f6ed}.summary-yellow{background:#fff3d6}.summary-red{background:#fde3e0}.summary-gray{background:#ecf0f6}.status-panel{border:1px solid #d6e2f2;border-radius:7px;padding:10px 12px;margin-bottom:24px}.legend{display:flex;flex-wrap:wrap;gap:8px 10px;align-items:center;font-size:10.5px;color:#173b67}.legend i{display:inline-block;width:7px;height:7px;margin-right:3px}.pie-wrap{display:flex;align-items:center;justify-content:center;padding:6px 0 2px}.pie{position:relative;width:118px;height:118px;border-radius:50%;background:conic-gradient(#1aa34a 0 '.$normalSlice.'%,#f2ad00 '.$normalSlice.'% '.$goodSlice.'%,#b91c1c '.$goodSlice.'% '.$criticalSlice.'%,#d8dde8 '.$criticalSlice.'% 100%);box-shadow:0 10px 24px rgba(15,42,94,.13),inset 0 0 0 2px rgba(255,255,255,.85);overflow:hidden}.pie-label{position:absolute;z-index:2;color:#fff;font-size:11px;font-weight:900;line-height:1;text-shadow:0 1px 3px rgba(0,0,0,.42)}.pie-label-ok{left:58%;top:57%;transform:translate(-50%,-50%)}.pie-label-warning{left:32%;top:18%;transform:translate(-50%,-50%)}.pie-label-critical{right:12%;top:42%;transform:translate(50%,-50%)}.pie-label-muted{left:48%;top:16%;transform:translate(-50%,-50%);color:#fff}.detail-head{display:flex;justify-content:space-between;align-items:center;margin-top:4px}.health-title{font-weight:700;margin:14px 0 7px}.health-summary{font-size:11px;font-weight:700;color:#4a6082}.filters{display:flex;flex-wrap:wrap;gap:6px;margin:9px 0}.filters input{border:1px solid #d6e2f2;border-radius:7px;padding:6px 9px;font-size:11px;min-width:220px}.pill{border:1px solid #d6e2f2;border-radius:999px;padding:6px 11px;font-size:10.5px;font-weight:700;background:#fff}.pill.active{background:#0f6fa7;color:#fff;border-color:#0f6fa7}.table-scroll{border:1px solid #cbd8ea;border-radius:6px;overflow:hidden}.health-table{width:100%;border-collapse:separate;border-spacing:0;table-layout:fixed;font-size:10.2px;line-height:1.2}.health-table th{background:#0f6fa7;color:#fff;text-align:left;padding:6px 6px;border-right:1px solid #d6e2f2}.health-table th:first-child{border-top-left-radius:6px}.health-table th:last-child{border-top-right-radius:6px;border-right:0}.health-table th{text-align:left}.health-table th:nth-child(2){text-align:center}.health-table td{border-top:1px solid #d1dceb;border-right:1px solid #d1dceb;padding:5px 6px;vertical-align:top;font-weight:700;word-break:break-word}.health-table td:last-child{border-right:0}.health-table tr:first-child td{border-top:0}.health-table tr:nth-child(even) td{background:#f4f7fb}.health-table small{font-size:9.5px;font-weight:400;color:#264365}.wf-detail-link,.v2-cell-detail-btn{border:0;background:transparent;color:#00509d;font:inherit;font-weight:700;cursor:pointer;padding:0;text-decoration:underline;text-underline-offset:2px}.score-cell{padding:0!important;text-align:center;vertical-align:middle!important}.score-button{display:flex;width:100%;height:100%;min-height:31px;color:inherit!important;text-decoration:none!important;font-size:14px;line-height:1;align-items:center;justify-content:center;gap:5px}.score-value{font-size:15px;font-weight:800}.score-stars{color:#ffe082;font-size:11px;letter-spacing:1px;text-shadow:0 1px 1px rgba(0,0,0,.22);white-space:nowrap}.click-cell{padding:0!important;vertical-align:stretch!important}.cell-button{display:block;width:100%;min-height:31px;padding:5px 6px;color:inherit!important;text-align:left;text-decoration:none!important}.score-cell.cell-ok{background:#15803d!important;color:#fff}.score-cell.cell-warning{background:#f2a51a!important;color:#fff}.score-cell.cell-critical{background:#b42318!important;color:#fff}.score-cell.cell-muted{background:#d8dde8!important;color:#26324a}.v2-insight-popover{position:fixed;z-index:80;width:min(420px,calc(100vw - 32px));border:1px solid #cbd8ea;border-radius:14px;background:#fff;padding:16px 18px 18px;box-shadow:0 18px 55px rgba(15,42,94,.25)}.v2-insight-popover h3{margin:0 24px 6px 0;color:#171a2b;font-size:14px}.v2-insight-popover p{margin:5px 0;font-size:12px;line-height:1.4}.v2-insight-status{display:inline-block;margin:2px 0 8px;padding:2px 9px;border-radius:100px;font-size:10px;font-weight:700;letter-spacing:.02em;text-transform:uppercase}.v2-insight-status-ok{background:#e3f5ea;color:#1b7a43}.v2-insight-status-warning{background:#fdf1d8;color:#92620a}.v2-insight-status-critical{background:#fbe4e1;color:#a3241f}.v2-insight-status-info{background:#e8edf9;color:#2a4a9e}.v2-insight-close{position:absolute;top:7px;right:10px;border:0;background:transparent;color:#64748b;cursor:pointer;font-size:24px;line-height:1}.wf-template{display:none}.mini-table{width:100%;margin-top:10px;border-collapse:separate;border-spacing:0;font-size:11px}.mini-table th{background:#0f6fa7;color:#fff;padding:7px;border-right:1px solid #d6e2f2;text-align:left}.mini-table th:first-child{border-top-left-radius:5px}.mini-table th:last-child{border-top-right-radius:5px;border-right:0}.mini-table td{border-top:1px solid #cbd8ea;border-right:1px solid #cbd8ea;padding:7px;background:#fff;font-weight:700}.mini-table td:last-child{border-right:0}.wf-badge-mini{display:inline-block;border-radius:999px;padding:3px 8px;font-size:9px;text-transform:uppercase;letter-spacing:.04em}.cell-ok{background:#e6f6ed!important;color:#006b35}.cell-warning{background:#fff2cc!important;color:#946000}.cell-critical{background:#fde2e2!important;color:#a01818}.cell-muted{background:#eceff5!important;color:#33466b}.cell-info{background:#e8edf9!important;color:#2a4a9e}@media screen and (max-width:900px){.summary-grid{grid-template-columns:1fr 1fr}.wf-report{padding:16px;max-width:none}.health-table{min-width:920px}.table-scroll{overflow-x:auto}}'
             .'.status-panel{display:grid;grid-template-columns:minmax(0,1fr) 150px;grid-template-areas:"title pie" "rule pie" "legend pie" "note pie";column-gap:22px;align-items:center}.status-panel>.wf-title{grid-area:title;margin:0;font-size:17px}.status-panel>.wf-rule{grid-area:rule;margin:5px 0 8px}.status-panel>.legend{grid-area:legend}.status-panel>.health-summary{grid-area:note;margin:8px 0 0}.status-panel>.pie-wrap{grid-area:pie;align-self:center}.detail-head{margin-top:0}.detail-head+.wf-rule{margin-bottom:8px}.health-title{margin-top:10px}.summary-grid+.status-panel{margin-top:0}@media screen and (max-width:900px){.status-panel{display:block}.status-panel>.pie-wrap{padding-top:8px}}'
             // Animazioni d'ingresso (richiesto esplicitamente, 18/09/2026:
             // "il report html deve essere animato") - lo stato di PARTENZA
@@ -151,7 +158,7 @@ class UpdateZabbixMonitoringReport
             // spezzata a metà riga tra una pagina e l'altra, animazioni
             // disattivate (altrimenti una riga potrebbe restare "a metà
             // animazione" nell'istante in cui il browser genera il PDF).
-            .'@media print{html,body{margin:0!important;padding:0!important;width:auto!important;background:#fff!important}.preview-shell{min-height:auto!important;padding:0!important;background:#fff!important}.filters,.wf-print-actions,.v2-insight-popover{display:none!important}.wf-report{padding:8mm 10mm!important;width:100%!important;max-width:100%!important;box-sizing:border-box;background:#fff!important}.wf-head{gap:8px!important}.wf-title{font-size:16px!important;margin-bottom:8px!important}.wf-rule{margin:6px 0 12px!important}.status-panel{padding:10px 12px!important;margin-bottom:16px!important;border-radius:0!important}.legend{display:block!important;font-size:9px!important;line-height:1.35!important}.legend span{display:inline-block!important;margin-right:8px!important}.summary-grid{display:grid!important;grid-template-columns:repeat(5,1fr)!important;gap:4px!important;margin:8px 0 12px!important}.summary-card{border-radius:0!important;padding:7px 5px!important}.summary-card strong{font-size:18px!important}.summary-card span{font-size:8px!important}.table-scroll{overflow:visible!important;border:0!important;border-radius:0!important;width:100%!important;max-width:100%!important}.health-table{border-collapse:collapse!important;border-spacing:0!important;table-layout:fixed!important;font-size:8.4px!important;line-height:1.18!important;width:100%!important;max-width:100%!important;min-width:0!important}.health-table thead{display:table-header-group}.health-table tr{break-inside:avoid;page-break-inside:avoid}.health-table th,.health-table td{box-sizing:border-box!important;padding:3.5px 4px!important;border:0.4pt solid #9fb0c7!important;overflow-wrap:anywhere!important;word-break:normal!important}.health-table th{background:#0f6fa7!important;color:#fff!important}.health-table th:nth-child(1){width:25%!important}.health-table th:nth-child(2){width:7%!important}.health-table th:nth-child(3){width:16%!important}.health-table th:nth-child(4){width:17%!important}.health-table th:nth-child(5){width:18%!important}.health-table th:nth-child(6){width:17%!important}.score-button{min-height:auto!important;font-size:11px!important;line-height:1.2!important;padding:2px!important}.cell-button{min-height:auto!important;padding:3.5px 4px!important}.health-table small{font-size:7.6px!important;line-height:1.15!important}.status-panel,.summary-card,.detail-head,.wf-head{break-inside:avoid;page-break-inside:avoid}.pie{width:96px!important;height:96px!important}.pie-label{font-size:8px!important}.pie-wrap{padding:5px 0!important}*{animation:none!important;transition:none!important;-webkit-print-color-adjust:exact!important;print-color-adjust:exact!important}}'
+            .'@media print{html,body{margin:0!important;padding:0!important;width:auto!important;background:#fff!important}.preview-shell{min-height:auto!important;padding:0!important;background:#fff!important}.filters,.wf-print-actions,.v2-insight-popover{display:none!important}.wf-report{padding:8mm 10mm!important;width:100%!important;max-width:100%!important;box-sizing:border-box;background:#fff!important}.wf-head{gap:8px!important}.wf-title{font-size:16px!important;margin-bottom:8px!important}.wf-rule{margin:6px 0 12px!important}.status-panel{padding:10px 12px!important;margin-bottom:16px!important;border-radius:0!important}.legend{display:block!important;font-size:9px!important;line-height:1.35!important}.legend span{display:inline-block!important;margin-right:8px!important}.summary-grid{display:grid!important;grid-template-columns:repeat(5,1fr)!important;gap:4px!important;margin:8px 0 12px!important}.summary-card{border-radius:0!important;padding:7px 5px!important}.summary-card strong{font-size:18px!important}.summary-card span{font-size:8px!important}.table-scroll{overflow:visible!important;border:0!important;border-radius:0!important;width:100%!important;max-width:100%!important}.health-table{border-collapse:collapse!important;border-spacing:0!important;table-layout:fixed!important;font-size:8.4px!important;line-height:1.18!important;width:100%!important;max-width:100%!important;min-width:0!important}.health-table thead{display:table-header-group}.health-table tr{break-inside:avoid;page-break-inside:avoid}.health-table th,.health-table td{box-sizing:border-box!important;padding:3.5px 4px!important;border:0.4pt solid #9fb0c7!important;overflow-wrap:anywhere!important;word-break:normal!important}.health-table th{background:#0f6fa7!important;color:#fff!important}.score-button{min-height:auto!important;font-size:11px!important;line-height:1.2!important;padding:2px!important}.cell-button{min-height:auto!important;padding:3.5px 4px!important}.health-table small{font-size:7.6px!important;line-height:1.15!important}.status-panel,.summary-card,.detail-head,.wf-head{break-inside:avoid;page-break-inside:avoid}.pie{width:96px!important;height:96px!important}.pie-label{font-size:8px!important}.pie-wrap{padding:5px 0!important}*{animation:none!important;transition:none!important;-webkit-print-color-adjust:exact!important;print-color-adjust:exact!important}}'
             .'@page{size:A4 landscape;margin:0}'
             .'</style>'
             .'<div class="wf-report">'
@@ -168,12 +175,56 @@ class UpdateZabbixMonitoringReport
             .'<p class="health-title">• Salute PC ('.e((string) $total).')</p>'
             .'<p class="health-summary">'.e((string) $total).' PC totali · '.e((string) $toVerify).' da verificare · '.e((string) $toMonitor).' da monitorare · '.e((string) $regular).' senza evidenze critiche nei dati raccolti</p>'
             .'<div class="filters"><input type="text" placeholder="Cerca per nome, stato, note..."><span class="pill active">Tutti</span><span class="pill">Da verificare</span><span class="pill">Da monitorare</span><span class="pill">Senza evidenze critiche</span><span class="pill">Dati non disponibili</span><span class="pill">Con note attive</span><span class="pill">Rete sotto 1 Gbps</span></div>'
-            .'<div class="table-scroll"><table class="health-table"><thead><tr><th>Nome PC</th><th>Punteggio</th><th>Aggiornamenti</th><th>Velocita rete</th><th>Ore acceso e sbloccato</th><th>Logout</th></tr></thead><tbody>'
-            .$rows
+            .'<div class="table-scroll"><table class="health-table"><thead><tr>'.$this->tableHeaders($columns).'</tr></thead><tbody>'
+            .($rows !== '' ? $rows : '<tr><td colspan="'.e((string) count($columns)).'">Nessun PC trovato nei dati Zabbix del periodo.</td></tr>')
             .'</tbody></table></div>'.$incompleteTable
             .'<div class="wf-print-actions"><button type="button" class="wf-print-button" data-wf-print><svg viewBox="0 0 24 24" fill="none" width="16" height="16"><path d="M7 8V3h10v5M7 17h10v4H7v-4Zm-3 0H3a1 1 0 0 1-1-1v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a1 1 0 0 1-1 1h-1" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></svg>Stampa PDF</button></div>'
             .$popupHtml.$this->insightPopover().$this->insightScript().'</div>',
         );
+    }
+
+    /**
+     * @param  list<string>|null  $columns
+     * @return list<string>
+     */
+    private function normalizeColumns(?array $columns): array
+    {
+        $available = array_keys($this->columnLabels());
+        $columns = collect($columns ?? $available)
+            ->filter(fn (mixed $column): bool => is_string($column) && in_array($column, $available, true))
+            ->unique()
+            ->values()
+            ->all();
+
+        return $columns !== [] ? $columns : $available;
+    }
+
+    /**
+     * @return array<string, string>
+     */
+    private function columnLabels(): array
+    {
+        return [
+            'pc' => 'Nome PC',
+            'score' => 'Punteggio',
+            'updates' => 'Aggiornamenti',
+            'network' => 'Velocita rete',
+            'hours' => 'Ore acceso e sbloccato',
+            'logout' => 'Logout',
+        ];
+    }
+
+    /**
+     * @param  list<string>  $columns
+     */
+    private function tableHeaders(array $columns): string
+    {
+        $labels = $this->columnLabels();
+        $width = number_format(100 / max(1, count($columns)), 4, '.', '');
+
+        return collect($columns)
+            ->map(fn (string $column): string => '<th style="width:'.$width.'%">'.e($labels[$column] ?? $column).'</th>')
+            ->implode('');
     }
 
     /**
@@ -411,7 +462,7 @@ class UpdateZabbixMonitoringReport
      * @param  array<string, mixed>  $pc
      * @param  list<string>  $popups
      */
-    private function pcRow(array $pc, string $idPrefix, array &$popups): string
+    private function pcRow(array $pc, string $idPrefix, array &$popups, array $columns): string
     {
         $name = (string) ($pc['technical_hostname'] ?? 'PC sconosciuto');
         $user = filled($pc['habitual_user'] ?? null)
@@ -474,11 +525,21 @@ class UpdateZabbixMonitoringReport
         $logoutClass = $this->hasUnavailableMonitoringData($pc)
             ? 'cell-muted'
             : ($forced > 0 ? 'cell-critical' : 'cell-ok');
-        $popups[] = $this->scorePopup($scoreId, $pc);
-        $popups[] = $this->networkPopup($networkId, $pc);
-        $popups[] = $this->hoursPopup($hoursId, $pc, $name);
-        $popups[] = $this->logoutPopup($logoutId, $pc);
-        $popups[] = $this->updatesPopup($updatesId, $pc);
+        if (in_array('score', $columns, true)) {
+            $popups[] = $this->scorePopup($scoreId, $pc);
+        }
+        if (in_array('network', $columns, true)) {
+            $popups[] = $this->networkPopup($networkId, $pc);
+        }
+        if (in_array('hours', $columns, true)) {
+            $popups[] = $this->hoursPopup($hoursId, $pc, $name);
+        }
+        if (in_array('logout', $columns, true)) {
+            $popups[] = $this->logoutPopup($logoutId, $pc);
+        }
+        if (in_array('updates', $columns, true)) {
+            $popups[] = $this->updatesPopup($updatesId, $pc);
+        }
 
         // Attributi per filtri/ordinamento lato client (richiesto
         // esplicitamente, 18/09/2026: pillole cliccabili e colonne
@@ -498,13 +559,17 @@ class UpdateZabbixMonitoringReport
         $hoursRaw = $pc['active_unlocked_hours'] ?? null;
         $hoursSortValue = is_numeric($hoursRaw) ? (float) $hoursRaw : -1;
 
+        $cells = [
+            'pc' => '<td><strong>'.e($name).'</strong>'.$user.$qualityNote.'</td>',
+            'score' => '<td class="score-cell '.$scoreClass.'" data-sort-value="'.e((string) $scoreSortValue).'">'.$this->scorePopupLink($scoreId, $score).'</td>',
+            'updates' => '<td class="click-cell '.$updatesClass.'">'.$this->popupLink($updatesId, $updatesLabel, 'cell-button').'</td>',
+            'network' => '<td class="click-cell '.$networkClass.'" data-sort-value="'.e((string) $networkSortValue).'">'.$this->popupLink($networkId, $networkLabel, 'cell-button').'</td>',
+            'hours' => '<td class="click-cell cell-ok" data-sort-value="'.e((string) $hoursSortValue).'">'.$this->popupLink($hoursId, $hours, 'cell-button').'</td>',
+            'logout' => '<td class="click-cell '.$logoutClass.'">'.$this->popupLink($logoutId, $this->logoutLabel($pc), 'cell-button').'</td>',
+        ];
+
         return '<tr data-quality="'.e($qualityBucket).'" data-has-note="'.$hasNote.'" data-network-under-1gbps="'.$underOneGbps.'">'
-            .'<td><strong>'.e($name).'</strong>'.$user.$qualityNote.'</td>'
-            .'<td class="score-cell '.$scoreClass.'" data-sort-value="'.e((string) $scoreSortValue).'">'.$this->scorePopupLink($scoreId, $score).'</td>'
-            .'<td class="click-cell '.$updatesClass.'">'.$this->popupLink($updatesId, $updatesLabel, 'cell-button').'</td>'
-            .'<td class="click-cell '.$networkClass.'" data-sort-value="'.e((string) $networkSortValue).'">'.$this->popupLink($networkId, $networkLabel, 'cell-button').'</td>'
-            .'<td class="click-cell cell-ok" data-sort-value="'.e((string) $hoursSortValue).'">'.$this->popupLink($hoursId, $hours, 'cell-button').'</td>'
-            .'<td class="click-cell '.$logoutClass.'">'.$this->popupLink($logoutId, $this->logoutLabel($pc), 'cell-button').'</td>'
+            .collect($columns)->map(fn (string $column): string => $cells[$column] ?? '')->implode('')
             .'</tr>';
     }
 

@@ -136,6 +136,45 @@ class UpdateZabbixMonitoringReportTest extends TestCase
         }
     }
 
+    public function test_it_renders_only_the_selected_report_columns(): void
+    {
+        $customer = Customer::factory()->create();
+
+        $builder = Mockery::mock(ZabbixNativePcReportBuilder::class);
+        $builder->shouldReceive('build')->once()->andReturn([
+            'period' => ['from' => '2026-09-01', 'to' => '2026-09-30'],
+            'totals' => ['pcs' => 1, 'forced_logouts' => 1, 'voluntary_logouts' => 0],
+            'pcs' => [[
+                'technical_hostname' => 'PC-COLONNE',
+                'score' => 5,
+                'updates' => ['status' => 'green'],
+                'network' => ['status' => 'green', 'negotiated_speed' => '1 Gbps'],
+                'active_unlocked_hours' => 8.0,
+                'active_unlocked_hours_daily' => [],
+                'logouts' => ['forced_count' => 1, 'voluntary_count' => 0, 'items' => []],
+                'raw' => ['metrics' => [], 'activity' => null],
+            ]],
+        ]);
+
+        $report = (new UpdateZabbixMonitoringReport($builder))->execute(
+            $customer,
+            Carbon::parse('2026-09-01'),
+            Carbon::parse('2026-09-30'),
+            columns: ['pc', 'updates', 'logout'],
+        )->fresh();
+
+        $this->assertSame(['pc', 'updates', 'logout'], $report->content['columns']);
+        $this->assertStringContainsString('<th style="width:33.3333%">Nome PC</th><th style="width:33.3333%">Aggiornamenti</th><th style="width:33.3333%">Logout</th>', $report->html);
+        $this->assertStringContainsString('PC-COLONNE', $report->html);
+        $this->assertStringContainsString('Aggiornato', $report->html);
+        $this->assertStringContainsString('1 forzati', $report->html);
+        $this->assertStringNotContainsString('Velocita rete</th>', $report->html);
+        $this->assertStringNotContainsString('Ore acceso e sbloccato</th>', $report->html);
+        $this->assertStringNotContainsString('Punteggio</th>', $report->html);
+        $this->assertStringNotContainsString('data-wf-title="Scheda rete', $report->html);
+        $this->assertStringNotContainsString('data-wf-title="Ore accensione', $report->html);
+    }
+
     /**
      * Bug reale corretto il 18/09/2026: la "media h/g" nel popup delle ore
      * veniva letta da raw.activity.daily_average (il vecchio dato del
@@ -317,8 +356,8 @@ class UpdateZabbixMonitoringReportTest extends TestCase
 
         $this->assertStringContainsString('PC con dati parziali o mancanti', $report->html);
         // Stesse intestazioni della tabella principale nella sezione parziali.
-        $this->assertSame(2, substr_count($report->html, '<th>Punteggio</th>'));
-        $this->assertSame(2, substr_count($report->html, '<th>Logout</th>'));
+        $this->assertSame(2, substr_count($report->html, '>Punteggio</th>'));
+        $this->assertSame(2, substr_count($report->html, '>Logout</th>'));
         // Il punteggio reale (4) resta visibile anche se il PC e' "parziale".
         $this->assertStringContainsString('data-wf-popup-id="wf-incomplete-0-score"><span class="score-value">4</span>', $report->html);
         $this->assertStringContainsString('2 da utente', $report->html);
