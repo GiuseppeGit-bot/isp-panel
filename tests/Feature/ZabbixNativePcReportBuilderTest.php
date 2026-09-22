@@ -772,7 +772,13 @@ class ZabbixNativePcReportBuilderTest extends TestCase
         $this->assertSame(0, $logouts['voluntary_count']);
     }
 
-    public function test_locking_the_screen_or_sleeping_do_not_count_as_a_logout(): void
+    /**
+     * Il blocco schermo resta fuori dal conteggio (richiesto esplicitamente,
+     * 22/09/2026: solo eventi che richiedono davvero di reinserire le
+     * credenziali contano) - a differenza della sospensione, sbloccare non
+     * richiede necessariamente la password e la sessione resta aperta.
+     */
+    public function test_locking_the_screen_does_not_count_as_a_logout(): void
     {
         $customer = Customer::factory()->create();
         $site = CustomerSite::factory()->for($customer)->create([
@@ -790,9 +796,7 @@ class ZabbixNativePcReportBuilderTest extends TestCase
             ['Computer' => 'PC-PAUSE', 'Type' => 'login', 'Time' => '2026-09-17T12:15:00+00:00', 'EventId' => 4624, 'Source' => 'Security', 'Channel' => 'security', 'User' => 'mario'],
             ['Computer' => 'PC-PAUSE', 'Type' => 'unlock', 'Time' => '2026-09-17T12:30:00+00:00', 'EventId' => 4801, 'Source' => 'Security', 'Channel' => 'security', 'User' => 'mario'],
         ]);
-        $zabbix->shouldReceive('findWindowsSystemEventsForGroup')->once()->andReturn([
-            ['Computer' => 'PC-PAUSE', 'Type' => 'sleep', 'Time' => '2026-09-17T18:00:00+00:00', 'EventId' => 42, 'Source' => 'Microsoft-Windows-Kernel-Power'],
-        ]);
+        $zabbix->shouldReceive('findWindowsSystemEventsForGroup')->once()->andReturn([]);
         $zabbix->shouldReceive('findActivityHoursForGroup')->once()->andReturn([]);
         $zabbix->shouldReceive('findAverageCpuRamForGroup')->once()->andReturn([]);
 
@@ -806,6 +810,47 @@ class ZabbixNativePcReportBuilderTest extends TestCase
         $this->assertSame(0, $logouts['forced_count']);
         $this->assertSame(0, $logouts['voluntary_count']);
         $this->assertSame([], $logouts['items']);
+    }
+
+    /**
+     * La sospensione conta come logout volontario (richiesto esplicitamente,
+     * 22/09/2026: "quando riaccendo il computer devo mettere username e
+     * password" - stesso principio dello spegnimento, esteso al risveglio
+     * dalla sospensione che richiede di nuovo le credenziali).
+     */
+    public function test_sleep_after_a_real_login_counts_as_a_voluntary_logout(): void
+    {
+        $customer = Customer::factory()->create();
+        $site = CustomerSite::factory()->for($customer)->create([
+            'zabbix_url' => 'http://zabbix.internal/api_jsonrpc.php',
+            'zabbix_host_group' => 'Cliente',
+        ]);
+
+        $zabbix = Mockery::mock(ZabbixApiService::class);
+        $zabbix->shouldReceive('findAllHostsInGroup')->once()->andReturn([
+            ['hostid' => '101', 'host' => 'PC-SOSPESO', 'name' => 'PC-SOSPESO', 'is_network_device' => false, 'metrics' => []],
+        ]);
+        $zabbix->shouldReceive('findWindowsSessionEventsForGroup')->once()->andReturn([
+            ['Computer' => 'PC-SOSPESO', 'Type' => 'login', 'Time' => '2026-09-17T08:00:00+00:00', 'EventId' => 4624, 'Source' => 'Security', 'Channel' => 'security', 'User' => 'mario'],
+        ]);
+        $zabbix->shouldReceive('findWindowsSystemEventsForGroup')->once()->andReturn([
+            ['Computer' => 'PC-SOSPESO', 'Type' => 'sleep', 'Time' => '2026-09-17T18:00:00+00:00', 'EventId' => 42, 'Source' => 'Microsoft-Windows-Kernel-Power'],
+        ]);
+        $zabbix->shouldReceive('findActivityHoursForGroup')->once()->andReturn([]);
+        $zabbix->shouldReceive('findAverageCpuRamForGroup')->once()->andReturn([]);
+
+        $report = (new ZabbixNativePcReportBuilder($zabbix))->build(
+            $customer->fresh('sites'),
+            Carbon::parse('2026-09-01'),
+            Carbon::parse('2026-09-30'),
+        );
+
+        $logouts = $report['pcs'][0]['logouts'];
+        $this->assertSame(0, $logouts['forced_count']);
+        $this->assertSame(1, $logouts['voluntary_count']);
+        $this->assertCount(1, $logouts['items']);
+        $this->assertSame('08:00', Carbon::parse($logouts['items'][0]['login_time'])->format('H:i'));
+        $this->assertSame('18:00', Carbon::parse($logouts['items'][0]['time'])->format('H:i'));
     }
 
     public function test_shutdown_after_a_real_login_counts_as_the_session_logout(): void

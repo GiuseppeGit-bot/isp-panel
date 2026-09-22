@@ -900,11 +900,15 @@ class ZabbixNativePcReportBuilder
             ->map(fn (array $marker): array => $this->logoutItem($marker['event'], 'forced'));
 
         // Conta solo eventi che riportano l'utente alla richiesta di
-        // credenziali: logout esplicito e spegnimento/riavvio. Blocco
-        // schermo e sospensione restano fuori perché possono mantenere la
-        // sessione aperta.
+        // credenziali: logout esplicito, spegnimento/riavvio e sospensione
+        // (richiesto esplicitamente, 22/09/2026: "quando riaccendo il
+        // computer devo mettere username e password" - stesso principio
+        // già usato per lo spegnimento, esteso alla sospensione perché il
+        // risveglio richiede di nuovo le credenziali). Il blocco schermo
+        // resta fuori perché non richiede necessariamente nuove
+        // credenziali e la sessione resta aperta.
         $voluntaryItems = $events
-            ->whereIn('Type', ['logout', 'shutdown', 'unexpected_shutdown'])
+            ->whereIn('Type', ['logout', 'shutdown', 'unexpected_shutdown', 'sleep'])
             ->reject(function (array $event) use ($markers): bool {
                 $time = Carbon::parse($event['Time']);
 
