@@ -899,7 +899,9 @@ class ZabbixNativePcReportBuilder
             ->map(fn (array $event): Carbon => Carbon::parse($event['Time']))
             ->sortBy(fn (Carbon $time): int => $time->timestamp)
             ->groupBy(fn (Carbon $time): string => $time->toDateString())
-            ->map(fn ($times) => $times->values())
+            ->map(fn ($times) => $times
+                ->unique(fn (Carbon $time): string => $time->format('H:i'))
+                ->values())
             ->all();
         $usedByDay = [];
 

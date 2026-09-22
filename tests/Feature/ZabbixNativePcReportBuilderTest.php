@@ -969,6 +969,44 @@ class ZabbixNativePcReportBuilderTest extends TestCase
         $this->assertSame('10:22', Carbon::parse($items[0]['time'])->format('H:i'));
     }
 
+    public function test_daily_login_pairing_treats_repeated_login_times_as_one_login(): void
+    {
+        $customer = Customer::factory()->create();
+        $site = CustomerSite::factory()->for($customer)->create([
+            'zabbix_url' => 'http://zabbix.internal/api_jsonrpc.php',
+            'zabbix_host_group' => 'Cliente',
+        ]);
+
+        $zabbix = Mockery::mock(ZabbixApiService::class);
+        $zabbix->shouldReceive('findAllHostsInGroup')->once()->andReturn([
+            ['hostid' => '101', 'host' => 'PC-DUPLICATE-LOGIN', 'name' => 'PC-DUPLICATE-LOGIN', 'is_network_device' => false, 'metrics' => []],
+        ]);
+        $zabbix->shouldReceive('findWindowsSessionEventsForGroup')->once()->andReturn([
+            ['Computer' => 'PC-DUPLICATE-LOGIN', 'Type' => 'login', 'Time' => '2026-09-21T10:07:00+00:00', 'EventId' => 4624, 'Source' => 'Security', 'Channel' => 'security', 'User' => 'mario'],
+            ['Computer' => 'PC-DUPLICATE-LOGIN', 'Type' => 'login', 'Time' => '2026-09-21T10:07:15+00:00', 'EventId' => 4624, 'Source' => 'Security', 'Channel' => 'security', 'User' => 'mario'],
+            ['Computer' => 'PC-DUPLICATE-LOGIN', 'Type' => 'login', 'Time' => '2026-09-21T10:07:44+00:00', 'EventId' => 4624, 'Source' => 'Security', 'Channel' => 'security', 'User' => 'mario'],
+            ['Computer' => 'PC-DUPLICATE-LOGIN', 'Type' => 'forced_logoff_marker', 'Time' => '2026-09-21T10:22:00+00:00', 'EventId' => 999, 'Source' => 'WifireGPO', 'Channel' => 'application', 'User' => 'mario'],
+            ['Computer' => 'PC-DUPLICATE-LOGIN', 'Type' => 'forced_logoff_marker', 'Time' => '2026-09-21T10:52:00+00:00', 'EventId' => 999, 'Source' => 'WifireGPO', 'Channel' => 'application', 'User' => 'mario'],
+            ['Computer' => 'PC-DUPLICATE-LOGIN', 'Type' => 'forced_logoff_marker', 'Time' => '2026-09-21T11:07:00+00:00', 'EventId' => 999, 'Source' => 'WifireGPO', 'Channel' => 'application', 'User' => 'mario'],
+        ]);
+        $zabbix->shouldReceive('findWindowsSystemEventsForGroup')->once()->andReturn([]);
+        $zabbix->shouldReceive('findActivityHoursForGroup')->once()->andReturn([]);
+        $zabbix->shouldReceive('findAverageCpuRamForGroup')->once()->andReturn([]);
+
+        $report = (new ZabbixNativePcReportBuilder($zabbix))->build(
+            $customer->fresh('sites'),
+            Carbon::parse('2026-09-01'),
+            Carbon::parse('2026-09-30'),
+        );
+
+        $items = $report['pcs'][0]['logouts']['items'];
+
+        $this->assertCount(1, $items);
+        $this->assertSame(1, $report['pcs'][0]['logouts']['forced_count']);
+        $this->assertSame('10:07', Carbon::parse($items[0]['login_time'])->format('H:i'));
+        $this->assertSame('10:22', Carbon::parse($items[0]['time'])->format('H:i'));
+    }
+
     public function test_duplicate_wifire_markers_in_the_same_second_are_counted_once(): void
     {
         $customer = Customer::factory()->create();
