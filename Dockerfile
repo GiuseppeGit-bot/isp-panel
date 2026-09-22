@@ -33,4 +33,8 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
 # Composer, non il codice PHP dell'app (che arriva via volume).
 COPY --from=composer:2 /usr/bin/composer /usr/bin/composer
 
+# Alza il memory_limit di default (128M nell'immagine base) per tutti i
+# worker PHP-FPM - vedi docker/php.ini per il motivo.
+COPY docker/php.ini /usr/local/etc/php/conf.d/zz-wifire.ini
+
 WORKDIR /var/www/html
