@@ -1020,7 +1020,7 @@ class ZabbixApiService
     {
         $logonType = $this->windowsEventLogonType($message);
 
-        return $logonType === 2 && $this->windowsEventUser($message) !== null;
+        return in_array($logonType, [2, 7, 10, 11], true);
     }
 
     private function windowsEventLogonType(string $message): ?int

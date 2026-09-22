@@ -74,10 +74,10 @@ class UpdateZabbixMonitoringReportTest extends TestCase
         $this->assertStringContainsString('class="pie" aria-label="Distribuzione stato PC"', $report->html);
         $this->assertStringContainsString('class="pie-label pie-label-warning">100%</span>', $report->html);
         $this->assertStringContainsString('Ore acceso e sbloccato', $report->html);
-        $this->assertStringContainsString('Logout', $report->html);
+        $this->assertStringNotContainsString('>Logout</th>', $report->html);
         $this->assertStringContainsString('PC-01', $report->html);
         $this->assertStringContainsString('Dati non disponibili al momento della scansione', $report->html);
-        $this->assertStringContainsString('1 forzati', $report->html);
+        $this->assertStringNotContainsString('1 forzati', $report->html);
         $this->assertStringContainsString('class="v2-insight-popover"', $report->html);
         $this->assertStringContainsString('data-wf-popup-id="wf-0-score"', $report->html);
         $this->assertStringContainsString('<span class="score-value">4</span>', $report->html);
@@ -88,8 +88,7 @@ class UpdateZabbixMonitoringReportTest extends TestCase
         $this->assertStringContainsString('83,5% (186,4 GB liberi)', $report->html);
         $this->assertStringContainsString('Giorno', $report->html);
         $this->assertStringContainsString('17/09/2026', $report->html);
-        $this->assertStringContainsString('17:00', $report->html);
-        $this->assertStringContainsString('Forzata da policy', $report->html);
+        $this->assertStringNotContainsString('Forzata da policy', $report->html);
         $this->assertStringNotContainsString('Assistente Wi-Fire', $report->html);
         $this->assertStringNotContainsString('IP/DNS', $report->html);
         $this->assertStringNotContainsString('DESCRIZIONE STATO', $report->html);
@@ -160,19 +159,19 @@ class UpdateZabbixMonitoringReportTest extends TestCase
             $customer,
             Carbon::parse('2026-09-01'),
             Carbon::parse('2026-09-30'),
-            columns: ['pc', 'updates', 'logout'],
+            columns: ['pc', 'updates', 'hours'],
         )->fresh();
 
-        $this->assertSame(['pc', 'updates', 'logout'], $report->content['columns']);
-        $this->assertStringContainsString('<th style="width:33.3333%">Nome PC</th><th style="width:33.3333%">Aggiornamenti</th><th style="width:33.3333%">Logout</th>', $report->html);
+        $this->assertSame(['pc', 'updates', 'hours'], $report->content['columns']);
+        $this->assertStringContainsString('<th style="width:33.3333%">Nome PC</th><th style="width:33.3333%">Aggiornamenti</th><th style="width:33.3333%">Ore acceso e sbloccato</th>', $report->html);
         $this->assertStringContainsString('PC-COLONNE', $report->html);
         $this->assertStringContainsString('Aggiornato', $report->html);
-        $this->assertStringContainsString('1 forzati', $report->html);
+        $this->assertStringContainsString('8,0 h', $report->html);
         $this->assertStringNotContainsString('Velocita rete</th>', $report->html);
-        $this->assertStringNotContainsString('Ore acceso e sbloccato</th>', $report->html);
+        $this->assertStringNotContainsString('Logout</th>', $report->html);
         $this->assertStringNotContainsString('Punteggio</th>', $report->html);
         $this->assertStringNotContainsString('data-wf-title="Scheda rete', $report->html);
-        $this->assertStringNotContainsString('data-wf-title="Ore accensione', $report->html);
+        $this->assertStringNotContainsString('data-wf-title="Logout', $report->html);
     }
 
     /**
@@ -315,8 +314,8 @@ class UpdateZabbixMonitoringReportTest extends TestCase
             Carbon::parse('2026-09-17'),
         )->fresh();
 
-        $this->assertStringContainsString('<th>Login</th><th>Logout</th><th>Tipo</th>', $report->html);
-        $this->assertStringContainsString('<td>08:15</td><td>17:40</td><td class="cell-ok">Da utente</td>', $report->html);
+        $this->assertStringNotContainsString('<th>Login</th><th>Logout</th><th>Tipo</th>', $report->html);
+        $this->assertStringNotContainsString('<td>08:15</td><td>17:40</td><td class="cell-ok">Da utente</td>', $report->html);
     }
 
     /**
@@ -357,10 +356,10 @@ class UpdateZabbixMonitoringReportTest extends TestCase
         $this->assertStringContainsString('PC con dati parziali o mancanti', $report->html);
         // Stesse intestazioni della tabella principale nella sezione parziali.
         $this->assertSame(2, substr_count($report->html, '>Punteggio</th>'));
-        $this->assertSame(2, substr_count($report->html, '>Logout</th>'));
+        $this->assertSame(0, substr_count($report->html, '>Logout</th>'));
         // Il punteggio reale (4) resta visibile anche se il PC e' "parziale".
         $this->assertStringContainsString('data-wf-popup-id="wf-incomplete-0-score"><span class="score-value">4</span>', $report->html);
-        $this->assertStringContainsString('2 da utente', $report->html);
+        $this->assertStringNotContainsString('2 da utente', $report->html);
         $this->assertStringContainsString('Dati parziali', $report->html);
     }
 
@@ -394,7 +393,7 @@ class UpdateZabbixMonitoringReportTest extends TestCase
 
         $this->assertStringContainsString('PC-NON-DISP', $report->html);
         $this->assertStringContainsString('Dato non disponibile', $report->html);
-        $this->assertStringContainsString('conteggi di logout affidabili', $report->html);
+        $this->assertStringNotContainsString('conteggi di logout affidabili', $report->html);
         $this->assertStringNotContainsString('2 da utente', $report->html);
     }
 

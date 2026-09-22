@@ -84,13 +84,13 @@ class MonitoringReportsControllerTest extends TestCase
                 Mockery::on(fn ($date): bool => $date instanceof CarbonInterface && $date->isSameDay('2026-09-01')),
                 Mockery::on(fn ($date): bool => $date instanceof CarbonInterface && $date->isSameDay('2026-09-30')),
                 Mockery::on(fn (User $argument): bool => $argument->is($user)),
-                ['pc', 'updates', 'logout'],
+                ['pc', 'updates', 'hours'],
             )
             ->andReturn($report);
         $this->app->instance(UpdateZabbixMonitoringReport::class, $action);
 
         $this->actingAs($user)
-            ->post(route('monitoring-reports.store', $customer), ['month' => '2026-09', 'columns' => ['pc', 'updates', 'logout']])
+            ->post(route('monitoring-reports.store', $customer), ['month' => '2026-09', 'columns' => ['pc', 'updates', 'hours']])
             ->assertRedirect(route('monitoring-reports.show', [$customer, $report]))
             ->assertSessionHas('status', 'Report Zabbix rigenerato.');
     }
