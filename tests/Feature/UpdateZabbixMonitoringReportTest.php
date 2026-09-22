@@ -72,7 +72,11 @@ class UpdateZabbixMonitoringReportTest extends TestCase
         $this->assertStringContainsString('Dati raccolti: 17/09/2026 - 17/09/2026', $report->html);
         $this->assertStringContainsString('Salute PC', $report->html);
         $this->assertStringContainsString('class="pie" aria-label="Distribuzione stato PC"', $report->html);
-        $this->assertStringContainsString('class="pie-label pie-label-warning">100%</span>', $report->html);
+        // L'etichetta ora ha una posizione calcolata (left/top inline) sul
+        // punto medio reale della fetta, non piu' coordinate CSS fisse -
+        // qui l'unica fetta presente copre l'intera torta (un solo PC),
+        // quindi il suo punto medio cade esattamente in basso al centro.
+        $this->assertStringContainsString('class="pie-label pie-label-warning" style="left:50.00%;top:84.00%">100%</span>', $report->html);
         $this->assertStringContainsString('Ore acceso e sbloccato', $report->html);
         $this->assertStringContainsString('>Logout</th>', $report->html);
         $this->assertStringContainsString('PC-01', $report->html);
