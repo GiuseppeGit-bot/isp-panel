@@ -26,10 +26,16 @@ class MonitoringReportsController extends Controller
      * numero indovinato) già documentato in docker/nginx.conf per il
      * vecchio controller "regenerate()" - qui va rifatto perché quel
      * controller non esiste più.
+     *
+     * Bug reale (22/09/2026): 512M qui non bastava comunque per un mese
+     * pesante (De Vivo, settembre) - il memory_limit di base di PHP-FPM è
+     * stato alzato a 1G in docker/php.ini. Questo ini_set() deve restare
+     * allineato a quel valore (mai più basso), altrimenti abbasserebbe di
+     * nuovo il limite proprio per le richieste che generano il report.
      */
     public function __construct()
     {
-        ini_set('memory_limit', '512M');
+        ini_set('memory_limit', '1G');
         set_time_limit(600);
     }
 
