@@ -1199,6 +1199,42 @@ class ZabbixApiServiceTest extends TestCase
         $this->assertSame('mario', $events[0]['User']);
     }
 
+    public function test_find_windows_session_events_for_group_ignores_unlock_logon_type_as_report_login(): void
+    {
+        $site = CustomerSite::factory()->create([
+            'zabbix_url' => 'http://zabbix.internal/api_jsonrpc.php',
+            'zabbix_host_group' => 'De Vivo s.r.l.',
+        ]);
+
+        Http::fake(fn ($request) => match (true) {
+            str_contains($request->body(), '"hostgroup.get"') => Http::response(['jsonrpc' => '2.0', 'result' => [['groupid' => '22']], 'id' => 1]),
+            str_contains($request->body(), '"host.get"') => Http::response(['jsonrpc' => '2.0', 'result' => [
+                ['hostid' => '101', 'host' => 'DESKTOP-VDNKQHU', 'name' => 'DESKTOP-VDNKQHU'],
+            ], 'id' => 1]),
+            str_contains($request->body(), '"item.get"') => Http::response(['jsonrpc' => '2.0', 'result' => [
+                ['itemid' => '9001', 'hostid' => '101', 'key_' => 'eventlog[Security,,,,skip]'],
+            ], 'id' => 1]),
+            str_contains($request->body(), '"history.get"') => Http::response(['jsonrpc' => '2.0', 'result' => [
+                [
+                    'itemid' => '9001',
+                    'clock' => (string) Carbon::parse('2026-09-21 10:07:00')->timestamp,
+                    'logeventid' => '4624',
+                    'source' => 'Microsoft-Windows-Security-Auditing',
+                    'value' => "Account Name:\tmario\r\nLogon Type:\t7",
+                ],
+            ], 'id' => 1]),
+            default => Http::response(['jsonrpc' => '2.0', 'result' => [], 'id' => 1]),
+        });
+
+        $events = $this->service()->findWindowsSessionEventsForGroup(
+            $site,
+            Carbon::parse('2026-09-21'),
+            Carbon::parse('2026-09-21'),
+        );
+
+        $this->assertSame([], $events);
+    }
+
     public function test_find_windows_session_events_for_group_falls_back_to_named_event_items(): void
     {
         $site = CustomerSite::factory()->create([
