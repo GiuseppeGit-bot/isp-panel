@@ -380,7 +380,7 @@ class UpdateZabbixMonitoringReportTest extends TestCase
                 'active_unlocked_hours' => null,
                 'active_unlocked_hours_daily' => [],
                 'logouts' => ['forced_count' => 0, 'voluntary_count' => 2, 'items' => []],
-                'data_quality' => ['status' => 'partial', 'label' => 'Dati parziali', 'reasons' => ['Ore attive non disponibili.']],
+                'data_quality' => ['status' => 'partial', 'label' => 'Dati parziali', 'reasons' => ['Ore attive non disponibili.'], 'reason_columns' => [['hours']]],
                 'raw' => ['metrics' => [], 'activity' => null],
             ]],
         ]);
@@ -399,6 +399,43 @@ class UpdateZabbixMonitoringReportTest extends TestCase
         $this->assertStringContainsString('data-wf-popup-id="wf-incomplete-0-score"><span class="score-value">4</span>', $report->html);
         $this->assertStringContainsString('2 da utente', $report->html);
         $this->assertStringContainsString('Dati parziali', $report->html);
+    }
+
+    public function test_a_pc_missing_data_for_a_deselected_column_is_not_marked_partial(): void
+    {
+        // Richiesto esplicitamente, 22/09/2026: un PC con "Ore attive non
+        // disponibili" non deve finire tra i "dati parziali" se la colonna
+        // Ore attive non è nemmeno selezionata per questo report - il
+        // problema riguarda un dato che l'operatore ha scelto di non
+        // mostrare, non l'intero PC.
+        $customer = Customer::factory()->create();
+
+        $builder = Mockery::mock(ZabbixNativePcReportBuilder::class);
+        $builder->shouldReceive('build')->once()->andReturn([
+            'period' => ['from' => '2026-09-01', 'to' => '2026-09-30'],
+            'totals' => ['pcs' => 1, 'forced_logouts' => 0, 'voluntary_logouts' => 0],
+            'pcs' => [[
+                'technical_hostname' => 'PC-SENZA-ORE',
+                'score' => 5,
+                'updates' => ['status' => 'green'],
+                'network' => ['status' => 'green'],
+                'active_unlocked_hours' => null,
+                'active_unlocked_hours_daily' => [],
+                'logouts' => ['forced_count' => 0, 'voluntary_count' => 0, 'items' => []],
+                'data_quality' => ['status' => 'partial', 'label' => 'Dati parziali', 'reasons' => ['Ore attive non disponibili.'], 'reason_columns' => [['hours']]],
+                'raw' => ['metrics' => [], 'activity' => null],
+            ]],
+        ]);
+
+        $report = (new UpdateZabbixMonitoringReport($builder))->execute(
+            $customer,
+            Carbon::parse('2026-09-01'),
+            Carbon::parse('2026-09-30'),
+            columns: ['pc', 'score', 'updates', 'network'],
+        )->fresh();
+
+        $this->assertStringNotContainsString('PC con dati parziali o mancanti', $report->html);
+        $this->assertStringContainsString('PC-SENZA-ORE', $report->html);
     }
 
     public function test_unavailable_pcs_do_not_show_partial_logout_counts_to_the_customer(): void
@@ -707,5 +744,63 @@ class UpdateZabbixMonitoringReportTest extends TestCase
         $this->assertStringContainsString('richiede una verifica prioritaria', $summary);
         // Disclaimer piccolo, in fondo.
         $this->assertStringContainsString('scopo puramente informativo', $summary);
+    }
+
+    /**
+     * Richiesto esplicitamente (22/09/2026: "anche nel email se la colonna
+     * non e attiva non deve dare parola") - se l'operatore ha tolto la
+     * colonna Logout da questo report, l'email non deve ne' menzionare "N
+     * logout forzati" nella sintesi ne' farli pesare sul punteggio 0-100.
+     */
+    public function test_the_email_summary_ignores_forced_logouts_when_the_logout_column_is_not_selected(): void
+    {
+        $customer = Customer::factory()->create();
+
+        $pcs = [
+            [
+                'technical_hostname' => 'PC-OK',
+                'score' => 5,
+                'updates' => ['status' => 'green'],
+                'network' => ['status' => 'green', 'negotiated_speed' => '1,0 Gbps'],
+                'active_unlocked_hours' => 10.0,
+                'active_unlocked_hours_daily' => [],
+                'logouts' => ['forced_count' => 0, 'voluntary_count' => 0, 'items' => []],
+                'raw' => ['metrics' => [], 'activity' => null],
+            ],
+            [
+                'technical_hostname' => 'PC-FORZATI',
+                'score' => 5,
+                'updates' => ['status' => 'green'],
+                'network' => ['status' => 'green', 'negotiated_speed' => '1,0 Gbps'],
+                'active_unlocked_hours' => 10.0,
+                'active_unlocked_hours_daily' => [],
+                'logouts' => ['forced_count' => 5, 'voluntary_count' => 0, 'items' => []],
+                'raw' => ['metrics' => [], 'activity' => null],
+            ],
+        ];
+
+        $builder = Mockery::mock(ZabbixNativePcReportBuilder::class);
+        $builder->shouldReceive('build')->once()->andReturn([
+            'period' => ['from' => '2026-09-01', 'to' => '2026-09-30'],
+            'totals' => ['pcs' => 2, 'forced_logouts' => 5, 'voluntary_logouts' => 0],
+            'pcs' => $pcs,
+        ]);
+
+        $action = new UpdateZabbixMonitoringReport($builder);
+        $report = $action->execute(
+            $customer,
+            Carbon::parse('2026-09-01'),
+            Carbon::parse('2026-09-30'),
+            columns: ['pc', 'score', 'updates', 'network'],
+        )->fresh();
+
+        $summary = (string) $action->emailSummaryHtml($report);
+
+        // "logout forzati" compare anche nella descrizione statica sotto il
+        // punteggio (sempre presente) - il testo dinamico da escludere è
+        // solo la frase dei "N logout forzati registrati" della sintesi.
+        $this->assertStringNotContainsString('sono stati registrati', $summary);
+        $this->assertStringNotContainsString('5 logout forzati', $summary);
+        $this->assertMatchesRegularExpression('/100<span[^>]*>\/100/', $summary, 'senza la colonna Logout, i 5 forzati non devono penalizzare il punteggio');
     }
 }

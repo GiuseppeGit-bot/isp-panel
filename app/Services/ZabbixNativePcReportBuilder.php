@@ -136,27 +136,46 @@ class ZabbixNativePcReportBuilder
                 'status' => 'unavailable',
                 'label' => 'Dati non disponibili',
                 'reasons' => ['Il monitoraggio non ha ancora ricevuto dati utili per questo PC.'],
+                // Nessuna colonna specifica: manca ogni dato per questo PC,
+                // quindi resta "non disponibile" indipendentemente da quali
+                // colonne il report ha scelto di mostrare (vedi
+                // UpdateZabbixMonitoringReport, che tratta lo status
+                // 'unavailable' come sempre rilevante).
+                'reason_columns' => [],
             ];
         }
 
         $reasons = [];
+        // Colonna (o colonne) del report a cui ogni motivo si riferisce -
+        // usato da UpdateZabbixMonitoringReport per decidere se un PC va
+        // nei "dati parziali" SOLO in base alle colonne che l'operatore ha
+        // scelto di mostrare (richiesto esplicitamente, 22/09/2026: un PC
+        // con "Ore attive non disponibili" non deve finire tra i parziali
+        // se la colonna Ore attive non è nemmeno selezionata in quel
+        // report).
+        $reasonColumns = [];
 
         if (($updates['status'] ?? 'unknown') === 'unknown') {
             $reasons[] = 'Aggiornamenti Windows non disponibili.';
+            $reasonColumns[] = ['updates'];
         }
 
         if (($network['status'] ?? 'unknown') === 'unknown') {
             $reasons[] = 'Velocita rete non disponibile.';
+            $reasonColumns[] = ['network'];
         }
 
         if (! is_numeric($activeUnlockedHours)) {
             $reasons[] = 'Ore attive non disponibili.';
+            $reasonColumns[] = ['hours'];
         } elseif ((float) $activeUnlockedHours >= 700) {
             $reasons[] = 'Ore attive stimate: mancano eventi lock/unlock affidabili.';
+            $reasonColumns[] = ['hours'];
         }
 
         if ($dailyHours === []) {
             $reasons[] = 'Dettaglio giornaliero ore attive non disponibile.';
+            $reasonColumns[] = ['hours'];
         }
 
         // "0 forzati / 0 volontari" senza NESSUN evento di sessione
@@ -172,6 +191,10 @@ class ZabbixNativePcReportBuilder
         );
         if (! $hasSessionEvent) {
             $reasons[] = 'Nessun evento di sessione (login/logout) ricevuto.';
+            // Alimenta sia Ore attive (ricavate dagli stessi eventi) sia
+            // Logout (forzati/volontari): un PC senza eventi di sessione ha
+            // entrambe le colonne inaffidabili.
+            $reasonColumns[] = ['hours', 'logout'];
         }
 
         if ($reasons !== []) {
@@ -179,6 +202,7 @@ class ZabbixNativePcReportBuilder
                 'status' => 'partial',
                 'label' => 'Dati parziali',
                 'reasons' => $reasons,
+                'reason_columns' => $reasonColumns,
             ];
         }
 
@@ -186,6 +210,7 @@ class ZabbixNativePcReportBuilder
             'status' => 'complete',
             'label' => 'Dati completi',
             'reasons' => [],
+            'reason_columns' => [],
         ];
     }
 

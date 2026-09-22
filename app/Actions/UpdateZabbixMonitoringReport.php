@@ -102,10 +102,10 @@ class UpdateZabbixMonitoringReport
         // dati sono incompleti.
         $popups = [];
         $completePcs = collect($snapshot['pcs'])
-            ->filter(fn (array $pc): bool => (string) data_get($pc, 'data_quality.status', 'complete') === 'complete')
+            ->reject(fn (array $pc): bool => $this->isPartialForColumns($pc, $columns))
             ->values();
         $incompletePcs = collect($snapshot['pcs'])
-            ->reject(fn (array $pc): bool => (string) data_get($pc, 'data_quality.status', 'complete') === 'complete')
+            ->filter(fn (array $pc): bool => $this->isPartialForColumns($pc, $columns))
             ->values();
         $rows = $completePcs
             ->map(function (array $pc, int $index) use (&$popups, $columns): string {
@@ -228,6 +228,50 @@ class UpdateZabbixMonitoringReport
     }
 
     /**
+     * Un PC va nei "dati parziali" solo se il motivo riguarda una colonna
+     * che il report sta effettivamente mostrando (richiesto esplicitamente,
+     * 22/09/2026) - "unavailable" (nessuna telemetria affatto per questo
+     * PC) resta sempre rilevante, qualunque colonna sia stata scelta,
+     * perché non è un problema su un singolo dato ma sull'intero PC.
+     *
+     * @param  array<string, mixed>  $pc
+     * @param  list<string>  $columns
+     */
+    private function isPartialForColumns(array $pc, array $columns): bool
+    {
+        $status = (string) data_get($pc, 'data_quality.status', 'complete');
+
+        if ($status === 'unavailable') {
+            return true;
+        }
+
+        if ($status !== 'partial') {
+            return false;
+        }
+
+        return $this->relevantReasons($pc, $columns)->isNotEmpty();
+    }
+
+    /**
+     * @param  array<string, mixed>  $pc
+     * @param  list<string>  $columns
+     * @return Collection<int, string>
+     */
+    private function relevantReasons(array $pc, array $columns): Collection
+    {
+        if ((string) data_get($pc, 'data_quality.status', 'complete') === 'unavailable') {
+            return collect(data_get($pc, 'data_quality.reasons', []));
+        }
+
+        $reasons = collect(data_get($pc, 'data_quality.reasons', []));
+        $reasonColumns = collect(data_get($pc, 'data_quality.reason_columns', []));
+
+        return $reasons
+            ->filter(fn (string $reason, int $index): bool => collect($reasonColumns->get($index, []))->intersect($columns)->isNotEmpty())
+            ->values();
+    }
+
+    /**
      * Corpo dell'email, DIVERSO dal report completo (richiesto
      * esplicitamente, 18/09/2026: "nell'email mettiamo un html
      * diverso... la tabella PC per PC" resta solo nello ZIP allegato e
@@ -239,9 +283,18 @@ class UpdateZabbixMonitoringReport
     public function emailSummaryHtml(MonitoringReport $report): HtmlString
     {
         $pcs = collect(data_get($report->content, 'pcs', []));
+        // Colonne scelte per QUESTO report (richiesto esplicitamente,
+        // 22/09/2026: "anche nel email se la colonna non e attiva non deve
+        // dare parola") - se l'operatore ha tolto la colonna Logout dal
+        // report, l'email non deve comunque penalizzare il punteggio né
+        // menzionare "N logout forzati" nella sintesi: sarebbe un dato che
+        // il report stesso ha scelto di non mostrare.
+        $columns = $this->normalizeColumns(data_get($report->content, 'columns'));
         ['total' => $total, 'normal' => $normal, 'good' => $good, 'critical' => $critical, 'unknown' => $unknown] = $this->pcStatusCounts($pcs);
-        $forcedLogouts = (int) $pcs->sum(fn (array $pc): int => (int) data_get($pc, 'logouts.forced_count', 0));
-        $score = $this->healthScore($pcs, $total, $forcedLogouts);
+        $forcedLogouts = in_array('logout', $columns, true)
+            ? (int) $pcs->sum(fn (array $pc): int => (int) data_get($pc, 'logouts.forced_count', 0))
+            : 0;
+        $score = $this->healthScore($pcs, $total, $forcedLogouts, $columns);
         [$scoreBg, $scoreText, $scoreLabel] = $this->healthScoreBand($score);
         $synthesis = $this->healthSynthesis($total, $normal, $good, $critical, $unknown, $forcedLogouts, $score);
 
@@ -351,8 +404,9 @@ class UpdateZabbixMonitoringReport
      *   periodo si avvicinano/superano 1 a PC in media.
      *
      * @param  Collection<int, array<string, mixed>>  $pcs
+     * @param  list<string>  $columns
      */
-    private function healthScore(Collection $pcs, int $total, int $forcedLogouts): int
+    private function healthScore(Collection $pcs, int $total, int $forcedLogouts, array $columns): int
     {
         if ($total === 0) {
             return 0;
@@ -362,15 +416,25 @@ class UpdateZabbixMonitoringReport
         $pcHealth = $scored->isEmpty() ? 0.0 : $scored->avg(fn (array $pc): float => ((int) $pc['score']) / 5 * 100);
         $coverage = ($scored->count() / $total) * 100;
 
-        $networked = $pcs->filter(fn (array $pc): bool => in_array(data_get($pc, 'network.status'), ['green', 'yellow', 'red', 'blue'], true));
-        $network = $networked->isEmpty() ? 100.0 : $networked->avg(fn (array $pc): float => match (data_get($pc, 'network.status')) {
-            'green', 'blue' => 100.0,
-            'yellow' => 50.0,
-            'red' => 0.0,
-            default => 100.0,
-        });
+        // Nessuna penalità di rete/logout forzati se la relativa colonna non
+        // e' stata scelta per questo report (stesso motivo di
+        // $forcedLogouts sopra) - punteggio neutro (100) invece di 0 peso,
+        // cosi' il resto della formula (60% salute + 20% copertura) resta
+        // proporzionato agli stessi pesi relativi.
+        $network = 100.0;
+        if (in_array('network', $columns, true)) {
+            $networked = $pcs->filter(fn (array $pc): bool => in_array(data_get($pc, 'network.status'), ['green', 'yellow', 'red', 'blue'], true));
+            $network = $networked->isEmpty() ? 100.0 : $networked->avg(fn (array $pc): float => match (data_get($pc, 'network.status')) {
+                'green', 'blue' => 100.0,
+                'yellow' => 50.0,
+                'red' => 0.0,
+                default => 100.0,
+            });
+        }
 
-        $logoutHealth = max(0.0, 100 - min(100, ($forcedLogouts / $total) * 100));
+        $logoutHealth = in_array('logout', $columns, true)
+            ? max(0.0, 100 - min(100, ($forcedLogouts / $total) * 100))
+            : 100.0;
 
         // Pesi richiesti esplicitamente, 18/09/2026: "fai 60 salute 20
         // copertura 10 rete" - il restante 10% resta ai logout forzati.
@@ -470,9 +534,9 @@ class UpdateZabbixMonitoringReport
             : '';
         $qualityStatus = (string) data_get($pc, 'data_quality.status', 'complete');
         $qualityNote = '';
-        if ($qualityStatus !== 'complete') {
+        if ($this->isPartialForColumns($pc, $columns)) {
             $qualityLabel = (string) data_get($pc, 'data_quality.label', $qualityStatus === 'unavailable' ? 'Dati non disponibili' : 'Dati parziali');
-            $reasons = collect(data_get($pc, 'data_quality.reasons', []))->implode(' ');
+            $reasons = $this->relevantReasons($pc, $columns)->implode(' ');
             $qualityNote = '<br><small class="cell-warning" style="background:transparent;padding:0">'.e($qualityLabel).($reasons !== '' ? ' - '.e($reasons) : '').'</small>';
         }
 
