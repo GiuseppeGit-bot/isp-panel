@@ -117,53 +117,6 @@ services:
         command: php artisan schedule:work
         networks: [wifire]
 
-    # Scarica i report dal proxy relay IN CONTINUO invece che una volta al
-    # minuto (richiesto esplicitamente il 14/09/2026: "non ci deve stare
-    # neanche un secondo sul proxy" - con relay:pull-reports schedulato
-    # ogni minuto, un report poteva restare in coda sul relay fino a 60
-    # secondi anche a sistema sano). Processo dedicato e separato dallo
-    # scheduler apposta: "schedule:work" lancia un comando alla volta e
-    # aspetta che finisca prima del prossimo giro - un comando "--loop"
-    # che non esce mai bloccherebbe per sempre ogni altro comando
-    # schedulato dopo di lui (relay:sync-machines, machines:detect-
-    # offline, ecc.), quindi va isolato qui. Vedi PullRelayReports::
-    # handleLoop() per il lucchetto/pausa breve tra un giro e l'altro.
-    relay-poller:
-        build: .
-        container_name: wifire_relay_poller
-        restart: unless-stopped
-        working_dir: /var/www/html
-        volumes:
-            - .:/var/www/html
-        depends_on:
-            db:
-                condition: service_healthy
-        command: php -d memory_limit=1024M -d max_execution_time=0 artisan relay:pull-reports --limit=25 --loop
-        networks: [wifire]
-
-    # Elabora in background tutto ciò che MachineReportObserver accoda
-    # (richiesto esplicitamente il 14/09/2026: "scaricare un report dal
-    # proxy non deve MAI dipendere da Zabbix" - vedi il commento esteso
-    # in MachineReportObserver, ShouldQueue). Senza questo worker,
-    # QUEUE_CONNECTION=database (vedi .env) accoda i job nella tabella
-    # `jobs` ma non li elabora mai: prima di questo servizio non esisteva
-    # nessun worker di coda in questo progetto, i job restavano lì in
-    # eterno. --tries=3: un job Zabbix fallito (es. sito irraggiungibile)
-    # viene ritentato poche volte invece di restare per sempre "in
-    # elaborazione" su un errore permanente.
-    relay-queue-worker:
-        build: .
-        container_name: wifire_relay_queue_worker
-        restart: unless-stopped
-        working_dir: /var/www/html
-        volumes:
-            - .:/var/www/html
-        depends_on:
-            db:
-                condition: service_healthy
-        command: php -d memory_limit=1024M -d max_execution_time=0 artisan queue:work --tries=3 --backoff=5 --timeout=300
-        networks: [wifire]
-
     # Non gira mai da solo: serve solo per compilare CSS/JS (Vite) senza
     # dover installare Node.js sulla VM. Si usa una volta dopo il primo
     # avvio e ogni volta che cambia qualcosa in resources/.
