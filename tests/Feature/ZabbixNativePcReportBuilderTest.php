@@ -727,15 +727,7 @@ class ZabbixNativePcReportBuilderTest extends TestCase
         $this->assertSame(0, $logouts['voluntary_count']);
     }
 
-    /**
-     * Richiesto esplicitamente (18/09/2026: "se non usano più il pc,
-     * quindi va in blocco schermo, sospensione o qualsiasi altra cosa,
-     * deve contare come logout volontario... 1 differenza solo è quando
-     * il forzato lo facciamo noi") - ogni momento in cui l'utente smette
-     * di usare il PC conta come logout volontario, non solo il logout
-     * esplicito di Windows.
-     */
-    public function test_locking_the_screen_or_sleeping_counts_as_a_voluntary_logout(): void
+    public function test_locking_the_screen_or_sleeping_do_not_count_as_a_logout(): void
     {
         $customer = Customer::factory()->create();
         $site = CustomerSite::factory()->for($customer)->create([
@@ -767,7 +759,44 @@ class ZabbixNativePcReportBuilderTest extends TestCase
 
         $logouts = $report['pcs'][0]['logouts'];
         $this->assertSame(0, $logouts['forced_count']);
-        $this->assertSame(2, $logouts['voluntary_count']);
+        $this->assertSame(0, $logouts['voluntary_count']);
+        $this->assertSame([], $logouts['items']);
+    }
+
+    public function test_shutdown_after_a_real_login_counts_as_the_session_logout(): void
+    {
+        $customer = Customer::factory()->create();
+        $site = CustomerSite::factory()->for($customer)->create([
+            'zabbix_url' => 'http://zabbix.internal/api_jsonrpc.php',
+            'zabbix_host_group' => 'Cliente',
+        ]);
+
+        $zabbix = Mockery::mock(ZabbixApiService::class);
+        $zabbix->shouldReceive('findAllHostsInGroup')->once()->andReturn([
+            ['hostid' => '101', 'host' => 'PC-SHUTDOWN', 'name' => 'PC-SHUTDOWN', 'is_network_device' => false, 'metrics' => []],
+        ]);
+        $zabbix->shouldReceive('findWindowsSessionEventsForGroup')->once()->andReturn([
+            ['Computer' => 'PC-SHUTDOWN', 'Type' => 'login', 'Time' => '2026-09-17T12:50:00+00:00', 'EventId' => 4624, 'Source' => 'Security', 'Channel' => 'security', 'User' => 'mario'],
+            ['Computer' => 'PC-SHUTDOWN', 'Type' => 'lock', 'Time' => '2026-09-17T13:50:00+00:00', 'EventId' => 4800, 'Source' => 'Security', 'Channel' => 'security', 'User' => 'mario'],
+        ]);
+        $zabbix->shouldReceive('findWindowsSystemEventsForGroup')->once()->andReturn([
+            ['Computer' => 'PC-SHUTDOWN', 'Type' => 'shutdown', 'Time' => '2026-09-17T14:10:00+00:00', 'EventId' => 6006, 'Source' => 'EventLog'],
+        ]);
+        $zabbix->shouldReceive('findActivityHoursForGroup')->once()->andReturn([]);
+        $zabbix->shouldReceive('findAverageCpuRamForGroup')->once()->andReturn([]);
+
+        $report = (new ZabbixNativePcReportBuilder($zabbix))->build(
+            $customer->fresh('sites'),
+            Carbon::parse('2026-09-01'),
+            Carbon::parse('2026-09-30'),
+        );
+
+        $items = $report['pcs'][0]['logouts']['items'];
+
+        $this->assertCount(1, $items);
+        $this->assertSame('12:50', Carbon::parse($items[0]['login_time'])->format('H:i'));
+        $this->assertSame('14:10', Carbon::parse($items[0]['time'])->format('H:i'));
+        $this->assertSame('voluntary', $items[0]['type']);
     }
 
     public function test_logout_items_are_paired_with_daily_logins_in_order_without_counting_them(): void

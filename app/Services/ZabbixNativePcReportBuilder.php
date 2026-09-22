@@ -841,16 +841,12 @@ class ZabbixNativePcReportBuilder
         $forcedItems = $markers
             ->map(fn (array $marker): array => $this->logoutItem($marker['event'], 'forced'));
 
-        // Ogni momento in cui il PC smette di essere usato conta come
-        // "logout" (richiesto esplicitamente, 18/09/2026: "se non usano
-        // più il pc, quindi va in blocco schermo, sospensione o
-        // qualsiasi altra cosa, deve contare come logout volontario") -
-        // non solo il logout esplicito (4647): anche blocco schermo
-        // (4800) e sospensione (42), oltre a spegnimento. L'unica
-        // differenza tra forzato e volontario è se corrisponde al marker
-        // GPO (999) scritto da noi.
+        // Conta solo eventi che riportano l'utente alla richiesta di
+        // credenziali: logout esplicito e spegnimento/riavvio. Blocco
+        // schermo e sospensione restano fuori perché possono mantenere la
+        // sessione aperta.
         $voluntaryItems = $events
-            ->whereIn('Type', ['logout', 'shutdown', 'unexpected_shutdown', 'lock', 'sleep'])
+            ->whereIn('Type', ['logout', 'shutdown', 'unexpected_shutdown'])
             ->reject(function (array $event) use ($markers): bool {
                 $time = Carbon::parse($event['Time']);
 
@@ -865,7 +861,7 @@ class ZabbixNativePcReportBuilder
             ->sortBy('time')
             ->values()
             ->all();
-        $items = $this->pairLogoutItemsWithDailyLogins($items, $events);
+        $items = $this->pairLogoutItemsWithRealLogins($items, $events);
 
         return [
             'forced_count' => collect($items)->where('type', 'forced')->count(),
@@ -892,38 +888,46 @@ class ZabbixNativePcReportBuilder
      * @param  list<array{time: string, login_time: string|null, type: string, event_id: int}>  $items
      * @return list<array{time: string, login_time: string|null, type: string, event_id: int}>
      */
-    private function pairLogoutItemsWithDailyLogins(array $items, iterable $events): array
+    private function pairLogoutItemsWithRealLogins(array $items, iterable $events): array
     {
-        $loginsByDay = collect($events)
+        $timeline = collect($events)
             ->filter(fn (array $event): bool => ($event['Type'] ?? null) === 'login')
-            ->map(fn (array $event): Carbon => Carbon::parse($event['Time']))
-            ->sortBy(fn (Carbon $time): int => $time->timestamp)
-            ->groupBy(fn (Carbon $time): string => $time->toDateString())
-            ->map(fn ($times) => $times
-                ->unique(fn (Carbon $time): string => $time->format('H:i'))
-                ->values())
-            ->all();
-        $usedByDay = [];
+            ->map(fn (array $event): array => [
+                'kind' => 'login',
+                'time' => Carbon::parse($event['Time']),
+                'item' => null,
+            ])
+            ->concat(collect($items)->map(fn (array $item): array => [
+                'kind' => 'logout',
+                'time' => Carbon::parse($item['time']),
+                'item' => $item,
+            ]))
+            ->sortBy(fn (array $event): int => ($event['time']->timestamp * 10) + ($event['kind'] === 'login' ? 0 : 1))
+            ->values();
 
-        return collect($items)
-            ->map(function (array $item) use (&$loginsByDay, &$usedByDay): ?array {
-                $logoutTime = Carbon::parse($item['time']);
-                $day = $logoutTime->toDateString();
-                $usedByDay[$day] ??= 0;
-                $login = $loginsByDay[$day][$usedByDay[$day]] ?? null;
+        $openLogin = null;
+        $paired = [];
 
-                if (! $login instanceof Carbon || $login->greaterThan($logoutTime)) {
-                    return null;
+        foreach ($timeline as $event) {
+            if ($event['kind'] === 'login') {
+                if (! $openLogin instanceof Carbon) {
+                    $openLogin = $event['time'];
                 }
 
-                $item['login_time'] = $login->toIso8601String();
-                $usedByDay[$day]++;
+                continue;
+            }
 
-                return $item;
-            })
-            ->filter()
-            ->values()
-            ->all();
+            if (! $openLogin instanceof Carbon || $event['time']->lessThan($openLogin)) {
+                continue;
+            }
+
+            $item = $event['item'];
+            $item['login_time'] = $openLogin->toIso8601String();
+            $paired[] = $item;
+            $openLogin = null;
+        }
+
+        return $paired;
     }
 
     /**

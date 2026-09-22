@@ -26,6 +26,7 @@
                         'updates' => 'Aggiornamenti',
                         'network' => 'Scheda di rete',
                         'hours' => 'Ore',
+                        'logout' => 'Logout',
                     ];
                     $selectedColumns = old('columns', array_keys($reportColumns));
                 @endphp

@@ -210,6 +210,7 @@ class UpdateZabbixMonitoringReport
             'updates' => 'Aggiornamenti',
             'network' => 'Velocita rete',
             'hours' => 'Ore acceso e sbloccato',
+            'logout' => 'Logout',
         ];
     }
 

@@ -25,7 +25,7 @@ class GenerateMonitoringReportRequest extends FormRequest
         return [
             'month' => ['required', 'date_format:Y-m'],
             'columns' => ['required', 'array', 'min:1'],
-            'columns.*' => ['required', 'string', 'in:pc,score,updates,network,hours'],
+            'columns.*' => ['required', 'string', 'in:pc,score,updates,network,hours,logout'],
         ];
     }
 }
