@@ -118,7 +118,7 @@ class MonitoringReportsController extends Controller
             ->with('status', 'Report approvato.');
     }
 
-    public function send(Customer $customer, MonitoringReport $monitoringReport, Request $request, MonitoringReportArchiver $archiver): RedirectResponse
+    public function send(Customer $customer, MonitoringReport $monitoringReport, Request $request, MonitoringReportArchiver $archiver, UpdateZabbixMonitoringReport $updateReport): RedirectResponse
     {
         abort_unless($monitoringReport->customer_id === $customer->id, 404);
 
@@ -154,7 +154,18 @@ class MonitoringReportsController extends Controller
         }
 
         try {
-            Mail::to($recipients)->send(new MonitoringReportMail($monitoringReport, (string) $monitoringReport->html));
+            // Il corpo dell'email usa il riassunto compatto
+            // (emailSummaryHtml, tutto inline senza blocco <style>), non
+            // l'html completo del report tecnico (richiesto esplicitamente,
+            // 22/09/2026: si torna indietro sulla scelta del 21/09 - commit
+            // 4bacd65 "Send full report html in monitoring emails" - perché
+            // il report completo usa classi CSS in un <style> che la
+            // maggior parte dei client email, Gmail incluso, elimina in
+            // automatico, lasciando solo markup senza colori né punteggio).
+            // L'html completo resta comunque nell'allegato zip (vedi
+            // MonitoringReportMail::attachments()).
+            $summaryHtml = (string) $updateReport->emailSummaryHtml($monitoringReport);
+            Mail::to($recipients)->send(new MonitoringReportMail($monitoringReport, $summaryHtml));
         } catch (\Throwable $e) {
             $monitoringReport->update(['last_send_error' => $e->getMessage()]);
 

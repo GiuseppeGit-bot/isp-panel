@@ -242,7 +242,14 @@ class MonitoringReportsControllerTest extends TestCase
             'status' => 'approved',
             'approved_at' => now(),
             'content' => ['totals' => ['pcs' => 0], 'pcs' => []],
-            'html' => '<div class="wf-report"><h2>Riepilogo PC</h2><p>HTML UGUALE ANTEPRIMA</p></div>',
+            // L'html completo del report (con classi CSS in un blocco
+            // <style>) non deve mai finire tale e quale nel corpo email
+            // (bug reale, 22/09/2026: Gmail elimina il <style>, lasciando
+            // testo grezzo senza colori né punteggio) - qui basta che sia
+            // diverso da quanto emailSummaryHtml() genera, cosi' il test
+            // fallisce se qualcuno rimette per errore l'html grezzo nel
+            // corpo email.
+            'html' => '<div class="wf-report"><style>.wf-report{color:red}</style><h2>Riepilogo PC</h2></div>',
         ]);
 
         $this->actingAs($user)
@@ -252,9 +259,16 @@ class MonitoringReportsControllerTest extends TestCase
             ->assertRedirect(route('monitoring-reports.show', [$customer, $report]))
             ->assertSessionHas('status', 'Report inviato a cliente@example.com.');
 
-        Mail::assertSent(MonitoringReportMail::class, fn (MonitoringReportMail $mail): bool => $mail->hasTo('cliente@example.com')
-            && $mail->report->is($report)
-            && str_contains($mail->summaryHtml, 'HTML UGUALE ANTEPRIMA'));
+        Mail::assertSent(MonitoringReportMail::class, function (MonitoringReportMail $mail) use ($report): bool {
+            $summaryHtml = (string) $mail->summaryHtml;
+
+            return $mail->hasTo('cliente@example.com')
+                && $mail->report->is($report)
+                && str_contains($summaryHtml, MonitoringReportMail::PRODUCT_NAME)
+                && str_contains($summaryHtml, 'Riepilogo PC')
+                && ! str_contains($summaryHtml, '<style>')
+                && $summaryHtml !== $report->html;
+        });
 
         $report->refresh();
         $this->assertSame('sent', $report->status);
