@@ -837,6 +837,40 @@ class ZabbixNativePcReportBuilderTest extends TestCase
         $this->assertSame('11:05', Carbon::parse($logouts['items'][1]['time'])->format('H:i'));
     }
 
+    public function test_logout_items_prefer_the_matching_windows_logon_id_over_the_latest_login(): void
+    {
+        $customer = Customer::factory()->create();
+        $site = CustomerSite::factory()->for($customer)->create([
+            'zabbix_url' => 'http://zabbix.internal/api_jsonrpc.php',
+            'zabbix_host_group' => 'Cliente',
+        ]);
+
+        $zabbix = Mockery::mock(ZabbixApiService::class);
+        $zabbix->shouldReceive('findAllHostsInGroup')->once()->andReturn([
+            ['hostid' => '101', 'host' => 'PC-LOGON-ID', 'name' => 'PC-LOGON-ID', 'is_network_device' => false, 'metrics' => []],
+        ]);
+        $zabbix->shouldReceive('findWindowsSessionEventsForGroup')->once()->andReturn([
+            ['Computer' => 'PC-LOGON-ID', 'Type' => 'login', 'Time' => '2026-09-17T08:15:00+00:00', 'EventId' => 4624, 'Source' => 'Security', 'Channel' => 'security', 'User' => 'mario', 'LogonId' => '0xaaa'],
+            ['Computer' => 'PC-LOGON-ID', 'Type' => 'login', 'Time' => '2026-09-17T08:50:00+00:00', 'EventId' => 4624, 'Source' => 'Security', 'Channel' => 'security', 'User' => 'mario', 'LogonId' => '0xbbb'],
+            ['Computer' => 'PC-LOGON-ID', 'Type' => 'logout', 'Time' => '2026-09-17T09:00:00+00:00', 'EventId' => 4647, 'Source' => 'Security', 'Channel' => 'security', 'User' => 'mario', 'LogonId' => '0xaaa'],
+        ]);
+        $zabbix->shouldReceive('findWindowsSystemEventsForGroup')->once()->andReturn([]);
+        $zabbix->shouldReceive('findActivityHoursForGroup')->once()->andReturn([]);
+        $zabbix->shouldReceive('findAverageCpuRamForGroup')->once()->andReturn([]);
+
+        $report = (new ZabbixNativePcReportBuilder($zabbix))->build(
+            $customer->fresh('sites'),
+            Carbon::parse('2026-09-01'),
+            Carbon::parse('2026-09-30'),
+        );
+
+        $items = $report['pcs'][0]['logouts']['items'];
+
+        $this->assertCount(1, $items);
+        $this->assertSame('08:15', Carbon::parse($items[0]['login_time'])->format('H:i'));
+        $this->assertSame('09:00', Carbon::parse($items[0]['time'])->format('H:i'));
+    }
+
     public function test_a_wifire_marker_without_windows_logout_event_still_counts_as_forced_logout(): void
     {
         $customer = Customer::factory()->create();
@@ -857,7 +891,7 @@ class ZabbixNativePcReportBuilderTest extends TestCase
         ]);
         $zabbix->shouldReceive('findWindowsSessionEventsForGroup')->once()->andReturn([
             ['Computer' => 'DESKTOP-U0O2OTM', 'Type' => 'login', 'Time' => '2026-09-17T09:45:00+00:00', 'EventId' => 4624, 'Source' => 'Security', 'Channel' => 'security', 'User' => 'mario'],
-            ['Computer' => 'DESKTOP-U0O2OTM', 'Type' => 'forced_logoff_marker', 'Time' => '2026-09-17T09:56:32+00:00', 'EventId' => 999, 'Source' => 'WifireGPO', 'Channel' => 'application', 'User' => null],
+            ['Computer' => 'DESKTOP-U0O2OTM', 'Type' => 'forced_logoff_marker', 'Time' => '2026-09-17T10:00:32+00:00', 'EventId' => 999, 'Source' => 'WifireGPO', 'Channel' => 'application', 'User' => null],
         ]);
         $zabbix->shouldReceive('findWindowsSystemEventsForGroup')->once()->andReturn([]);
         $zabbix->shouldReceive('findActivityHoursForGroup')->once()->andReturn([]);
@@ -913,6 +947,38 @@ class ZabbixNativePcReportBuilderTest extends TestCase
         $this->assertSame('forced', $items[1]['type']);
         $this->assertSame('14:40', Carbon::parse($items[1]['login_time'])->format('H:i'));
         $this->assertSame('14:55', Carbon::parse($items[1]['time'])->format('H:i'));
+    }
+
+    public function test_forced_logout_marker_too_close_to_login_is_not_reported_as_a_certain_logout(): void
+    {
+        $customer = Customer::factory()->create();
+        $site = CustomerSite::factory()->for($customer)->create([
+            'zabbix_url' => 'http://zabbix.internal/api_jsonrpc.php',
+            'zabbix_host_group' => 'Cliente',
+        ]);
+
+        $zabbix = Mockery::mock(ZabbixApiService::class);
+        $zabbix->shouldReceive('findAllHostsInGroup')->once()->andReturn([
+            ['hostid' => '101', 'host' => 'PC-POLICY-SHORT', 'name' => 'PC-POLICY-SHORT', 'is_network_device' => false, 'metrics' => []],
+        ]);
+        $zabbix->shouldReceive('findWindowsSessionEventsForGroup')->once()->andReturn([
+            ['Computer' => 'PC-POLICY-SHORT', 'Type' => 'login', 'Time' => '2026-09-21T13:11:04+00:00', 'EventId' => 4624, 'Source' => 'Security', 'Channel' => 'security', 'User' => 'mario', 'LogonId' => '0xabc'],
+            ['Computer' => 'PC-POLICY-SHORT', 'Type' => 'forced_logoff_marker', 'Time' => '2026-09-21T13:18:03+00:00', 'EventId' => 999, 'Source' => 'WifireGPO', 'Channel' => 'application', 'User' => 'mario'],
+        ]);
+        $zabbix->shouldReceive('findWindowsSystemEventsForGroup')->once()->andReturn([]);
+        $zabbix->shouldReceive('findActivityHoursForGroup')->once()->andReturn([]);
+        $zabbix->shouldReceive('findAverageCpuRamForGroup')->once()->andReturn([]);
+
+        $report = (new ZabbixNativePcReportBuilder($zabbix))->build(
+            $customer->fresh('sites'),
+            Carbon::parse('2026-09-01'),
+            Carbon::parse('2026-09-30'),
+        );
+
+        $logouts = $report['pcs'][0]['logouts'];
+
+        $this->assertSame(0, $logouts['forced_count']);
+        $this->assertSame([], $logouts['items']);
     }
 
     public function test_daily_login_pairing_does_not_reuse_the_same_login_for_multiple_policy_logouts(): void

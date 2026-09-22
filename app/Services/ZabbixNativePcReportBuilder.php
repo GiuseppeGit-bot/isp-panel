@@ -893,7 +893,7 @@ class ZabbixNativePcReportBuilder
     }
 
     /**
-     * @return array{time: string, login_time: string|null, type: string, event_id: int}
+     * @return array{time: string, login_time: string|null, type: string, event_id: int, logon_id: mixed, user: mixed}
      */
     private function logoutItem(array $event, string $type): array
     {
@@ -902,12 +902,14 @@ class ZabbixNativePcReportBuilder
             'login_time' => null,
             'type' => $type,
             'event_id' => $event['EventId'],
+            'logon_id' => $event['LogonId'] ?? null,
+            'user' => $event['User'] ?? null,
         ];
     }
 
     /**
      * @param  iterable<array<string, mixed>>  $events
-     * @param  list<array{time: string, login_time: string|null, type: string, event_id: int}>  $items
+     * @param  list<array{time: string, login_time: string|null, type: string, event_id: int, logon_id?: mixed, user?: mixed}>  $items
      * @return list<array{time: string, login_time: string|null, type: string, event_id: int}>
      */
     private function pairLogoutItemsWithRealLogins(array $items, iterable $events): array
@@ -917,39 +919,105 @@ class ZabbixNativePcReportBuilder
             ->map(fn (array $event): array => [
                 'kind' => 'login',
                 'time' => Carbon::parse($event['Time']),
+                'logon_id' => $event['LogonId'] ?? null,
+                'user' => $event['User'] ?? null,
                 'item' => null,
             ])
             ->concat(collect($items)->map(fn (array $item): array => [
                 'kind' => 'logout',
                 'time' => Carbon::parse($item['time']),
+                'logon_id' => $item['logon_id'] ?? null,
+                'user' => $item['user'] ?? null,
                 'item' => $item,
             ]))
             ->sortBy(fn (array $event): int => ($event['time']->timestamp * 10) + ($event['kind'] === 'login' ? 0 : 1))
             ->values();
 
-        $openLogin = null;
+        $openSessions = [];
         $paired = [];
 
         foreach ($timeline as $event) {
             if ($event['kind'] === 'login') {
-                if (! $openLogin instanceof Carbon) {
-                    $openLogin = $event['time'];
+                $sessionKey = $this->sessionKey($event);
+                if (isset($openSessions[$sessionKey])) {
+                    continue;
                 }
 
+                $openSessions[$sessionKey] = [
+                    'time' => $event['time'],
+                    'logon_id' => $event['logon_id'],
+                    'user' => $event['user'],
+                ];
+
                 continue;
             }
 
-            if (! $openLogin instanceof Carbon || $event['time']->lessThan($openLogin)) {
+            $sessionKey = $this->matchingOpenSessionKey($openSessions, $event);
+            if ($sessionKey === null) {
                 continue;
             }
 
+            $login = $openSessions[$sessionKey];
             $item = $event['item'];
-            $item['login_time'] = $openLogin->toIso8601String();
+            $item['login_time'] = $login['time']->toIso8601String();
+            unset($item['logon_id'], $item['user']);
             $paired[] = $item;
-            $openLogin = null;
+            unset($openSessions[$sessionKey]);
         }
 
         return $paired;
+    }
+
+    /**
+     * @param  array{logon_id?: mixed, time: Carbon}  $event
+     */
+    private function sessionKey(array $event): string
+    {
+        return filled($event['logon_id'] ?? null)
+            ? 'id:'.(string) $event['logon_id']
+            : 'fallback:'.strtolower((string) ($event['user'] ?? 'unknown'));
+    }
+
+    /**
+     * @param  array<string, array{time: Carbon, logon_id: mixed, user: mixed}>  $openSessions
+     * @param  array{time: Carbon, type?: string, logon_id?: mixed, user?: mixed, item?: array<string, mixed>}  $event
+     */
+    private function matchingOpenSessionKey(array $openSessions, array $event): ?string
+    {
+        if ($openSessions === []) {
+            return null;
+        }
+
+        if (filled($event['logon_id'] ?? null)) {
+            $key = 'id:'.(string) $event['logon_id'];
+
+            return isset($openSessions[$key]) && ! $event['time']->lessThan($openSessions[$key]['time'])
+                ? $key
+                : null;
+        }
+
+        $minimumForcedSeconds = 14 * 60;
+        $isForced = (($event['item']['type'] ?? null) === 'forced');
+
+        return collect($openSessions)
+            ->filter(function (array $login) use ($event, $isForced, $minimumForcedSeconds): bool {
+                if ($event['time']->lessThan($login['time'])) {
+                    return false;
+                }
+
+                if ($isForced && $login['time']->diffInSeconds($event['time'], false) < $minimumForcedSeconds) {
+                    return false;
+                }
+
+                if (filled($event['user'] ?? null) && filled($login['user'] ?? null)) {
+                    return strcasecmp((string) $event['user'], (string) $login['user']) === 0;
+                }
+
+                return true;
+            })
+            ->sortByDesc(fn (array $login): int => $login['time']->timestamp)
+            ->keys()
+            ->first();
     }
 
     /**

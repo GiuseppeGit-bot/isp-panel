@@ -968,6 +968,7 @@ class ZabbixApiService
                         'Source' => $source !== '' ? $source : null,
                         'Channel' => $channel,
                         'User' => $this->windowsEventUser($message),
+                        'LogonId' => $this->windowsEventLogonId($message),
                     ];
                 })
                 ->filter()
@@ -1036,6 +1037,30 @@ class ZabbixApiService
         }
 
         return null;
+    }
+
+    private function windowsEventLogonId(string $message): ?string
+    {
+        if ($message === '') {
+            return null;
+        }
+
+        $logonIds = [];
+        foreach (['TargetLogonId:', 'Logon ID:', 'ID accesso:', 'ID di accesso:'] as $label) {
+            if (preg_match_all('/'.preg_quote($label, '/').'\s*([^\r\n]+)/i', $message, $matches) < 1) {
+                continue;
+            }
+
+            foreach ($matches[1] as $match) {
+                $logonId = strtolower(trim((string) $match));
+
+                if ($logonId !== '' && $logonId !== '-') {
+                    $logonIds[] = $logonId;
+                }
+            }
+        }
+
+        return $logonIds === [] ? null : end($logonIds);
     }
 
     private function eventlogChannel(string $key): ?string

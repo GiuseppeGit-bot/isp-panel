@@ -1217,7 +1217,7 @@ class ZabbixApiServiceTest extends TestCase
             str_contains($request->body(), '"history.get"') => Http::response(['jsonrpc' => '2.0', 'result' => [
                 ['itemid' => '9001', 'clock' => (string) Carbon::parse('2026-09-18 07:00:00')->timestamp, 'logeventid' => '4624', 'source' => 'Microsoft-Windows-Security-Auditing', 'value' => "Account Name:\tmario\r\nLogon Type:\t7"],
                 ['itemid' => '9001', 'clock' => (string) Carbon::parse('2026-09-18 07:30:00')->timestamp, 'logeventid' => '4624', 'source' => 'Microsoft-Windows-Security-Auditing', 'value' => "Account Name:\tmario\r\nLogon Type:\t10"],
-                ['itemid' => '9001', 'clock' => (string) Carbon::parse('2026-09-18 08:00:00')->timestamp, 'logeventid' => '4624', 'source' => 'Microsoft-Windows-Security-Auditing', 'value' => "Subject:\r\n\tAccount Name:\tSYSTEM\r\nNew Logon:\r\n\tAccount Name:\tgiuseppe.dp\r\nLogon Type:\t2"],
+                ['itemid' => '9001', 'clock' => (string) Carbon::parse('2026-09-18 08:00:00')->timestamp, 'logeventid' => '4624', 'source' => 'Microsoft-Windows-Security-Auditing', 'value' => "Subject:\r\n\tAccount Name:\tSYSTEM\r\n\tLogon ID:\t0x3e7\r\nNew Logon:\r\n\tAccount Name:\tgiuseppe.dp\r\n\tLogon ID:\t0xabc123\r\nLogon Type:\t2"],
                 ['itemid' => '9001', 'clock' => (string) Carbon::parse('2026-09-18 08:30:00')->timestamp, 'logeventid' => '4624', 'source' => 'Microsoft-Windows-Security-Auditing', 'value' => "Account Name:\tSYSTEM\r\nLogon Type:\t5"],
             ], 'id' => 1]),
             default => Http::response(['jsonrpc' => '2.0', 'result' => [], 'id' => 1]),
@@ -1233,6 +1233,7 @@ class ZabbixApiServiceTest extends TestCase
         $this->assertSame('login', $events[0]['Type']);
         $this->assertSame('08:00', Carbon::parse($events[0]['Time'])->format('H:i'));
         $this->assertSame('giuseppe.dp', $events[0]['User']);
+        $this->assertSame('0xabc123', $events[0]['LogonId']);
     }
 
     public function test_find_windows_session_events_for_group_falls_back_to_named_event_items(): void
