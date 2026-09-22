@@ -1054,7 +1054,15 @@ class ZabbixApiService
             foreach ($matches[1] as $match) {
                 $logonId = strtolower(trim((string) $match));
 
-                if ($logonId !== '' && $logonId !== '-') {
+                // "GUID accesso:" contiene "ID accesso:" come sottostringa
+                // (bug reale, 22/09/2026: un evento 4624 con "Nuovo accesso"
+                // ha sempre anche una riga "GUID accesso:", che il regex
+                // sopra intercetta per errore) - un GUID (formato
+                // {xxxxxxxx-xxxx-...}) non è mai un vero LogonId (sempre
+                // esadecimale tipo "0x11fcb38a"), va scartato per non far
+                // scegliere il valore sbagliato a end($logonIds) e rompere
+                // l'abbinamento login/logout basato su LogonId.
+                if ($logonId !== '' && $logonId !== '-' && ! preg_match('/^\{[0-9a-f-]+\}$/i', $logonId)) {
                     $logonIds[] = $logonId;
                 }
             }

@@ -1236,6 +1236,52 @@ class ZabbixApiServiceTest extends TestCase
         $this->assertSame('0xabc123', $events[0]['LogonId']);
     }
 
+    /**
+     * Bug reale (22/09/2026): "GUID accesso:" contiene "ID accesso:" come
+     * sottostringa ("GU" + "ID accesso:"), quindi il regex del LogonId
+     * intercettava per errore anche il GUID della sezione "Nuovo accesso" -
+     * un evento 4624 (che ha sempre quella riga) finiva con un LogonId
+     * sbagliato (il GUID, mai uguale a quello del 4647 corrispondente),
+     * rompendo l'abbinamento login/logout per quella sessione.
+     */
+    public function test_find_windows_session_events_for_group_ignores_the_guid_line_when_extracting_the_logon_id(): void
+    {
+        $site = CustomerSite::factory()->create([
+            'zabbix_url' => 'http://zabbix.internal/api_jsonrpc.php',
+            'zabbix_host_group' => 'De Vivo s.r.l.',
+        ]);
+
+        Http::fake(fn ($request) => match (true) {
+            str_contains($request->body(), '"hostgroup.get"') => Http::response(['jsonrpc' => '2.0', 'result' => [['groupid' => '22']], 'id' => 1]),
+            str_contains($request->body(), '"host.get"') => Http::response(['jsonrpc' => '2.0', 'result' => [
+                ['hostid' => '101', 'host' => 'RINO', 'name' => 'RINO'],
+            ], 'id' => 1]),
+            str_contains($request->body(), '"item.get"') => Http::response(['jsonrpc' => '2.0', 'result' => [
+                ['itemid' => '9001', 'hostid' => '101', 'key_' => 'eventlog[Security,,,,skip]'],
+            ], 'id' => 1]),
+            str_contains($request->body(), '"history.get"') => Http::response(['jsonrpc' => '2.0', 'result' => [
+                [
+                    'itemid' => '9001',
+                    'clock' => (string) Carbon::parse('2026-09-22 08:00:00')->timestamp,
+                    'logeventid' => '4624',
+                    'source' => 'Microsoft-Windows-Security-Auditing',
+                    'value' => "Soggetto:\r\n\tID sicurezza:\t\tNT AUTHORITY\\SYSTEM\r\n\tNome account:\t\tRINO$\r\n\tID accesso:\t\t0x3e7\r\nInformazioni di accesso:\r\n\tTipo di accesso:\t\t2\r\nNuovo accesso:\r\n\tNome account:\t\trino.credendino\r\n\tID accesso:\t\t0x11fcb38a\r\n\tGUID accesso:\t\t{bdb7e108-bc74-b326-3e96-bf333d167ebf}",
+                ],
+            ], 'id' => 1]),
+            default => Http::response(['jsonrpc' => '2.0', 'result' => [], 'id' => 1]),
+        });
+
+        $events = $this->service()->findWindowsSessionEventsForGroup(
+            $site,
+            Carbon::parse('2026-09-22'),
+            Carbon::parse('2026-09-22'),
+        );
+
+        $this->assertCount(1, $events);
+        $this->assertSame('rino.credendino', $events[0]['User']);
+        $this->assertSame('0x11fcb38a', $events[0]['LogonId']);
+    }
+
     public function test_find_windows_session_events_for_group_falls_back_to_named_event_items(): void
     {
         $site = CustomerSite::factory()->create([
