@@ -916,6 +916,12 @@ class ZabbixNativePcReportBuilder
                     return null;
                 }
 
+                if ($item['type'] === 'forced' && $login->diffInSeconds($logoutTime, false) < 900) {
+                    $usedByDay[$day]++;
+
+                    return null;
+                }
+
                 $item['login_time'] = $login->toIso8601String();
                 $usedByDay[$day]++;
 
