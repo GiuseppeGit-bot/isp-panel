@@ -891,7 +891,7 @@ class ZabbixNativePcReportBuilderTest extends TestCase
         ]);
         $zabbix->shouldReceive('findWindowsSessionEventsForGroup')->once()->andReturn([
             ['Computer' => 'DESKTOP-U0O2OTM', 'Type' => 'login', 'Time' => '2026-09-17T09:45:00+00:00', 'EventId' => 4624, 'Source' => 'Security', 'Channel' => 'security', 'User' => 'mario'],
-            ['Computer' => 'DESKTOP-U0O2OTM', 'Type' => 'forced_logoff_marker', 'Time' => '2026-09-17T10:00:32+00:00', 'EventId' => 999, 'Source' => 'WifireGPO', 'Channel' => 'application', 'User' => null],
+            ['Computer' => 'DESKTOP-U0O2OTM', 'Type' => 'forced_logoff_marker', 'Time' => '2026-09-17T10:00:32+00:00', 'EventId' => 999, 'Source' => 'WifireGPO', 'Channel' => 'application', 'User' => 'mario'],
         ]);
         $zabbix->shouldReceive('findWindowsSystemEventsForGroup')->once()->andReturn([]);
         $zabbix->shouldReceive('findActivityHoursForGroup')->once()->andReturn([]);
@@ -907,6 +907,62 @@ class ZabbixNativePcReportBuilderTest extends TestCase
 
         $this->assertCount(1, $logouts['items']);
         $this->assertSame('forced', $logouts['items'][0]['type']);
+        $this->assertSame(1, $logouts['forced_count']);
+        $this->assertSame(0, $logouts['voluntary_count']);
+    }
+
+    public function test_a_wifire_marker_logged_as_the_machine_account_is_discarded(): void
+    {
+        // Bug reale diagnosticato il 22/09/2026: una GPO "Wifire Idle
+        // Logoff" duplicata sotto Computer Configuration faceva girare lo
+        // script come account macchina (mai come l'utente reale) - il
+        // marker 999 risultante riportava "utente DESKTOP-3CO4HG5$" (uguale
+        // al nome PC, con il $ finale) invece di una persona, ripetendosi
+        // ogni ~15-30 minuti 24 ore su 24 anche di notte. Un marker cosi'
+        // non rappresenta nessun utente reale rimasto inattivo e va
+        // scartato, non agganciato per vicinanza di orario alla sessione
+        // aperta di un utente vero.
+        $customer = Customer::factory()->create();
+        $site = CustomerSite::factory()->for($customer)->create([
+            'zabbix_url' => 'http://zabbix.internal/api_jsonrpc.php',
+            'zabbix_host_group' => 'Cliente',
+        ]);
+
+        $zabbix = Mockery::mock(ZabbixApiService::class);
+        $zabbix->shouldReceive('findAllHostsInGroup')->once()->andReturn([
+            ['hostid' => '101', 'host' => 'DESKTOP-3CO4HG5', 'name' => 'DESKTOP-3CO4HG5', 'is_network_device' => false, 'metrics' => []],
+        ]);
+        $zabbix->shouldReceive('findWindowsSessionEventsForGroup')->once()->andReturn([
+            ['Computer' => 'DESKTOP-3CO4HG5', 'Type' => 'login', 'Time' => '2026-09-21T17:00:00+00:00', 'EventId' => 4624, 'Source' => 'Security', 'Channel' => 'security', 'User' => 'miriana.devivo'],
+            // Marker dell'account macchina: User gia' null a monte perche'
+            // ZabbixApiService::windowsEventUser() scarta chi finisce per
+            // "$" (isHumanWindowsAccount) - qui deve sparire dal report, non
+            // chiudere la sessione di miriana.devivo.
+            ['Computer' => 'DESKTOP-3CO4HG5', 'Type' => 'forced_logoff_marker', 'Time' => '2026-09-21T17:38:03+00:00', 'EventId' => 999, 'Source' => 'WifireGPO', 'Channel' => 'application', 'User' => null],
+            // Marker di un utente reale, sullo stesso PC: deve continuare a
+            // contare normalmente.
+            ['Computer' => 'DESKTOP-3CO4HG5', 'Type' => 'login', 'Time' => '2026-09-21T18:00:00+00:00', 'EventId' => 4624, 'Source' => 'Security', 'Channel' => 'security', 'User' => 'miriana.devivo'],
+            ['Computer' => 'DESKTOP-3CO4HG5', 'Type' => 'forced_logoff_marker', 'Time' => '2026-09-21T18:20:00+00:00', 'EventId' => 999, 'Source' => 'WifireGPO', 'Channel' => 'application', 'User' => 'miriana.devivo'],
+        ]);
+        $zabbix->shouldReceive('findWindowsSystemEventsForGroup')->once()->andReturn([]);
+        $zabbix->shouldReceive('findActivityHoursForGroup')->once()->andReturn([]);
+        $zabbix->shouldReceive('findAverageCpuRamForGroup')->once()->andReturn([]);
+
+        $report = (new ZabbixNativePcReportBuilder($zabbix))->build(
+            $customer->fresh('sites'),
+            Carbon::parse('2026-09-01'),
+            Carbon::parse('2026-09-30'),
+        );
+
+        $logouts = $report['pcs'][0]['logouts'];
+
+        $this->assertCount(1, $logouts['items'], 'solo il marker con utente reale deve restare');
+        // Senza LogonId, il secondo login di miriana.devivo (18:00) non apre
+        // una nuova sessione: quella delle 17:00 e' gia' aperta per lo
+        // stesso utente (vedi sessionKey()) e non era mai stata chiusa,
+        // perche' il marker macchina delle 17:38 e' stato scartato prima di
+        // arrivare al pairing.
+        $this->assertSame('17:00', Carbon::parse($logouts['items'][0]['login_time'])->format('H:i'));
         $this->assertSame(1, $logouts['forced_count']);
         $this->assertSame(0, $logouts['voluntary_count']);
     }
@@ -1122,8 +1178,8 @@ class ZabbixNativePcReportBuilderTest extends TestCase
         ]);
         $zabbix->shouldReceive('findWindowsSessionEventsForGroup')->once()->andReturn([
             ['Computer' => 'DESKTOP-U0O2OTM', 'Type' => 'login', 'Time' => '2026-09-17T16:45:00+00:00', 'EventId' => 4624, 'Source' => 'Security', 'Channel' => 'security', 'User' => 'mario'],
-            ['Computer' => 'DESKTOP-U0O2OTM', 'Type' => 'forced_logoff_marker', 'Time' => '2026-09-17T17:00:00+00:00', 'EventId' => 999, 'Source' => 'WifireGPO', 'Channel' => 'application', 'User' => null],
-            ['Computer' => 'DESKTOP-U0O2OTM', 'Type' => 'forced_logoff_marker', 'Time' => '2026-09-17T17:00:00+00:00', 'EventId' => 999, 'Source' => 'WifireGPO', 'Channel' => 'application', 'User' => null],
+            ['Computer' => 'DESKTOP-U0O2OTM', 'Type' => 'forced_logoff_marker', 'Time' => '2026-09-17T17:00:00+00:00', 'EventId' => 999, 'Source' => 'WifireGPO', 'Channel' => 'application', 'User' => 'mario'],
+            ['Computer' => 'DESKTOP-U0O2OTM', 'Type' => 'forced_logoff_marker', 'Time' => '2026-09-17T17:00:00+00:00', 'EventId' => 999, 'Source' => 'WifireGPO', 'Channel' => 'application', 'User' => 'mario'],
         ]);
         $zabbix->shouldReceive('findWindowsSystemEventsForGroup')->once()->andReturn([]);
         $zabbix->shouldReceive('findActivityHoursForGroup')->once()->andReturn([]);

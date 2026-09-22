@@ -843,6 +843,17 @@ class ZabbixNativePcReportBuilder
             ->values();
         $markers = $events
             ->where('Type', 'forced_logoff_marker')
+            // Scarta i marker dove "utente" nel messaggio e' l'account
+            // macchina (es. "DESKTOP-3CO4HG5$") invece di una persona reale
+            // (richiesto esplicitamente, 22/09/2026 - bug reale diagnosticato
+            // lo stesso giorno: una GPO duplicata sotto Computer
+            // Configuration faceva girare lo script come account macchina,
+            // generando marker continui senza nessun utente davvero
+            // inattivo). ZabbixApiService::windowsEventUser() gia' esclude
+            // gli account che finiscono per "$" impostando User a null, qui
+            // basta scartare quei marker invece di lasciarli agganciare a
+            // una sessione utente reale per sola vicinanza di orario.
+            ->filter(fn (array $event): bool => filled($event['User'] ?? null))
             ->unique(fn (array $event): string => implode('|', [
                 (string) ($event['Computer'] ?? ''),
                 (string) ($event['Time'] ?? ''),
