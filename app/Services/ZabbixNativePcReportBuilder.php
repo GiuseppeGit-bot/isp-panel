@@ -695,7 +695,7 @@ class ZabbixNativePcReportBuilder
         // resta "via" fino a qui, non oltre - mai inventare un orario di
         // fine oltre ai dati reali.
         $openEnd = Carbon::parse($to)->addDay()->startOfDay()->min(Carbon::now()->startOfDay());
-        $awayIntervals = $this->awayIntervals($events, $activity, $openEnd);
+        $awayIntervals = $this->dailyAwayIntervals($events, $activity, $openEnd);
         // Stesso bug del 18/09/2026 di activeUnlockedHours(): un giorno
         // prima del primo evento arrivato per questo PC (di qualsiasi
         // tipo, non solo accensione/spegnimento) non ha nessun dato, non
@@ -768,6 +768,28 @@ class ZabbixNativePcReportBuilder
             ->map(fn (array $event): Carbon => Carbon::parse($event['Time']))
             ->filter(fn (Carbon $time): bool => $time->greaterThanOrEqualTo($dayStart) && $time->lessThan($dayEnd))
             ->min();
+    }
+
+    /**
+     * Nel dettaglio giornaliero la finestra è già delimitata da
+     * Accesso-Ultimo; sottrarre anche logout -> prossimo login può
+     * azzerare proprio quella finestra quando i due eventi coincidono con
+     * gli estremi mostrati.
+     *
+     * @param  list<array<string, mixed>>  $events
+     * @param  array<string, mixed>|null  $activity
+     * @return list<array{start: Carbon, end: Carbon}>
+     */
+    private function dailyAwayIntervals(array $events, ?array $activity, Carbon $openEnd): array
+    {
+        $downtime = $this->hasPowerEvents($events)
+            ? $this->downtimeIntervals($events, $openEnd)
+            : $this->triggerDowntimeIntervals($activity);
+
+        return $this->mergeIntervals([
+            ...$downtime,
+            ...$this->lockedIntervals($events, $openEnd),
+        ]);
     }
 
     /**

@@ -1417,6 +1417,42 @@ class ZabbixNativePcReportBuilderTest extends TestCase
         $this->assertSame(1.0, $day['standby_hours']);
     }
 
+    public function test_daily_hours_do_not_subtract_the_logout_that_closes_the_visible_access_window(): void
+    {
+        $customer = Customer::factory()->create();
+        $site = CustomerSite::factory()->for($customer)->create([
+            'zabbix_url' => 'http://zabbix.internal/api_jsonrpc.php',
+            'zabbix_host_group' => 'Cliente',
+        ]);
+
+        $zabbix = Mockery::mock(ZabbixApiService::class);
+        $zabbix->shouldReceive('findAllHostsInGroup')->once()->andReturn([
+            ['hostid' => '101', 'host' => 'PC-FINESTRA', 'name' => 'PC-FINESTRA', 'is_network_device' => false, 'metrics' => []],
+        ]);
+        $zabbix->shouldReceive('findWindowsSessionEventsForGroup')->once()->andReturn([
+            ['Computer' => 'PC-FINESTRA', 'Type' => 'login', 'Time' => '2026-09-21T12:05:00+00:00', 'EventId' => 4624, 'Source' => 'Security', 'Channel' => 'security', 'User' => 'mario'],
+            ['Computer' => 'PC-FINESTRA', 'Type' => 'logout', 'Time' => '2026-09-21T12:41:00+00:00', 'EventId' => 4647, 'Source' => 'Security', 'Channel' => 'security', 'User' => 'mario'],
+            ['Computer' => 'PC-FINESTRA', 'Type' => 'login', 'Time' => '2026-09-21T13:10:00+00:00', 'EventId' => 4624, 'Source' => 'Security', 'Channel' => 'security', 'User' => 'mario'],
+        ]);
+        $zabbix->shouldReceive('findWindowsSystemEventsForGroup')->once()->andReturn([
+            ['Computer' => 'PC-FINESTRA', 'Type' => 'boot', 'Time' => '2026-09-21T00:00:00+00:00', 'EventId' => 6005, 'Source' => 'EventLog'],
+        ]);
+        $zabbix->shouldReceive('findActivityHoursForGroup')->once()->andReturn([]);
+        $zabbix->shouldReceive('findAverageCpuRamForGroup')->once()->andReturn([]);
+
+        $report = (new ZabbixNativePcReportBuilder($zabbix))->build(
+            $customer->fresh('sites'),
+            Carbon::parse('2026-09-21'),
+            Carbon::parse('2026-09-21'),
+        );
+
+        $day = collect($report['pcs'][0]['active_unlocked_hours_daily'])->firstWhere('date', '2026-09-21');
+
+        $this->assertSame('12:05', $day['first_access']);
+        $this->assertSame('12:41', $day['last_access']);
+        $this->assertSame(0.6, $day['hours']);
+    }
+
     /**
      * Bug reale corretto il 18/09/2026 (screenshot: "Accesso 09:45,
      * Ultimo 11:09, Ore 5,3h" - impossibile, meno di un'ora e mezza tra
