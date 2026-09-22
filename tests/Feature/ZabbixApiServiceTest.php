@@ -1195,7 +1195,10 @@ class ZabbixApiServiceTest extends TestCase
 
         $this->assertCount(1, $events);
         $this->assertSame('login', $events[0]['Type']);
-        $this->assertSame('08:15', Carbon::parse($events[0]['Time'])->format('H:i'));
+        // 08:15 UTC = 10:15 ora italiana (CEST, UTC+2 a settembre) - il
+        // 'Time' restituito e' gia' nell'offset locale (bug reale,
+        // 22/09/2026: il report mostrava l'orario UTC grezzo).
+        $this->assertSame('10:15', Carbon::parse($events[0]['Time'])->format('H:i'));
         $this->assertSame('mario', $events[0]['User']);
     }
 
@@ -1231,7 +1234,9 @@ class ZabbixApiServiceTest extends TestCase
 
         $this->assertCount(1, $events);
         $this->assertSame('login', $events[0]['Type']);
-        $this->assertSame('08:00', Carbon::parse($events[0]['Time'])->format('H:i'));
+        // 08:00 UTC = 10:00 ora italiana (CEST) - vedi commento nel test
+        // precedente per il motivo.
+        $this->assertSame('10:00', Carbon::parse($events[0]['Time'])->format('H:i'));
         $this->assertSame('giuseppe.dp', $events[0]['User']);
         $this->assertSame('0xabc123', $events[0]['LogonId']);
     }

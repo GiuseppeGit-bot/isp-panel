@@ -841,7 +841,16 @@ class ZabbixApiService
                     return [
                         'Computer' => $computer,
                         'Type' => $type,
-                        'Time' => Carbon::createFromTimestamp((int) $entry['clock'])->toIso8601String(),
+                        // Salvato con l'offset dell'ora italiana, non UTC
+                        // (bug reale, 22/09/2026: il report mostrava un
+                        // evento delle 15:10 reali come "13:10" - l'app usa
+                        // UTC di default e nessun punto del codice
+                        // convertiva prima di formattare per lo schermo).
+                        // L'istante resta lo stesso, cambia solo l'offset
+                        // salvato nella stringa ISO: nessun impatto sui
+                        // confronti temporali a valle (Carbon confronta
+                        // sempre l'istante reale, non la stringa).
+                        'Time' => Carbon::createFromTimestamp((int) $entry['clock'])->setTimezone('Europe/Rome')->toIso8601String(),
                         'EventId' => $eventId,
                         'Source' => $source !== '' ? $source : null,
                     ];
@@ -963,7 +972,9 @@ class ZabbixApiService
                     return [
                         'Computer' => $computer,
                         'Type' => $type,
-                        'Time' => Carbon::createFromTimestamp((int) $entry['clock'])->toIso8601String(),
+                        // Vedi commento in findWindowsSystemEventsForGroup()
+                        // sopra: stesso fix, stesso motivo.
+                        'Time' => Carbon::createFromTimestamp((int) $entry['clock'])->setTimezone('Europe/Rome')->toIso8601String(),
                         'EventId' => $eventId,
                         'Source' => $source !== '' ? $source : null,
                         'Channel' => $channel,
