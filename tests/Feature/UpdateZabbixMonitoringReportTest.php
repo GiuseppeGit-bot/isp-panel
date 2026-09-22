@@ -96,6 +96,46 @@ class UpdateZabbixMonitoringReportTest extends TestCase
         $this->assertSame('zabbix_native', $report->source_data['source']);
     }
 
+    public function test_it_does_not_overwrite_an_existing_report_when_zabbix_returns_zero_pcs(): void
+    {
+        $customer = Customer::factory()->create();
+
+        $existing = MonitoringReport::create([
+            'customer_id' => $customer->id,
+            'period_start' => '2026-09-01',
+            'period_end' => '2026-09-30',
+            'status' => 'draft',
+            'content' => [
+                'totals' => ['pcs' => 22, 'forced_logouts' => 4, 'voluntary_logouts' => 14],
+                'pcs' => [['technical_hostname' => 'PC-01']],
+            ],
+            'html' => '<div>report buono</div>',
+        ]);
+
+        $builder = Mockery::mock(ZabbixNativePcReportBuilder::class);
+        $builder->shouldReceive('build')->once()->andReturn([
+            'period' => ['from' => '2026-09-01', 'to' => '2026-09-30'],
+            'totals' => ['pcs' => 0, 'forced_logouts' => 0, 'voluntary_logouts' => 0],
+            'pcs' => [],
+        ]);
+
+        $this->expectException(\RuntimeException::class);
+        $this->expectExceptionMessage('Zabbix non ha restituito nessun PC');
+
+        try {
+            (new UpdateZabbixMonitoringReport($builder))->execute(
+                $customer,
+                Carbon::parse('2026-09-01'),
+                Carbon::parse('2026-09-30'),
+            );
+        } finally {
+            $existing->refresh();
+
+            $this->assertSame(22, data_get($existing->content, 'totals.pcs'));
+            $this->assertSame('<div>report buono</div>', $existing->html);
+        }
+    }
+
     /**
      * Bug reale corretto il 18/09/2026: la "media h/g" nel popup delle ore
      * veniva letta da raw.activity.daily_average (il vecchio dato del

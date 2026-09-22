@@ -61,12 +61,18 @@ class MonitoringReportsController extends Controller
         $validated = $request->validated();
         $month = Carbon::createFromFormat('Y-m', (string) $validated['month'])->startOfMonth();
 
-        $report = $updateReport->execute(
-            $customer,
-            $month->clone(),
-            $month->clone()->endOfMonth(),
-            $request->user(),
-        );
+        try {
+            $report = $updateReport->execute(
+                $customer,
+                $month->clone(),
+                $month->clone()->endOfMonth(),
+                $request->user(),
+            );
+        } catch (\RuntimeException $e) {
+            return redirect()
+                ->route('monitoring-reports.index', $customer)
+                ->with('status', $e->getMessage());
+        }
 
         return redirect()
             ->route('monitoring-reports.show', [$customer, $report])

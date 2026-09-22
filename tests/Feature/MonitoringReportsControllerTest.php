@@ -94,6 +94,24 @@ class MonitoringReportsControllerTest extends TestCase
             ->assertSessionHas('status', 'Report Zabbix rigenerato.');
     }
 
+    public function test_generate_report_shows_the_zabbix_empty_snapshot_error_without_success_message(): void
+    {
+        $user = User::factory()->create();
+        $user->givePermissionTo(['monitoring_reports.view', 'monitoring_reports.edit']);
+        $customer = Customer::factory()->create();
+
+        $action = Mockery::mock(UpdateZabbixMonitoringReport::class);
+        $action->shouldReceive('execute')
+            ->once()
+            ->andThrow(new \RuntimeException('Zabbix non ha restituito nessun PC: rigenerazione annullata per non sovrascrivere il report esistente.'));
+        $this->app->instance(UpdateZabbixMonitoringReport::class, $action);
+
+        $this->actingAs($user)
+            ->post(route('monitoring-reports.store', $customer), ['month' => '2026-09'])
+            ->assertRedirect(route('monitoring-reports.index', $customer))
+            ->assertSessionHas('status', 'Zabbix non ha restituito nessun PC: rigenerazione annullata per non sovrascrivere il report esistente.');
+    }
+
     public function test_report_detail_shows_the_polished_pc_table(): void
     {
         $user = User::factory()->create();

@@ -34,6 +34,12 @@ class UpdateZabbixMonitoringReport
 
             $snapshot = $this->builder->build($customer->fresh('sites'), $from, $to);
 
+            if ($report->exists
+                && (int) data_get($report->content, 'totals.pcs', 0) > 0
+                && (int) data_get($snapshot, 'totals.pcs', 0) === 0) {
+                throw new \RuntimeException('Zabbix non ha restituito nessun PC: rigenerazione annullata per non sovrascrivere il report esistente.');
+            }
+
             $report->fill([
                 'period_end' => $to->toDateString(),
                 'status' => $report->status ?: 'draft',
