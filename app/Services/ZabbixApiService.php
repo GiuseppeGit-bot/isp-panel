@@ -1020,7 +1020,7 @@ class ZabbixApiService
     {
         $logonType = $this->windowsEventLogonType($message);
 
-        return in_array($logonType, [2, 10, 11], true);
+        return $logonType === 2 && $this->windowsEventUser($message) !== null;
     }
 
     private function windowsEventLogonType(string $message): ?int
@@ -1055,22 +1055,43 @@ class ZabbixApiService
             return null;
         }
 
-        foreach (['Account Name:', 'User Name:', 'Nome account:', 'Nome utente:'] as $label) {
-            if (preg_match('/'.preg_quote($label, '/').'\s*([^\r\n]+)/i', $message, $matches) !== 1) {
+        $users = [];
+        foreach (['Account Name:', 'User Name:', 'Nome account:', 'Nome utente:', 'TargetUserName:'] as $label) {
+            if (preg_match_all('/'.preg_quote($label, '/').'\s*([^\r\n]+)/i', $message, $matches) < 1) {
                 continue;
             }
 
-            $user = trim($matches[1]);
-            if ($user !== '' && $user !== '-' && ! str_ends_with($user, '$')) {
+            foreach ($matches[1] as $match) {
+                $users[] = trim((string) $match);
+            }
+        }
+
+        foreach (array_reverse($users) as $user) {
+            if ($this->isHumanWindowsAccount($user)) {
                 return $user;
             }
         }
 
         if (preg_match('/utente\s+([^,\s]+)/i', $message, $matches) === 1) {
-            return trim($matches[1]);
+            $user = trim($matches[1]);
+
+            return $this->isHumanWindowsAccount($user) ? $user : null;
         }
 
         return null;
+    }
+
+    private function isHumanWindowsAccount(string $user): bool
+    {
+        $user = trim($user);
+        $normalized = strtoupper($user);
+
+        return $user !== ''
+            && $user !== '-'
+            && ! str_ends_with($user, '$')
+            && ! in_array($normalized, ['SYSTEM', 'LOCAL SERVICE', 'NETWORK SERVICE', 'ANONYMOUS LOGON'], true)
+            && ! str_starts_with($normalized, 'DWM-')
+            && ! str_starts_with($normalized, 'UMFD-');
     }
 
     private function findMetricsForHostId(CustomerSite $site, string $hostId, array $inventory = [], array $macros = []): ?array
