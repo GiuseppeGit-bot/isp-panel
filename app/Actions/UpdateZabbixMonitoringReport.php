@@ -1308,8 +1308,8 @@ HTML;
 
         return match (true) {
             $number === null => 'cell-muted',
-            $number >= 80 => 'cell-critical',
-            $number >= 75 => 'cell-warning',
+            $number >= 90 => 'cell-critical',
+            $number >= 80 => 'cell-warning',
             default => 'cell-ok',
         };
     }

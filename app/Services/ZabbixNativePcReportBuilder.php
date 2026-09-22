@@ -1081,8 +1081,8 @@ class ZabbixNativePcReportBuilder
         $cpu = $metrics['cpu_used_percent'] ?? null;
         if (is_numeric($cpu)) {
             $score -= match (true) {
-                (float) $cpu >= 80 => 2,
-                (float) $cpu >= 75 => 1,
+                (float) $cpu >= 90 => 2,
+                (float) $cpu >= 80 => 1,
                 default => 0,
             };
         }
@@ -1090,8 +1090,8 @@ class ZabbixNativePcReportBuilder
         $ram = $metrics['ram_used_percent'] ?? null;
         if (is_numeric($ram)) {
             $score -= match (true) {
-                (float) $ram >= 80 => 2,
-                (float) $ram >= 75 => 1,
+                (float) $ram >= 90 => 2,
+                (float) $ram >= 80 => 1,
                 default => 0,
             };
         }

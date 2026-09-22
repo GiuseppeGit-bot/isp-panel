@@ -264,9 +264,9 @@ class ZabbixNativePcReportBuilderTest extends TestCase
     /**
      * Richiesto esplicitamente (18/09/2026: "deve pesare questi valori
      * nel punteggio... ram se la media e 75 superiore -1 80 -2... disco
-     * sotto il 20 -1 sotto il 10 -2") - CPU/RAM medie e disco libero
-     * tolgono punti a due soglie (avviso/critico), stesse soglie dei
-     * popup di dettaglio.
+     * sotto il 20 -1 sotto il 10 -2", soglie CPU/RAM alzate a 80/90 il
+     * 22/09/2026) - CPU/RAM medie e disco libero tolgono punti a due
+     * soglie (avviso/critico), stesse soglie dei popup di dettaglio.
      */
     public function test_high_cpu_ram_and_low_disk_free_each_lower_the_score_by_one(): void
     {
@@ -304,8 +304,53 @@ class ZabbixNativePcReportBuilderTest extends TestCase
             Carbon::parse('2026-09-30'),
         );
 
-        // 5 - 2 (CPU >= 80) - 2 (RAM >= 80) - 2 (disco < 10) = -1, min 1.
+        // 5 - 2 (CPU >= 90) - 2 (RAM >= 90) - 2 (disco < 10) = -1, min 1.
         $this->assertSame(1, $report['pcs'][0]['score']);
+    }
+
+    /**
+     * Gradino intermedio (80-89): -1 punto ciascuno, non -2 (richiesto
+     * esplicitamente, 22/09/2026: "cpu media 80 -1 cpu media 90 -2 idem
+     * ram") - solo da 90 in su scatta la penalita' massima.
+     */
+    public function test_cpu_and_ram_between_80_and_90_lower_the_score_by_one_each(): void
+    {
+        $customer = Customer::factory()->create();
+        $site = CustomerSite::factory()->for($customer)->create([
+            'zabbix_url' => 'http://zabbix.internal/api_jsonrpc.php',
+            'zabbix_host_group' => 'Cliente',
+        ]);
+
+        $zabbix = Mockery::mock(ZabbixApiService::class);
+        $zabbix->shouldReceive('findAllHostsInGroup')->once()->andReturn([
+            [
+                'hostid' => '101',
+                'host' => 'PC-MODERATO',
+                'name' => 'PC-MODERATO',
+                'is_network_device' => false,
+                'metrics' => [
+                    'network_speed' => '1000 Mbps',
+                    'cpu_used_percent' => 82.0,
+                    'ram_used_percent' => 85.0,
+                    'disk_free_percent' => 40.0,
+                ],
+            ],
+        ]);
+        $zabbix->shouldReceive('findWindowsSessionEventsForGroup')->once()->andReturn([]);
+        $zabbix->shouldReceive('findWindowsSystemEventsForGroup')->once()->andReturn([]);
+        $zabbix->shouldReceive('findActivityHoursForGroup')->once()->andReturn([]);
+        $zabbix->shouldReceive('findAverageCpuRamForGroup')->once()->andReturn([
+            '101' => ['cpu_used_percent' => 82.0, 'ram_used_percent' => 85.0],
+        ]);
+
+        $report = (new ZabbixNativePcReportBuilder($zabbix))->build(
+            $customer->fresh('sites'),
+            Carbon::parse('2026-09-01'),
+            Carbon::parse('2026-09-30'),
+        );
+
+        // 5 - 1 (CPU 80-89) - 1 (RAM 80-89) = 3.
+        $this->assertSame(3, $report['pcs'][0]['score']);
     }
 
     /**
