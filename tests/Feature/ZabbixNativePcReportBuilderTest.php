@@ -853,6 +853,50 @@ class ZabbixNativePcReportBuilderTest extends TestCase
         $this->assertSame('18:00', Carbon::parse($logouts['items'][0]['time'])->format('H:i'));
     }
 
+    /**
+     * Bug reale segnalato il 23/09/2026, presente su piu' PC: uno schermo
+     * bloccato tutta la notte (senza logoff/spegnimento) non chiude il
+     * LogonId di Windows, quindi il logout vero della mattina dopo veniva
+     * abbinato al login del giorno prima, mostrando una sessione da quasi
+     * 24 ore che non e' mai esistita. Lo sblocco deve "riavviare" da dove
+     * si conta l'inizio della sessione mostrata nel report.
+     */
+    public function test_a_logout_the_day_after_an_overnight_screen_lock_pairs_with_the_last_unlock(): void
+    {
+        $customer = Customer::factory()->create();
+        $site = CustomerSite::factory()->for($customer)->create([
+            'zabbix_url' => 'http://zabbix.internal/api_jsonrpc.php',
+            'zabbix_host_group' => 'Cliente',
+        ]);
+
+        $zabbix = Mockery::mock(ZabbixApiService::class);
+        $zabbix->shouldReceive('findAllHostsInGroup')->once()->andReturn([
+            ['hostid' => '101', 'host' => 'PC-NOTTE', 'name' => 'PC-NOTTE', 'is_network_device' => false, 'metrics' => []],
+        ]);
+        $zabbix->shouldReceive('findWindowsSessionEventsForGroup')->once()->andReturn([
+            ['Computer' => 'PC-NOTTE', 'Type' => 'login', 'Time' => '2026-09-22T08:26:00+00:00', 'EventId' => 4624, 'Source' => 'Security', 'Channel' => 'security', 'User' => 'mario', 'LogonId' => '0x1'],
+            ['Computer' => 'PC-NOTTE', 'Type' => 'lock', 'Time' => '2026-09-22T18:00:00+00:00', 'EventId' => 4800, 'Source' => 'Security', 'Channel' => 'security', 'User' => 'mario', 'LogonId' => '0x1'],
+            ['Computer' => 'PC-NOTTE', 'Type' => 'unlock', 'Time' => '2026-09-23T08:15:00+00:00', 'EventId' => 4801, 'Source' => 'Security', 'Channel' => 'security', 'User' => 'mario', 'LogonId' => '0x1'],
+            ['Computer' => 'PC-NOTTE', 'Type' => 'logout', 'Time' => '2026-09-23T08:27:00+00:00', 'EventId' => 4647, 'Source' => 'Security', 'Channel' => 'security', 'User' => 'mario', 'LogonId' => '0x1'],
+        ]);
+        $zabbix->shouldReceive('findWindowsSystemEventsForGroup')->once()->andReturn([]);
+        $zabbix->shouldReceive('findActivityHoursForGroup')->once()->andReturn([]);
+        $zabbix->shouldReceive('findAverageCpuRamForGroup')->once()->andReturn([]);
+
+        $report = (new ZabbixNativePcReportBuilder($zabbix))->build(
+            $customer->fresh('sites'),
+            Carbon::parse('2026-09-01'),
+            Carbon::parse('2026-09-30'),
+        );
+
+        $logouts = $report['pcs'][0]['logouts'];
+        $this->assertSame(1, $logouts['voluntary_count']);
+        $this->assertCount(1, $logouts['items']);
+        $this->assertSame('2026-09-23', Carbon::parse($logouts['items'][0]['login_time'])->format('Y-m-d'));
+        $this->assertSame('08:15', Carbon::parse($logouts['items'][0]['login_time'])->format('H:i'));
+        $this->assertSame('08:27', Carbon::parse($logouts['items'][0]['time'])->format('H:i'));
+    }
+
     public function test_shutdown_after_a_real_login_counts_as_the_session_logout(): void
     {
         $customer = Customer::factory()->create();

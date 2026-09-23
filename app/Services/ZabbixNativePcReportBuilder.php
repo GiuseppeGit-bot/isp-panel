@@ -955,9 +955,9 @@ class ZabbixNativePcReportBuilder
     private function pairLogoutItemsWithRealLogins(array $items, iterable $events): array
     {
         $timeline = collect($events)
-            ->filter(fn (array $event): bool => ($event['Type'] ?? null) === 'login')
+            ->filter(fn (array $event): bool => in_array($event['Type'] ?? null, ['login', 'unlock'], true))
             ->map(fn (array $event): array => [
-                'kind' => 'login',
+                'kind' => $event['Type'] === 'unlock' ? 'unlock' : 'login',
                 'time' => Carbon::parse($event['Time']),
                 'logon_id' => $event['LogonId'] ?? null,
                 'user' => $event['User'] ?? null,
@@ -970,13 +970,32 @@ class ZabbixNativePcReportBuilder
                 'user' => $item['user'] ?? null,
                 'item' => $item,
             ]))
-            ->sortBy(fn (array $event): int => ($event['time']->timestamp * 10) + ($event['kind'] === 'login' ? 0 : 1))
+            ->sortBy(fn (array $event): int => ($event['time']->timestamp * 10) + ($event['kind'] === 'logout' ? 1 : 0))
             ->values();
 
         $openSessions = [];
         $paired = [];
 
         foreach ($timeline as $event) {
+            if ($event['kind'] === 'unlock') {
+                // Lo sblocco non crea un nuovo LogonId Windows (la sessione
+                // resta tecnicamente aperta dal login originale), ma per il
+                // report deve "riavviare" da dove si contano le ore/il
+                // logout finale: altrimenti un blocco schermo lasciato tutta
+                // la notte fa risultare il login del giorno prima abbinato
+                // al logout del giorno dopo, cioe' una sessione da ~24 ore
+                // che in realta' non e' mai esistita (segnalato esplicitamente,
+                // 23/09/2026 - capitava su tutti i PC, non solo su uno).
+                $sessionKey = $this->sessionKey($event);
+                $openSessions[$sessionKey] = [
+                    'time' => $event['time'],
+                    'logon_id' => $event['logon_id'],
+                    'user' => $event['user'],
+                ];
+
+                continue;
+            }
+
             if ($event['kind'] === 'login') {
                 $sessionKey = $this->sessionKey($event);
                 if (isset($openSessions[$sessionKey])) {
