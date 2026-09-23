@@ -1106,7 +1106,16 @@ class ZabbixApiService
             }
 
             foreach ($matches[1] as $match) {
-                $users[] = trim((string) $match);
+                // "Nome utente:" nei metadati generici di un evento (es. i
+                // marker 999 creati con eventcreate.exe) arriva gia' come
+                // "DOMINIO\utente", a differenza dei campi strutturati di
+                // 4624/4634 che separano account e dominio. Va normalizzato
+                // qui, altrimenti non combacia piu' con lo User (senza
+                // dominio) degli eventi di login/lock/unlock nello stesso
+                // pairing, e un logout forzato reale finisce scartato
+                // (bug reale trovato il 23/09/2026 su nicola.morelli: il
+                // marker forzato delle 17:25 non veniva mai contato).
+                $users[] = $this->stripWindowsUserDomainPrefix(trim((string) $match));
             }
         }
 
@@ -1117,12 +1126,19 @@ class ZabbixApiService
         }
 
         if (preg_match('/utente\s+([^,\s]+)/i', $message, $matches) === 1) {
-            $user = trim($matches[1]);
+            $user = $this->stripWindowsUserDomainPrefix(trim($matches[1]));
 
             return $this->isHumanWindowsAccount($user) ? $user : null;
         }
 
         return null;
+    }
+
+    private function stripWindowsUserDomainPrefix(string $user): string
+    {
+        $position = strrpos($user, '\\');
+
+        return $position === false ? $user : substr($user, $position + 1);
     }
 
     private function isHumanWindowsAccount(string $user): bool
