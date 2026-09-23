@@ -218,7 +218,6 @@ class UpdateZabbixMonitoringReport
             'updates' => 'Aggiornamenti',
             'network' => 'Velocita rete',
             'hours' => 'Ore acceso e sbloccato',
-            'logout' => 'Logout',
         ];
     }
 
@@ -291,20 +290,11 @@ class UpdateZabbixMonitoringReport
     public function emailSummaryHtml(MonitoringReport $report): HtmlString
     {
         $pcs = collect(data_get($report->content, 'pcs', []));
-        // Colonne scelte per QUESTO report (richiesto esplicitamente,
-        // 22/09/2026: "anche nel email se la colonna non e attiva non deve
-        // dare parola") - se l'operatore ha tolto la colonna Logout dal
-        // report, l'email non deve comunque penalizzare il punteggio né
-        // menzionare "N logout forzati" nella sintesi: sarebbe un dato che
-        // il report stesso ha scelto di non mostrare.
         $columns = $this->normalizeColumns(data_get($report->content, 'columns'));
         ['total' => $total, 'normal' => $normal, 'good' => $good, 'critical' => $critical, 'unknown' => $unknown] = $this->pcStatusCounts($pcs);
-        $forcedLogouts = in_array('logout', $columns, true)
-            ? (int) $pcs->sum(fn (array $pc): int => (int) data_get($pc, 'logouts.forced_count', 0))
-            : 0;
-        $score = $this->healthScore($pcs, $total, $forcedLogouts, $columns);
+        $score = $this->healthScore($pcs, $total, $columns);
         [$scoreBg, $scoreText, $scoreLabel] = $this->healthScoreBand($score);
-        $synthesis = $this->healthSynthesis($total, $normal, $good, $critical, $unknown, $forcedLogouts, $score);
+        $synthesis = $this->healthSynthesis($total, $normal, $good, $critical, $unknown, $score);
 
         // Stile SOLO inline, mai un blocco <style> (bug reale, 18/09/2026:
         // "0 colori e solo scritto, veramente brutto") - la maggior parte
@@ -345,7 +335,7 @@ class UpdateZabbixMonitoringReport
             .'<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0"><tr><td align="center" style="background:'.$scoreBg.';border-radius:14px;padding:26px 20px;">'
             .'<div style="font-size:42px;line-height:1;font-weight:800;color:'.$scoreText.';">'.e((string) $score).'<span style="font-size:19px;font-weight:700;">/100</span></div>'
             .'<table role="presentation" cellpadding="0" cellspacing="0" border="0" style="margin:12px auto 0;"><tr><td style="background:#ffffff;border-radius:999px;padding:5px 14px;font-size:10.5px;font-weight:700;letter-spacing:.05em;text-transform:uppercase;color:'.$scoreText.';">'.e($scoreLabel).'</td></tr></table>'
-            .'<div style="max-width:420px;margin:14px auto 0;font-size:11.5px;line-height:1.5;font-style:italic;color:#4a6082;">Media pesata di salute dei PC monitorati, copertura dei dati, qualità di rete e logout forzati registrati nel periodo.</div>'
+            .'<div style="max-width:420px;margin:14px auto 0;font-size:11.5px;line-height:1.5;font-style:italic;color:#4a6082;">Media pesata di salute dei PC monitorati, copertura dei dati e qualità di rete registrata nel periodo.</div>'
             .'</td></tr></table>'
             .'</td></tr>'
 
@@ -401,20 +391,17 @@ class UpdateZabbixMonitoringReport
     /**
      * Punteggio 0-100 dell'andamento generale (richiesto esplicitamente,
      * 18/09/2026: "fai un calcolo per capire che voto dare in generale
-     * all'andamento di quello che controlliamo", pesi poi corretti a
-     * "60 salute 20 copertura 10 rete") - media pesata di 4 componenti,
-     * ciascuno già 0-100:
-     * - salute PC (60%): media dei punteggi 1-5 di ogni PC, normalizzata;
+     * all'andamento di quello che controlliamo") - media pesata di 3
+     * componenti, ciascuno già 0-100:
+     * - salute PC (70%): media dei punteggi 1-5 di ogni PC, normalizzata;
      * - copertura (20%): quota di PC con un punteggio reale, non N/D;
      * - rete (10%): quota di PC senza problemi di rete (verde/WiFi=100,
-     *   giallo=50, rosso=0);
-     * - logout forzati (10%): scende quanto più i logout forzati nel
-     *   periodo si avvicinano/superano 1 a PC in media.
+     *   giallo=50, rosso=0).
      *
      * @param  Collection<int, array<string, mixed>>  $pcs
      * @param  list<string>  $columns
      */
-    private function healthScore(Collection $pcs, int $total, int $forcedLogouts, array $columns): int
+    private function healthScore(Collection $pcs, int $total, array $columns): int
     {
         if ($total === 0) {
             return 0;
@@ -424,11 +411,10 @@ class UpdateZabbixMonitoringReport
         $pcHealth = $scored->isEmpty() ? 0.0 : $scored->avg(fn (array $pc): float => ((int) $pc['score']) / 5 * 100);
         $coverage = ($scored->count() / $total) * 100;
 
-        // Nessuna penalità di rete/logout forzati se la relativa colonna non
-        // e' stata scelta per questo report (stesso motivo di
-        // $forcedLogouts sopra) - punteggio neutro (100) invece di 0 peso,
-        // cosi' il resto della formula (60% salute + 20% copertura) resta
-        // proporzionato agli stessi pesi relativi.
+        // Nessuna penalità di rete se la relativa colonna non e' stata
+        // scelta per questo report - punteggio neutro (100) invece di 0
+        // peso, cosi' il resto della formula resta proporzionato agli
+        // stessi pesi relativi.
         $network = 100.0;
         if (in_array('network', $columns, true)) {
             $networked = $pcs->filter(fn (array $pc): bool => in_array(data_get($pc, 'network.status'), ['green', 'yellow', 'red', 'blue'], true));
@@ -440,13 +426,7 @@ class UpdateZabbixMonitoringReport
             });
         }
 
-        $logoutHealth = in_array('logout', $columns, true)
-            ? max(0.0, 100 - min(100, ($forcedLogouts / $total) * 100))
-            : 100.0;
-
-        // Pesi richiesti esplicitamente, 18/09/2026: "fai 60 salute 20
-        // copertura 10 rete" - il restante 10% resta ai logout forzati.
-        $score = (0.6 * $pcHealth) + (0.2 * $coverage) + (0.1 * $network) + (0.1 * $logoutHealth);
+        $score = (0.7 * $pcHealth) + (0.2 * $coverage) + (0.1 * $network);
 
         return (int) max(0, min(100, round($score)));
     }
@@ -463,7 +443,7 @@ class UpdateZabbixMonitoringReport
         };
     }
 
-    private function healthSynthesis(int $total, int $normal, int $good, int $critical, int $unknown, int $forcedLogouts, int $score): string
+    private function healthSynthesis(int $total, int $normal, int $good, int $critical, int $unknown, int $score): string
     {
         if ($total === 0) {
             return 'Non sono disponibili PC monitorati in questo periodo: non è disponibile una valutazione.';
@@ -477,10 +457,6 @@ class UpdateZabbixMonitoringReport
 
         if ($unknown > 0) {
             $synthesis .= " {$unknown} ".($unknown === 1 ? 'PC non ha' : 'PC non hanno').' fornito dati sufficienti per una valutazione completa.';
-        }
-
-        if ($forcedLogouts > 0) {
-            $synthesis .= " Nel periodo sono stati registrati {$forcedLogouts} ".($forcedLogouts === 1 ? 'logout forzato' : 'logout forzati').' per inattività prolungata.';
         }
 
         // Mai un'affermazione assoluta ("nessuna criticità", punto) -
@@ -574,7 +550,6 @@ class UpdateZabbixMonitoringReport
         $scoreId = $idPrefix.'-score';
         $networkId = $idPrefix.'-network';
         $hoursId = $idPrefix.'-hours';
-        $logoutId = $idPrefix.'-logout';
         $updatesId = $idPrefix.'-updates';
         $scoreClass = match (true) {
             $score === null => 'cell-muted',
@@ -615,10 +590,6 @@ class UpdateZabbixMonitoringReport
         $networkLabel = $networkStatus === 'blue'
             ? 'WiFi'
             : (string) data_get($pc, 'network.negotiated_speed', 'Dato non disponibile');
-        $forced = (int) data_get($pc, 'logouts.forced_count', 0);
-        $logoutClass = $this->hasUnavailableMonitoringData($pc)
-            ? 'cell-muted'
-            : ($forced > 0 ? 'cell-critical' : 'cell-ok');
         if (in_array('score', $columns, true)) {
             $popups[] = $this->scorePopup($scoreId, $pc);
         }
@@ -627,9 +598,6 @@ class UpdateZabbixMonitoringReport
         }
         if (in_array('hours', $columns, true)) {
             $popups[] = $this->hoursPopup($hoursId, $pc, $name);
-        }
-        if (in_array('logout', $columns, true)) {
-            $popups[] = $this->logoutPopup($logoutId, $pc);
         }
         if (in_array('updates', $columns, true)) {
             $popups[] = $this->updatesPopup($updatesId, $pc);
@@ -659,7 +627,6 @@ class UpdateZabbixMonitoringReport
             'updates' => '<td class="click-cell '.$updatesClass.'">'.$this->popupLink($updatesId, $updatesLabel, 'cell-button').'</td>',
             'network' => '<td class="click-cell '.$networkClass.'" data-sort-value="'.e((string) $networkSortValue).'">'.$this->popupLink($networkId, $networkLabel, 'cell-button').'</td>',
             'hours' => '<td class="click-cell cell-ok" data-sort-value="'.e((string) $hoursSortValue).'">'.$this->popupLink($hoursId, $hours, 'cell-button').'</td>',
-            'logout' => '<td class="click-cell '.$logoutClass.'">'.$this->popupLink($logoutId, $this->logoutLabel($pc), 'cell-button').'</td>',
         ];
 
         return '<tr data-quality="'.e($qualityBucket).'" data-has-note="'.$hasNote.'" data-network-under-1gbps="'.$underOneGbps.'">'
@@ -775,13 +742,13 @@ class UpdateZabbixMonitoringReport
         $cpu = $this->metricPercent($pc, 'cpu_used_percent');
 
         return '<div id="'.e($id).'" class="wf-template" data-wf-title="Punteggio PC" data-wf-status="'.e($status[0]).'" data-wf-severity="'.e($this->severityFromClass($status[1])).'">'
-            .'<p>Il punteggio nasce dai parametri tecnici disponibili nel monitoraggio: stato rete, logout forzati, ore rilevate, CPU, RAM e disco.</p>'
+            .'<p>Il punteggio nasce dai parametri tecnici disponibili nel monitoraggio: stato rete, ore rilevate, CPU, RAM e disco.</p>'
             .'<table class="mini-table"><thead><tr><th>Parametro</th><th>Valore</th><th>Esito</th></tr></thead><tbody>'
             .$this->metricRow('CPU media', $cpu, $this->higherIsWorseClass($cpu))
             .$this->metricRow('RAM media', $ram, $this->higherIsWorseClass($ram))
             .$this->metricRow('Disco libero', $disk, $this->lowerIsWorseClass($disk))
             .'</tbody></table>'
-            .'<p><strong>Azione:</strong> se il valore scende sotto il normale, verificare i parametri evidenziati e la nota della velocita rete/logout.</p>'
+            .'<p><strong>Azione:</strong> se il valore scende sotto il normale, verificare i parametri evidenziati e la nota della velocita rete.</p>'
             .'</div>';
     }
 
@@ -870,41 +837,6 @@ class UpdateZabbixMonitoringReport
     /**
      * @param  array<string, mixed>  $pc
      */
-    private function logoutPopup(string $id, array $pc): string
-    {
-        if ($this->hasUnavailableMonitoringData($pc)) {
-            return '<div id="'.e($id).'" class="wf-template" data-wf-title="Logout" data-wf-status="Dato non disponibile" data-wf-severity="info">'
-                .'<p>Il monitoraggio non ha raccolto dati sufficienti per indicare conteggi di logout affidabili per questo PC.</p>'
-                .'</div>';
-        }
-
-        $forced = (int) data_get($pc, 'logouts.forced_count', 0);
-        $voluntary = (int) data_get($pc, 'logouts.voluntary_count', 0);
-        $items = collect(data_get($pc, 'logouts.items', []));
-        $detail = $items->isEmpty()
-            ? '<p>Nei dati disponibili non sono presenti orari di logout per il periodo selezionato.</p>'
-            : '<table class="mini-table"><thead><tr><th>Giorno</th><th>Login</th><th>Logout</th><th>Tipo</th></tr></thead><tbody>'.$items->map(function (array $logout): string {
-                $time = filled($logout['time'] ?? null) ? Carbon::parse($logout['time']) : null;
-                $loginTime = filled($logout['login_time'] ?? null) ? Carbon::parse($logout['login_time']) : null;
-                $type = ($logout['type'] ?? null) === 'forced' ? 'Forzata da policy' : 'Da utente';
-                $class = ($logout['type'] ?? null) === 'forced' ? 'cell-critical' : 'cell-ok';
-                $loginLabel = $loginTime === null
-                    ? '-'
-                    : ($time !== null && $loginTime->isSameDay($time) ? $loginTime->format('H:i') : $loginTime->format('d/m H:i'));
-
-                return '<tr><td>'.e($time?->format('d/m/Y') ?? 'N/D').'</td><td>'.e($loginLabel).'</td><td>'.e($time?->format('H:i') ?? 'N/D').'</td><td class="'.$class.'">'.e($type).'</td></tr>';
-            })->implode('').'</tbody></table>';
-
-        return '<div id="'.e($id).'" class="wf-template" data-wf-title="Logout" data-wf-status="'.e($this->logoutLabel($pc)).'" data-wf-severity="'.($forced > 0 ? 'critical' : 'ok').'">'
-            .'<p>Rosso = uscita forzata da policy. Verde = logout da utente, secondo gli eventi disponibili.</p>'
-            .$detail
-            .'<p><strong>Totale:</strong> '.e("{$forced} forzati / {$voluntary} da utente").'</p>'
-            .'</div>';
-    }
-
-    /**
-     * @param  array<string, mixed>  $pc
-     */
     private function updatesPopup(string $id, array $pc): string
     {
         $status = (string) ($pc['updates']['status'] ?? 'unknown');
@@ -946,29 +878,6 @@ class UpdateZabbixMonitoringReport
             .$detail
             .'<p><strong>Azione:</strong> '.e($action).'</p>'
             .'</div>';
-    }
-
-    /**
-     * @param  array<string, mixed>  $pc
-     */
-    private function logoutLabel(array $pc): string
-    {
-        if ($this->hasUnavailableMonitoringData($pc)) {
-            return 'Dato non disponibile';
-        }
-
-        $forced = (int) data_get($pc, 'logouts.forced_count', 0);
-        $voluntary = (int) data_get($pc, 'logouts.voluntary_count', 0);
-
-        return "{$forced} forzati / {$voluntary} da utente";
-    }
-
-    /**
-     * @param  array<string, mixed>  $pc
-     */
-    private function hasUnavailableMonitoringData(array $pc): bool
-    {
-        return (string) data_get($pc, 'data_quality.status', 'complete') === 'unavailable';
     }
 
     private function insightPopover(): string
@@ -1209,19 +1118,10 @@ HTML;
     private function collectedDataPeriodLabel(array $snapshot): string
     {
         $dates = collect($snapshot['pcs'])
-            ->flatMap(function (array $pc): array {
-                $dailyDates = collect(data_get($pc, 'active_unlocked_hours_daily', []))
-                    ->pluck('date')
-                    ->filter(fn (mixed $date): bool => is_string($date) && $date !== '')
-                    ->all();
-
-                $logoutDates = collect(data_get($pc, 'logouts.items', []))
-                    ->pluck('time')
-                    ->filter(fn (mixed $time): bool => is_string($time) && $time !== '')
-                    ->all();
-
-                return array_merge($dailyDates, $logoutDates);
-            })
+            ->flatMap(fn (array $pc): array => collect(data_get($pc, 'active_unlocked_hours_daily', []))
+                ->pluck('date')
+                ->filter(fn (mixed $date): bool => is_string($date) && $date !== '')
+                ->all())
             ->map(fn (string $date): ?Carbon => $this->parseReportDate($date))
             ->filter()
             ->sortBy(fn (Carbon $date): int => $date->timestamp)

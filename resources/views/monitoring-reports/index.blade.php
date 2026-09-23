@@ -26,7 +26,6 @@
                         'updates' => 'Aggiornamenti',
                         'network' => 'Scheda di rete',
                         'hours' => 'Ore',
-                        'logout' => 'Logout',
                     ];
                     $selectedColumns = old('columns', array_keys($reportColumns));
                 @endphp
@@ -87,7 +86,6 @@
                         <th class="px-5 py-3">Periodo</th>
                         <th class="px-5 py-3">Stato</th>
                         <th class="px-5 py-3">PC</th>
-                        <th class="px-5 py-3">Logout forzati</th>
                         <th class="px-5 py-3">Preparato</th>
                         <th class="px-5 py-3 text-right">Azioni</th>
                     </tr>
@@ -102,7 +100,6 @@
                                 <span class="wf-badge bg-ink-100 text-ink-700">{{ $report->status }}</span>
                             </td>
                             <td class="px-5 py-3.5 text-ink-600">{{ data_get($report->content, 'totals.pcs', 0) }}</td>
-                            <td class="px-5 py-3.5 text-ink-600">{{ data_get($report->content, 'totals.forced_logouts', 0) }}</td>
                             <td class="px-5 py-3.5 text-xs text-ink-500">{{ $report->prepared_at?->format('d/m/Y H:i') ?? '-' }}</td>
                             <td class="px-5 py-3.5 text-right">
                                 <a href="{{ route('monitoring-reports.show', [$customer, $report]) }}" class="text-sm font-medium text-brand-600 hover:underline">
@@ -112,7 +109,7 @@
                         </tr>
                     @empty
                         <tr>
-                            <td colspan="6" class="px-5 py-10 text-center text-sm text-ink-400">
+                            <td colspan="5" class="px-5 py-10 text-center text-sm text-ink-400">
                                 Nessun report Zabbix generato per questo cliente.
                             </td>
                         </tr>

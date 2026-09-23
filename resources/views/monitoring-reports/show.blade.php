@@ -157,18 +157,10 @@
                     @endcan
                 </div>
             </div>
-            <div class="grid grid-cols-3 gap-3 text-center">
+            <div class="grid grid-cols-1 gap-3 text-center">
                 <div class="rounded-xl border border-ink-100 px-4 py-3">
                     <p class="text-lg font-semibold text-ink-900">{{ data_get($report->content, 'totals.pcs', 0) }}</p>
                     <p class="text-xs text-ink-500">PC</p>
-                </div>
-                <div class="rounded-xl border border-ink-100 px-4 py-3">
-                    <p class="text-lg font-semibold text-critical-700">{{ data_get($report->content, 'totals.forced_logouts', 0) }}</p>
-                    <p class="text-xs text-ink-500">Forzati</p>
-                </div>
-                <div class="rounded-xl border border-ink-100 px-4 py-3">
-                    <p class="text-lg font-semibold text-success-700">{{ data_get($report->content, 'totals.voluntary_logouts', 0) }}</p>
-                    <p class="text-xs text-ink-500">Volontari</p>
                 </div>
             </div>
         </div>
@@ -189,7 +181,6 @@
                         <th class="px-5 py-3">Aggiornamenti</th>
                         <th class="px-5 py-3">Rete</th>
                         <th class="px-5 py-3">Ore attive</th>
-                        <th class="px-5 py-3">Logout</th>
                     </tr>
                 </thead>
                 <tbody class="divide-y divide-ink-100">
@@ -197,7 +188,7 @@
                         @include('monitoring-reports.partials._pc-row', ['pc' => $pc])
                     @empty
                         <tr>
-                            <td colspan="6" class="px-5 py-10 text-center text-sm text-ink-400">
+                            <td colspan="5" class="px-5 py-10 text-center text-sm text-ink-400">
                                 Nessun PC trovato nei dati Zabbix del periodo.
                             </td>
                         </tr>
@@ -223,7 +214,6 @@
                             <th class="px-5 py-3">Aggiornamenti</th>
                             <th class="px-5 py-3">Rete</th>
                             <th class="px-5 py-3">Ore attive</th>
-                            <th class="px-5 py-3">Logout</th>
                         </tr>
                     </thead>
                     <tbody class="divide-y divide-warning-100">

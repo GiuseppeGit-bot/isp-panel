@@ -51,7 +51,7 @@ class MonitoringReportsControllerTest extends TestCase
             'period_start' => '2026-09-01',
             'period_end' => '2026-09-30',
             'status' => 'draft',
-            'content' => ['totals' => ['pcs' => 2, 'forced_logouts' => 1]],
+            'content' => ['totals' => ['pcs' => 2]],
         ]);
 
         $this->actingAs($user)
@@ -72,7 +72,7 @@ class MonitoringReportsControllerTest extends TestCase
             'period_start' => '2026-09-01',
             'period_end' => '2026-09-30',
             'status' => 'draft',
-            'content' => ['totals' => ['pcs' => 1, 'forced_logouts' => 0, 'voluntary_logouts' => 0], 'pcs' => []],
+            'content' => ['totals' => ['pcs' => 1], 'pcs' => []],
             'html' => '<h1>Report PC Zabbix</h1>',
         ]);
 
@@ -124,7 +124,7 @@ class MonitoringReportsControllerTest extends TestCase
             'period_end' => '2026-09-30',
             'status' => 'draft',
             'content' => [
-                'totals' => ['pcs' => 1, 'forced_logouts' => 1, 'voluntary_logouts' => 0],
+                'totals' => ['pcs' => 1],
                 'pcs' => [[
                     'technical_hostname' => 'PC-01',
                     'habitual_user' => null,
@@ -133,7 +133,6 @@ class MonitoringReportsControllerTest extends TestCase
                     'updates' => ['status' => 'unknown'],
                     'network' => ['status' => 'yellow', 'negotiated_speed' => '100 Mbps', 'detail' => 'Verificare cavo.'],
                     'active_unlocked_hours' => 744,
-                    'logouts' => ['forced_count' => 1, 'voluntary_count' => 0, 'items' => []],
                 ], [
                     'technical_hostname' => 'PC-PARZIALE',
                     'habitual_user' => null,
@@ -142,7 +141,6 @@ class MonitoringReportsControllerTest extends TestCase
                     'updates' => ['status' => 'green'],
                     'network' => ['status' => 'unknown', 'negotiated_speed' => null, 'detail' => null],
                     'active_unlocked_hours' => null,
-                    'logouts' => ['forced_count' => 0, 'voluntary_count' => 0, 'items' => []],
                 ]],
             ],
             'html' => '<div class="wf-report"><h2>Riepilogo PC</h2><p>PC-01</p></div>',
@@ -158,7 +156,6 @@ class MonitoringReportsControllerTest extends TestCase
             ->assertSee('PC con dati parziali o mancanti')
             ->assertSee('PC-PARZIALE')
             ->assertSee('Ore attive non disponibili.')
-            ->assertSee('1 forzati')
             ->assertDontSee('Anteprima HTML');
     }
 

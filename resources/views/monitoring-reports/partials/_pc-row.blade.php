@@ -8,8 +8,6 @@
     // $formatHours definite nel @php del padre (ereditate da @include).
     $displayName = $pc['technical_hostname'] ?? 'PC sconosciuto';
     $networkStatus = data_get($pc, 'network.status', 'unknown');
-    $forcedLogoutCount = (int) data_get($pc, 'logouts.forced_count', 0);
-    $voluntaryLogoutCount = (int) data_get($pc, 'logouts.voluntary_count', 0);
     $hours = $formatHours($pc);
     $updatesStatus = data_get($pc, 'updates.status', 'unknown');
     $pendingUpdates = data_get($pc, 'updates.items', []);
@@ -18,7 +16,7 @@
     $qualityLabel = data_get($pc, 'data_quality.label', $qualityStatus === 'unavailable' ? 'Dati non disponibili' : 'Dati parziali');
     $qualityReasons = data_get($pc, 'data_quality.reasons', []);
 @endphp
-<tr x-data="{ open: false, updatesOpen: false, hoursOpen: false }" class="hover:bg-ink-50/60">
+<tr x-data="{ updatesOpen: false, hoursOpen: false }" class="hover:bg-ink-50/60">
     <td class="px-5 py-3.5">
         <p class="font-semibold text-ink-900">{{ $displayName }}</p>
         @if (filled($pc['habitual_user'] ?? null))
@@ -99,35 +97,6 @@
                         @endforeach
                     </tbody>
                 </table>
-            </div>
-        @endif
-    </td>
-    <td class="px-5 py-3.5">
-        <div class="flex flex-wrap items-center gap-2">
-            <span class="wf-badge {{ $forcedLogoutCount > 0 ? 'bg-critical-50 text-critical-700' : 'bg-success-50 text-success-700' }}">
-                {{ $forcedLogoutCount }} forzati
-            </span>
-            <span class="wf-badge bg-ink-100 text-ink-700">{{ $voluntaryLogoutCount }} da utente</span>
-            @if (count(data_get($pc, 'logouts.items', [])) > 0)
-                <button type="button" @click="open = ! open" class="text-xs font-medium text-brand-600 hover:underline">
-                    Dettagli
-                </button>
-            @endif
-        </div>
-        @if (count(data_get($pc, 'logouts.items', [])) > 0)
-            <div x-show="open" x-cloak class="mt-3 rounded-xl border border-ink-100 bg-ink-50/70 p-3">
-                <ul class="space-y-1 text-xs text-ink-600">
-                    @foreach (data_get($pc, 'logouts.items', []) as $logout)
-                        <li class="flex justify-between gap-3">
-                            <span class="{{ $logout['type'] === 'forced' ? 'font-semibold text-critical-700' : 'text-success-700' }}">
-                                {{ \Illuminate\Support\Carbon::parse($logout['time'])->format('d/m/Y H:i') }}
-                            </span>
-                            <span class="{{ $logout['type'] === 'forced' ? 'font-semibold text-critical-700' : 'text-success-700' }}">
-                                {{ $logout['type'] === 'forced' ? 'Forzato' : 'Da utente' }}
-                            </span>
-                        </li>
-                    @endforeach
-                </ul>
             </div>
         @endif
     </td>

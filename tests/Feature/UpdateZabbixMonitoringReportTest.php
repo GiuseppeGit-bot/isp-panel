@@ -35,7 +35,7 @@ class UpdateZabbixMonitoringReportTest extends TestCase
         $builder = Mockery::mock(ZabbixNativePcReportBuilder::class);
         $builder->shouldReceive('build')->once()->andReturn([
             'period' => ['from' => '2026-09-01', 'to' => '2026-09-30'],
-            'totals' => ['pcs' => 1, 'forced_logouts' => 1, 'voluntary_logouts' => 0],
+            'totals' => ['pcs' => 1],
             'pcs' => [[
                 'technical_hostname' => 'PC-01',
                 'ip_dns' => '192.168.1.10',
@@ -44,10 +44,8 @@ class UpdateZabbixMonitoringReportTest extends TestCase
                 'updates' => ['status' => 'unknown'],
                 'network' => ['status' => 'yellow', 'negotiated_speed' => '100 Mbps', 'detail' => 'Il link e coerente con il limite della scheda di rete installata.'],
                 'active_unlocked_hours' => 40.0,
-                'logouts' => [
-                    'forced_count' => 1,
-                    'voluntary_count' => 0,
-                    'items' => [['time' => '2026-09-17T17:00:00+00:00', 'type' => 'forced', 'event_id' => 4647]],
+                'active_unlocked_hours_daily' => [
+                    ['date' => '2026-09-17', 'hours' => 40.0, 'standby_hours' => 0.0, 'first_access' => '08:00', 'last_access' => '17:00'],
                 ],
                 'raw' => [
                     'metrics' => ['disk_free_percent' => 83.5, 'disk_free_gb' => 186.4, 'ram_used_percent' => 23.8, 'cpu_used_percent' => 19.0],
@@ -78,10 +76,8 @@ class UpdateZabbixMonitoringReportTest extends TestCase
         // quindi il suo punto medio cade esattamente in basso al centro.
         $this->assertStringContainsString('class="pie-label pie-label-warning" style="left:50.00%;top:84.00%">100%</span>', $report->html);
         $this->assertStringContainsString('Ore acceso e sbloccato', $report->html);
-        $this->assertStringContainsString('>Logout</th>', $report->html);
         $this->assertStringContainsString('PC-01', $report->html);
         $this->assertStringContainsString('Dati non disponibili al momento della scansione', $report->html);
-        $this->assertStringContainsString('1 forzati', $report->html);
         $this->assertStringContainsString('class="v2-insight-popover"', $report->html);
         $this->assertStringContainsString('data-wf-popup-id="wf-0-score"', $report->html);
         $this->assertStringContainsString('<span class="score-value">4</span>', $report->html);
@@ -92,7 +88,6 @@ class UpdateZabbixMonitoringReportTest extends TestCase
         $this->assertStringContainsString('83,5% (186,4 GB liberi)', $report->html);
         $this->assertStringContainsString('Giorno', $report->html);
         $this->assertStringContainsString('17/09/2026', $report->html);
-        $this->assertStringContainsString('Forzata da policy', $report->html);
         $this->assertStringNotContainsString('Assistente Wi-Fire', $report->html);
         $this->assertStringNotContainsString('IP/DNS', $report->html);
         $this->assertStringNotContainsString('DESCRIZIONE STATO', $report->html);
@@ -109,7 +104,7 @@ class UpdateZabbixMonitoringReportTest extends TestCase
             'period_end' => '2026-09-30',
             'status' => 'draft',
             'content' => [
-                'totals' => ['pcs' => 22, 'forced_logouts' => 4, 'voluntary_logouts' => 14],
+                'totals' => ['pcs' => 22],
                 'pcs' => [['technical_hostname' => 'PC-01']],
             ],
             'html' => '<div>report buono</div>',
@@ -118,7 +113,7 @@ class UpdateZabbixMonitoringReportTest extends TestCase
         $builder = Mockery::mock(ZabbixNativePcReportBuilder::class);
         $builder->shouldReceive('build')->once()->andReturn([
             'period' => ['from' => '2026-09-01', 'to' => '2026-09-30'],
-            'totals' => ['pcs' => 0, 'forced_logouts' => 0, 'voluntary_logouts' => 0],
+            'totals' => ['pcs' => 0],
             'pcs' => [],
         ]);
 
@@ -146,7 +141,7 @@ class UpdateZabbixMonitoringReportTest extends TestCase
         $builder = Mockery::mock(ZabbixNativePcReportBuilder::class);
         $builder->shouldReceive('build')->once()->andReturn([
             'period' => ['from' => '2026-09-01', 'to' => '2026-09-30'],
-            'totals' => ['pcs' => 1, 'forced_logouts' => 1, 'voluntary_logouts' => 0],
+            'totals' => ['pcs' => 1],
             'pcs' => [[
                 'technical_hostname' => 'PC-COLONNE',
                 'score' => 5,
@@ -154,7 +149,6 @@ class UpdateZabbixMonitoringReportTest extends TestCase
                 'network' => ['status' => 'green', 'negotiated_speed' => '1 Gbps'],
                 'active_unlocked_hours' => 8.0,
                 'active_unlocked_hours_daily' => [],
-                'logouts' => ['forced_count' => 1, 'voluntary_count' => 0, 'items' => []],
                 'raw' => ['metrics' => [], 'activity' => null],
             ]],
         ]);
@@ -192,7 +186,7 @@ class UpdateZabbixMonitoringReportTest extends TestCase
         $builder = Mockery::mock(ZabbixNativePcReportBuilder::class);
         $builder->shouldReceive('build')->once()->andReturn([
             'period' => ['from' => '2026-09-01', 'to' => '2026-09-02'],
-            'totals' => ['pcs' => 1, 'forced_logouts' => 0, 'voluntary_logouts' => 0],
+            'totals' => ['pcs' => 1],
             'pcs' => [[
                 'technical_hostname' => 'PC-MEDIA',
                 'score' => 5,
@@ -203,7 +197,6 @@ class UpdateZabbixMonitoringReportTest extends TestCase
                     ['date' => '2026-09-01', 'hours' => 10.0, 'standby_hours' => 14.0],
                     ['date' => '2026-09-02', 'hours' => 20.0, 'standby_hours' => 4.0],
                 ],
-                'logouts' => ['forced_count' => 0, 'voluntary_count' => 0, 'items' => []],
                 // Valore volutamente diverso e vecchio: non deve essere usato.
                 'raw' => ['metrics' => [], 'activity' => ['daily_average' => 999.9]],
             ]],
@@ -229,7 +222,7 @@ class UpdateZabbixMonitoringReportTest extends TestCase
         $builder = Mockery::mock(ZabbixNativePcReportBuilder::class);
         $builder->shouldReceive('build')->once()->andReturn([
             'period' => ['from' => '2026-09-21', 'to' => '2026-09-21'],
-            'totals' => ['pcs' => 1, 'forced_logouts' => 0, 'voluntary_logouts' => 0],
+            'totals' => ['pcs' => 1],
             'pcs' => [[
                 'technical_hostname' => 'PC-OGGI',
                 'score' => 5,
@@ -237,7 +230,6 @@ class UpdateZabbixMonitoringReportTest extends TestCase
                 'network' => ['status' => 'green', 'negotiated_speed' => '1 Gbps'],
                 'active_unlocked_hours' => 0.0,
                 'active_unlocked_hours_daily' => [],
-                'logouts' => ['forced_count' => 0, 'voluntary_count' => 0, 'items' => []],
                 'raw' => ['metrics' => [], 'activity' => null],
             ]],
         ]);
@@ -258,7 +250,7 @@ class UpdateZabbixMonitoringReportTest extends TestCase
         $builder = Mockery::mock(ZabbixNativePcReportBuilder::class);
         $builder->shouldReceive('build')->once()->andReturn([
             'period' => ['from' => '2026-09-20', 'to' => '2026-09-20'],
-            'totals' => ['pcs' => 1, 'forced_logouts' => 0, 'voluntary_logouts' => 0],
+            'totals' => ['pcs' => 1],
             'pcs' => [[
                 'technical_hostname' => 'PC-PARZIALE',
                 'score' => 5,
@@ -268,7 +260,6 @@ class UpdateZabbixMonitoringReportTest extends TestCase
                 'active_unlocked_hours_daily' => [
                     ['date' => '2026-09-20', 'hours' => null, 'standby_hours' => null, 'first_access' => '09:45', 'last_access' => null],
                 ],
-                'logouts' => ['forced_count' => 0, 'voluntary_count' => 0, 'items' => []],
                 'raw' => ['metrics' => [], 'activity' => null],
             ]],
         ]);
@@ -283,90 +274,13 @@ class UpdateZabbixMonitoringReportTest extends TestCase
         $this->assertStringContainsString('09:45', $report->html);
     }
 
-    public function test_logout_popup_shows_login_and_logout_columns(): void
-    {
-        $customer = Customer::factory()->create();
-
-        $builder = Mockery::mock(ZabbixNativePcReportBuilder::class);
-        $builder->shouldReceive('build')->once()->andReturn([
-            'period' => ['from' => '2026-09-17', 'to' => '2026-09-17'],
-            'totals' => ['pcs' => 1, 'forced_logouts' => 0, 'voluntary_logouts' => 1],
-            'pcs' => [[
-                'technical_hostname' => 'PC-LOGOUT',
-                'score' => 5,
-                'updates' => ['status' => 'green'],
-                'network' => ['status' => 'green', 'negotiated_speed' => '1 Gbps'],
-                'active_unlocked_hours' => null,
-                'active_unlocked_hours_daily' => [],
-                'logouts' => [
-                    'forced_count' => 0,
-                    'voluntary_count' => 1,
-                    'items' => [[
-                        'time' => '2026-09-17T17:40:00+00:00',
-                        'login_time' => '2026-09-17T08:15:00+00:00',
-                        'type' => 'voluntary',
-                        'event_id' => 4647,
-                    ]],
-                ],
-                'raw' => ['metrics' => [], 'activity' => null],
-            ]],
-        ]);
-
-        $report = (new UpdateZabbixMonitoringReport($builder))->execute(
-            $customer,
-            Carbon::parse('2026-09-17'),
-            Carbon::parse('2026-09-17'),
-        )->fresh();
-
-        $this->assertStringContainsString('<th>Login</th><th>Logout</th><th>Tipo</th>', $report->html);
-        $this->assertStringContainsString('<td>08:15</td><td>17:40</td><td class="cell-ok">Da utente</td>', $report->html);
-    }
-
-    public function test_logout_popup_shows_the_login_date_when_the_session_crosses_midnight(): void
-    {
-        $customer = Customer::factory()->create();
-
-        $builder = Mockery::mock(ZabbixNativePcReportBuilder::class);
-        $builder->shouldReceive('build')->once()->andReturn([
-            'period' => ['from' => '2026-09-21', 'to' => '2026-09-22'],
-            'totals' => ['pcs' => 1, 'forced_logouts' => 1, 'voluntary_logouts' => 0],
-            'pcs' => [[
-                'technical_hostname' => 'PC-NOTTE',
-                'score' => 5,
-                'updates' => ['status' => 'green'],
-                'network' => ['status' => 'green', 'negotiated_speed' => '1 Gbps'],
-                'active_unlocked_hours' => null,
-                'active_unlocked_hours_daily' => [],
-                'logouts' => [
-                    'forced_count' => 1,
-                    'voluntary_count' => 0,
-                    'items' => [[
-                        'time' => '2026-09-22T07:03:00+00:00',
-                        'login_time' => '2026-09-21T14:48:00+00:00',
-                        'type' => 'forced',
-                        'event_id' => 999,
-                    ]],
-                ],
-                'raw' => ['metrics' => [], 'activity' => null],
-            ]],
-        ]);
-
-        $report = (new UpdateZabbixMonitoringReport($builder))->execute(
-            $customer,
-            Carbon::parse('2026-09-21'),
-            Carbon::parse('2026-09-22'),
-        )->fresh();
-
-        $this->assertStringContainsString('<td>22/09/2026</td><td>21/09 14:48</td><td>07:03</td><td class="cell-critical">Forzata da policy</td>', $report->html);
-    }
-
     /**
      * Richiesto esplicitamente (18/09/2026: "la tabella deve essere
      * uguale solo che nelle rispettive tabelle dove manca il tutto deve
      * esserci dati parziali o meno") - un PC con dati parziali usa le
-     * STESSE colonne (Punteggio/Aggiornamenti/Rete/Ore/Logout) della
-     * tabella principale, non una tabella diversa con meno informazioni;
-     * i dati che SONO arrivati (es. un punteggio reale) restano visibili.
+     * STESSE colonne (Punteggio/Aggiornamenti/Rete/Ore) della tabella
+     * principale, non una tabella diversa con meno informazioni; i dati
+     * che SONO arrivati (es. un punteggio reale) restano visibili.
      */
     public function test_a_pc_with_partial_data_uses_the_same_columns_as_the_main_table(): void
     {
@@ -375,7 +289,7 @@ class UpdateZabbixMonitoringReportTest extends TestCase
         $builder = Mockery::mock(ZabbixNativePcReportBuilder::class);
         $builder->shouldReceive('build')->once()->andReturn([
             'period' => ['from' => '2026-09-01', 'to' => '2026-09-30'],
-            'totals' => ['pcs' => 1, 'forced_logouts' => 0, 'voluntary_logouts' => 2],
+            'totals' => ['pcs' => 1],
             'pcs' => [[
                 'technical_hostname' => 'PC-PARZIALE',
                 'score' => 4,
@@ -383,7 +297,6 @@ class UpdateZabbixMonitoringReportTest extends TestCase
                 'network' => ['status' => 'unknown'],
                 'active_unlocked_hours' => null,
                 'active_unlocked_hours_daily' => [],
-                'logouts' => ['forced_count' => 0, 'voluntary_count' => 2, 'items' => []],
                 'data_quality' => ['status' => 'partial', 'label' => 'Dati parziali', 'reasons' => ['Ore attive non disponibili.'], 'reason_columns' => [['hours']]],
                 'raw' => ['metrics' => [], 'activity' => null],
             ]],
@@ -398,10 +311,8 @@ class UpdateZabbixMonitoringReportTest extends TestCase
         $this->assertStringContainsString('PC con dati parziali o mancanti', $report->html);
         // Stesse intestazioni della tabella principale nella sezione parziali.
         $this->assertSame(2, substr_count($report->html, '>Punteggio</th>'));
-        $this->assertSame(2, substr_count($report->html, '>Logout</th>'));
         // Il punteggio reale (4) resta visibile anche se il PC e' "parziale".
         $this->assertStringContainsString('data-wf-popup-id="wf-incomplete-0-score"><span class="score-value">4</span>', $report->html);
-        $this->assertStringContainsString('2 da utente', $report->html);
         $this->assertStringContainsString('Dati parziali', $report->html);
     }
 
@@ -417,7 +328,7 @@ class UpdateZabbixMonitoringReportTest extends TestCase
         $builder = Mockery::mock(ZabbixNativePcReportBuilder::class);
         $builder->shouldReceive('build')->once()->andReturn([
             'period' => ['from' => '2026-09-01', 'to' => '2026-09-30'],
-            'totals' => ['pcs' => 1, 'forced_logouts' => 0, 'voluntary_logouts' => 0],
+            'totals' => ['pcs' => 1],
             'pcs' => [[
                 'technical_hostname' => 'PC-SENZA-ORE',
                 'score' => 5,
@@ -425,7 +336,6 @@ class UpdateZabbixMonitoringReportTest extends TestCase
                 'network' => ['status' => 'green'],
                 'active_unlocked_hours' => null,
                 'active_unlocked_hours_daily' => [],
-                'logouts' => ['forced_count' => 0, 'voluntary_count' => 0, 'items' => []],
                 'data_quality' => ['status' => 'partial', 'label' => 'Dati parziali', 'reasons' => ['Ore attive non disponibili.'], 'reason_columns' => [['hours']]],
                 'raw' => ['metrics' => [], 'activity' => null],
             ]],
@@ -440,40 +350,6 @@ class UpdateZabbixMonitoringReportTest extends TestCase
 
         $this->assertStringNotContainsString('PC con dati parziali o mancanti', $report->html);
         $this->assertStringContainsString('PC-SENZA-ORE', $report->html);
-    }
-
-    public function test_unavailable_pcs_do_not_show_partial_logout_counts_to_the_customer(): void
-    {
-        $customer = Customer::factory()->create();
-
-        $builder = Mockery::mock(ZabbixNativePcReportBuilder::class);
-        $builder->shouldReceive('build')->once()->andReturn([
-            'period' => ['from' => '2026-09-01', 'to' => '2026-09-30'],
-            'totals' => ['pcs' => 1, 'forced_logouts' => 0, 'voluntary_logouts' => 2],
-            'pcs' => [[
-                'technical_hostname' => 'PC-NON-DISP',
-                'habitual_user' => 'rino',
-                'score' => null,
-                'updates' => ['status' => 'unknown'],
-                'network' => ['status' => 'unknown'],
-                'active_unlocked_hours' => null,
-                'active_unlocked_hours_daily' => [],
-                'logouts' => ['forced_count' => 0, 'voluntary_count' => 2, 'items' => []],
-                'data_quality' => ['status' => 'unavailable', 'label' => 'Dati non disponibili', 'reasons' => ['Il monitoraggio non ha ancora ricevuto dati utili per questo PC.']],
-                'raw' => ['metrics' => [], 'activity' => null],
-            ]],
-        ]);
-
-        $report = (new UpdateZabbixMonitoringReport($builder))->execute(
-            $customer,
-            Carbon::parse('2026-09-01'),
-            Carbon::parse('2026-09-30'),
-        )->fresh();
-
-        $this->assertStringContainsString('PC-NON-DISP', $report->html);
-        $this->assertStringContainsString('Dato non disponibile', $report->html);
-        $this->assertStringContainsString('conteggi di logout affidabili', $report->html);
-        $this->assertStringNotContainsString('2 da utente', $report->html);
     }
 
     /**
@@ -491,7 +367,7 @@ class UpdateZabbixMonitoringReportTest extends TestCase
         $builder = Mockery::mock(ZabbixNativePcReportBuilder::class);
         $builder->shouldReceive('build')->once()->andReturn([
             'period' => ['from' => '2026-09-01', 'to' => '2026-09-30'],
-            'totals' => ['pcs' => 2, 'forced_logouts' => 0, 'voluntary_logouts' => 0],
+            'totals' => ['pcs' => 2],
             'pcs' => [
                 [
                     'technical_hostname' => 'PC-VELOCE',
@@ -500,7 +376,6 @@ class UpdateZabbixMonitoringReportTest extends TestCase
                     'network' => ['status' => 'green', 'negotiated_speed' => '1,0 Gbps'],
                     'active_unlocked_hours' => 12.5,
                     'active_unlocked_hours_daily' => [],
-                    'logouts' => ['forced_count' => 0, 'voluntary_count' => 0, 'items' => []],
                     'raw' => ['metrics' => [], 'activity' => null],
                 ],
                 [
@@ -510,7 +385,6 @@ class UpdateZabbixMonitoringReportTest extends TestCase
                     'network' => ['status' => 'red', 'negotiated_speed' => '100 Mbps'],
                     'active_unlocked_hours' => 3.0,
                     'active_unlocked_hours_daily' => [],
-                    'logouts' => ['forced_count' => 0, 'voluntary_count' => 0, 'items' => []],
                     'raw' => ['metrics' => [], 'activity' => null],
                 ],
             ],
@@ -553,7 +427,7 @@ class UpdateZabbixMonitoringReportTest extends TestCase
         $builder = Mockery::mock(ZabbixNativePcReportBuilder::class);
         $builder->shouldReceive('build')->once()->andReturn([
             'period' => ['from' => '2026-09-01', 'to' => '2026-09-30'],
-            'totals' => ['pcs' => 3, 'forced_logouts' => 0, 'voluntary_logouts' => 0],
+            'totals' => ['pcs' => 3],
             'pcs' => [
                 [
                     'technical_hostname' => 'PC-COERENTE',
@@ -562,7 +436,6 @@ class UpdateZabbixMonitoringReportTest extends TestCase
                     'network' => ['status' => 'green', 'negotiated_speed' => '1,0 Gbps', 'adapter_max_speed' => '1,0 Gbps', 'detail' => null],
                     'active_unlocked_hours' => 10.0,
                     'active_unlocked_hours_daily' => [],
-                    'logouts' => ['forced_count' => 0, 'voluntary_count' => 0, 'items' => []],
                     'raw' => ['metrics' => [], 'activity' => null],
                 ],
                 [
@@ -572,7 +445,6 @@ class UpdateZabbixMonitoringReportTest extends TestCase
                     'network' => ['status' => 'yellow', 'negotiated_speed' => '100 Mbps', 'adapter_max_speed' => '1,0 Gbps', 'detail' => 'La scheda supporta velocita superiori, ma il link effettivo e piu basso: verificare cavo, porta o switch.'],
                     'active_unlocked_hours' => 10.0,
                     'active_unlocked_hours_daily' => [],
-                    'logouts' => ['forced_count' => 0, 'voluntary_count' => 0, 'items' => []],
                     'raw' => ['metrics' => [], 'activity' => null],
                 ],
                 [
@@ -582,7 +454,6 @@ class UpdateZabbixMonitoringReportTest extends TestCase
                     'network' => ['status' => 'red', 'negotiated_speed' => '10 Mbps', 'adapter_max_speed' => '1,0 Gbps', 'detail' => null],
                     'active_unlocked_hours' => 10.0,
                     'active_unlocked_hours_daily' => [],
-                    'logouts' => ['forced_count' => 0, 'voluntary_count' => 0, 'items' => []],
                     'raw' => ['metrics' => [], 'activity' => null],
                 ],
             ],
@@ -613,7 +484,7 @@ class UpdateZabbixMonitoringReportTest extends TestCase
         $builder = Mockery::mock(ZabbixNativePcReportBuilder::class);
         $builder->shouldReceive('build')->once()->andReturn([
             'period' => ['from' => '2026-09-01', 'to' => '2026-09-30'],
-            'totals' => ['pcs' => 1, 'forced_logouts' => 0, 'voluntary_logouts' => 0],
+            'totals' => ['pcs' => 1],
             'pcs' => [[
                 'technical_hostname' => 'PC-AGGIORNATO',
                 'score' => 5,
@@ -621,7 +492,6 @@ class UpdateZabbixMonitoringReportTest extends TestCase
                 'network' => ['status' => 'green', 'negotiated_speed' => '1,0 Gbps'],
                 'active_unlocked_hours' => 10.0,
                 'active_unlocked_hours_daily' => [],
-                'logouts' => ['forced_count' => 0, 'voluntary_count' => 0, 'items' => []],
                 'raw' => ['metrics' => [], 'activity' => null],
             ]],
         ]);
@@ -643,7 +513,7 @@ class UpdateZabbixMonitoringReportTest extends TestCase
         $builder = Mockery::mock(ZabbixNativePcReportBuilder::class);
         $builder->shouldReceive('build')->once()->andReturn([
             'period' => ['from' => '2026-09-01', 'to' => '2026-09-30'],
-            'totals' => ['pcs' => 1, 'forced_logouts' => 0, 'voluntary_logouts' => 0],
+            'totals' => ['pcs' => 1],
             'pcs' => [[
                 'technical_hostname' => 'PC-PRUDENZA',
                 'score' => 5,
@@ -651,7 +521,6 @@ class UpdateZabbixMonitoringReportTest extends TestCase
                 'network' => ['status' => 'green', 'negotiated_speed' => '1,0 Gbps', 'detail' => null],
                 'active_unlocked_hours' => 8.0,
                 'active_unlocked_hours_daily' => [],
-                'logouts' => ['forced_count' => 0, 'voluntary_count' => 0, 'items' => []],
                 'raw' => ['metrics' => [], 'activity' => null],
             ]],
         ]);
@@ -689,7 +558,7 @@ class UpdateZabbixMonitoringReportTest extends TestCase
         $builder = Mockery::mock(ZabbixNativePcReportBuilder::class);
         $builder->shouldReceive('build')->once()->andReturn([
             'period' => ['from' => '2026-09-01', 'to' => '2026-09-30'],
-            'totals' => ['pcs' => 2, 'forced_logouts' => 1, 'voluntary_logouts' => 0],
+            'totals' => ['pcs' => 2],
             'pcs' => [
                 [
                     'technical_hostname' => 'PC-OK',
@@ -698,7 +567,6 @@ class UpdateZabbixMonitoringReportTest extends TestCase
                     'network' => ['status' => 'green', 'negotiated_speed' => '1,0 Gbps'],
                     'active_unlocked_hours' => 10.0,
                     'active_unlocked_hours_daily' => [],
-                    'logouts' => ['forced_count' => 0, 'voluntary_count' => 0, 'items' => []],
                     'raw' => ['metrics' => [], 'activity' => null],
                 ],
                 [
@@ -708,7 +576,6 @@ class UpdateZabbixMonitoringReportTest extends TestCase
                     'network' => ['status' => 'red', 'negotiated_speed' => '10 Mbps'],
                     'active_unlocked_hours' => 3.0,
                     'active_unlocked_hours_daily' => [],
-                    'logouts' => ['forced_count' => 1, 'voluntary_count' => 0, 'items' => []],
                     'raw' => ['metrics' => [], 'activity' => null],
                 ],
             ],
@@ -742,69 +609,10 @@ class UpdateZabbixMonitoringReportTest extends TestCase
         // Nome del prodotto (richiesto esplicitamente, 18/09/2026:
         // "rendiamoli più accattivanti come una cosa seria").
         $this->assertStringContainsString('WiFire Digital Insight', $summary);
-        // Sintesi con i numeri reali e i logout forzati registrati.
+        // Sintesi con i numeri reali.
         $this->assertStringContainsString('Su 2 PC monitorati', $summary);
-        $this->assertStringContainsString('1 logout forzato', $summary);
         $this->assertStringContainsString('richiede una verifica prioritaria', $summary);
         // Disclaimer piccolo, in fondo.
         $this->assertStringContainsString('scopo puramente informativo', $summary);
-    }
-
-    /**
-     * Richiesto esplicitamente (22/09/2026: "anche nel email se la colonna
-     * non e attiva non deve dare parola") - se l'operatore ha tolto la
-     * colonna Logout da questo report, l'email non deve ne' menzionare "N
-     * logout forzati" nella sintesi ne' farli pesare sul punteggio 0-100.
-     */
-    public function test_the_email_summary_ignores_forced_logouts_when_the_logout_column_is_not_selected(): void
-    {
-        $customer = Customer::factory()->create();
-
-        $pcs = [
-            [
-                'technical_hostname' => 'PC-OK',
-                'score' => 5,
-                'updates' => ['status' => 'green'],
-                'network' => ['status' => 'green', 'negotiated_speed' => '1,0 Gbps'],
-                'active_unlocked_hours' => 10.0,
-                'active_unlocked_hours_daily' => [],
-                'logouts' => ['forced_count' => 0, 'voluntary_count' => 0, 'items' => []],
-                'raw' => ['metrics' => [], 'activity' => null],
-            ],
-            [
-                'technical_hostname' => 'PC-FORZATI',
-                'score' => 5,
-                'updates' => ['status' => 'green'],
-                'network' => ['status' => 'green', 'negotiated_speed' => '1,0 Gbps'],
-                'active_unlocked_hours' => 10.0,
-                'active_unlocked_hours_daily' => [],
-                'logouts' => ['forced_count' => 5, 'voluntary_count' => 0, 'items' => []],
-                'raw' => ['metrics' => [], 'activity' => null],
-            ],
-        ];
-
-        $builder = Mockery::mock(ZabbixNativePcReportBuilder::class);
-        $builder->shouldReceive('build')->once()->andReturn([
-            'period' => ['from' => '2026-09-01', 'to' => '2026-09-30'],
-            'totals' => ['pcs' => 2, 'forced_logouts' => 5, 'voluntary_logouts' => 0],
-            'pcs' => $pcs,
-        ]);
-
-        $action = new UpdateZabbixMonitoringReport($builder);
-        $report = $action->execute(
-            $customer,
-            Carbon::parse('2026-09-01'),
-            Carbon::parse('2026-09-30'),
-            columns: ['pc', 'score', 'updates', 'network'],
-        )->fresh();
-
-        $summary = (string) $action->emailSummaryHtml($report);
-
-        // "logout forzati" compare anche nella descrizione statica sotto il
-        // punteggio (sempre presente) - il testo dinamico da escludere è
-        // solo la frase dei "N logout forzati registrati" della sintesi.
-        $this->assertStringNotContainsString('sono stati registrati', $summary);
-        $this->assertStringNotContainsString('5 logout forzati', $summary);
-        $this->assertMatchesRegularExpression('/100<span[^>]*>\/100/', $summary, 'senza la colonna Logout, i 5 forzati non devono penalizzare il punteggio');
     }
 }

@@ -96,7 +96,6 @@ class ZabbixNativePcReportBuilder
                     'network' => $network,
                     'active_unlocked_hours' => $activeUnlockedHours,
                     'active_unlocked_hours_daily' => $activeUnlockedHoursDaily,
-                    'logouts' => $this->logoutSummary($events),
                     'data_quality' => $this->dataQuality($hasTelemetry, $updates, $network, $activeUnlockedHours, $activeUnlockedHoursDaily, $events),
                     'raw' => [
                         'metrics' => $metrics,
@@ -114,8 +113,6 @@ class ZabbixNativePcReportBuilder
             'pcs' => $pcs,
             'totals' => [
                 'pcs' => count($pcs),
-                'forced_logouts' => array_sum(array_map(fn (array $pc): int => $pc['logouts']['forced_count'], $pcs)),
-                'voluntary_logouts' => array_sum(array_map(fn (array $pc): int => $pc['logouts']['voluntary_count'], $pcs)),
             ],
         ];
     }
@@ -178,23 +175,14 @@ class ZabbixNativePcReportBuilder
             $reasonColumns[] = ['hours'];
         }
 
-        // "0 forzati / 0 volontari" senza NESSUN evento di sessione
-        // ricevuto (bug reale, 18/09/2026: "questo perche non va in
-        // parziali ha 0 e 0 logout") non è la stessa cosa di "0 logout
-        // perché l'utente non ha mai avuto bisogno di uscire" - nel primo
-        // caso è un dato mancante (l'item Windows Security session
-        // events non funziona per questo host, anche se boot/shutdown
-        // arrivano regolarmente), non un fatto reale da mostrare come
-        // "0 forzati" senza avviso.
+        // Ore attive derivate dagli eventi di sessione (login/lock/unlock):
+        // nessun evento ricevuto significa dato mancante, non "0 ore".
         $hasSessionEvent = collect($events)->contains(
             fn (array $event): bool => in_array($event['Type'] ?? null, ['login', 'logout', 'lock', 'unlock', 'forced_logoff_marker'], true),
         );
         if (! $hasSessionEvent) {
             $reasons[] = 'Nessun evento di sessione (login/logout) ricevuto.';
-            // Alimenta sia Ore attive (ricavate dagli stessi eventi) sia
-            // Logout (forzati/volontari): un PC senza eventi di sessione ha
-            // entrambe le colonne inaffidabili.
-            $reasonColumns[] = ['hours', 'logout'];
+            $reasonColumns[] = ['hours'];
         }
 
         if ($reasons !== []) {
@@ -856,227 +844,6 @@ class ZabbixNativePcReportBuilder
         }
 
         return $total;
-    }
-
-    /**
-     * @return array{forced_count: int, voluntary_count: int, items: list<array{time: string, login_time: string|null, type: string, event_id: int}>}
-     */
-    private function logoutSummary(iterable $events): array
-    {
-        $events = collect($events)
-            ->sortBy('Time')
-            ->values();
-        $markers = $events
-            ->where('Type', 'forced_logoff_marker')
-            // Scarta i marker dove "utente" nel messaggio e' l'account
-            // macchina (es. "DESKTOP-3CO4HG5$") invece di una persona reale
-            // (richiesto esplicitamente, 22/09/2026 - bug reale diagnosticato
-            // lo stesso giorno: una GPO duplicata sotto Computer
-            // Configuration faceva girare lo script come account macchina,
-            // generando marker continui senza nessun utente davvero
-            // inattivo). ZabbixApiService::windowsEventUser() gia' esclude
-            // gli account che finiscono per "$" impostando User a null, qui
-            // basta scartare quei marker invece di lasciarli agganciare a
-            // una sessione utente reale per sola vicinanza di orario.
-            ->filter(fn (array $event): bool => filled($event['User'] ?? null))
-            ->unique(fn (array $event): string => implode('|', [
-                (string) ($event['Computer'] ?? ''),
-                (string) ($event['Time'] ?? ''),
-                (string) ($event['EventId'] ?? ''),
-                (string) ($event['Source'] ?? ''),
-            ]))
-            ->map(fn (array $event): array => [
-                'time' => Carbon::parse($event['Time']),
-                'event' => $event,
-            ])
-            ->values();
-
-        // Il marker 999 scritto dallo script WiFire è già, da solo, il
-        // logout forzato (richiesto esplicitamente, 17/09/2026): non può
-        // dipendere dalla presenza del 4647 perché in alcuni PC Windows non
-        // lo registra/forwarda. Se esiste anche un 4647 ravvicinato, non va
-        // contato una seconda volta.
-        $forcedItems = $markers
-            ->map(fn (array $marker): array => $this->logoutItem($marker['event'], 'forced'));
-
-        // Conta solo eventi che riportano l'utente alla richiesta di
-        // credenziali: logout esplicito, spegnimento/riavvio e sospensione
-        // (richiesto esplicitamente, 22/09/2026: "quando riaccendo il
-        // computer devo mettere username e password" - stesso principio
-        // già usato per lo spegnimento, esteso alla sospensione perché il
-        // risveglio richiede di nuovo le credenziali). Il blocco schermo
-        // resta fuori perché non richiede necessariamente nuove
-        // credenziali e la sessione resta aperta.
-        $voluntaryItems = $events
-            ->whereIn('Type', ['logout', 'shutdown', 'unexpected_shutdown', 'sleep'])
-            ->reject(function (array $event) use ($markers): bool {
-                $time = Carbon::parse($event['Time']);
-
-                return $markers->contains(
-                    fn (array $marker): bool => abs($marker['time']->diffInSeconds($time, false)) <= 120,
-                );
-            })
-            ->map(fn (array $event): array => $this->logoutItem($event, 'voluntary'));
-
-        $items = $forcedItems
-            ->concat($voluntaryItems)
-            ->sortBy('time')
-            ->values()
-            ->all();
-        $items = $this->pairLogoutItemsWithRealLogins($items, $events);
-
-        return [
-            'forced_count' => collect($items)->where('type', 'forced')->count(),
-            'voluntary_count' => collect($items)->where('type', 'voluntary')->count(),
-            'items' => $items,
-        ];
-    }
-
-    /**
-     * @return array{time: string, login_time: string|null, type: string, event_id: int, logon_id: mixed, user: mixed}
-     */
-    private function logoutItem(array $event, string $type): array
-    {
-        return [
-            'time' => $event['Time'],
-            'login_time' => null,
-            'type' => $type,
-            'event_id' => $event['EventId'],
-            'logon_id' => $event['LogonId'] ?? null,
-            'user' => $event['User'] ?? null,
-        ];
-    }
-
-    /**
-     * @param  iterable<array<string, mixed>>  $events
-     * @param  list<array{time: string, login_time: string|null, type: string, event_id: int, logon_id?: mixed, user?: mixed}>  $items
-     * @return list<array{time: string, login_time: string|null, type: string, event_id: int}>
-     */
-    private function pairLogoutItemsWithRealLogins(array $items, iterable $events): array
-    {
-        $timeline = collect($events)
-            ->filter(fn (array $event): bool => in_array($event['Type'] ?? null, ['login', 'unlock'], true))
-            ->map(fn (array $event): array => [
-                'kind' => $event['Type'] === 'unlock' ? 'unlock' : 'login',
-                'time' => Carbon::parse($event['Time']),
-                'logon_id' => $event['LogonId'] ?? null,
-                'user' => $event['User'] ?? null,
-                'item' => null,
-            ])
-            ->concat(collect($items)->map(fn (array $item): array => [
-                'kind' => 'logout',
-                'time' => Carbon::parse($item['time']),
-                'logon_id' => $item['logon_id'] ?? null,
-                'user' => $item['user'] ?? null,
-                'item' => $item,
-            ]))
-            ->sortBy(fn (array $event): int => ($event['time']->timestamp * 10) + ($event['kind'] === 'logout' ? 1 : 0))
-            ->values();
-
-        $openSessions = [];
-        $paired = [];
-
-        foreach ($timeline as $event) {
-            if ($event['kind'] === 'unlock') {
-                // Lo sblocco non crea un nuovo LogonId Windows (la sessione
-                // resta tecnicamente aperta dal login originale), ma per il
-                // report deve "riavviare" da dove si contano le ore/il
-                // logout finale: altrimenti un blocco schermo lasciato tutta
-                // la notte fa risultare il login del giorno prima abbinato
-                // al logout del giorno dopo, cioe' una sessione da ~24 ore
-                // che in realta' non e' mai esistita (segnalato esplicitamente,
-                // 23/09/2026 - capitava su tutti i PC, non solo su uno).
-                $sessionKey = $this->sessionKey($event);
-                $openSessions[$sessionKey] = [
-                    'time' => $event['time'],
-                    'logon_id' => $event['logon_id'],
-                    'user' => $event['user'],
-                ];
-
-                continue;
-            }
-
-            if ($event['kind'] === 'login') {
-                $sessionKey = $this->sessionKey($event);
-                if (isset($openSessions[$sessionKey])) {
-                    continue;
-                }
-
-                $openSessions[$sessionKey] = [
-                    'time' => $event['time'],
-                    'logon_id' => $event['logon_id'],
-                    'user' => $event['user'],
-                ];
-
-                continue;
-            }
-
-            $sessionKey = $this->matchingOpenSessionKey($openSessions, $event);
-            if ($sessionKey === null) {
-                continue;
-            }
-
-            $login = $openSessions[$sessionKey];
-            $item = $event['item'];
-            $item['login_time'] = $login['time']->toIso8601String();
-            unset($item['logon_id'], $item['user']);
-            $paired[] = $item;
-            unset($openSessions[$sessionKey]);
-        }
-
-        return $paired;
-    }
-
-    /**
-     * @param  array{logon_id?: mixed, time: Carbon}  $event
-     */
-    private function sessionKey(array $event): string
-    {
-        return filled($event['logon_id'] ?? null)
-            ? 'id:'.(string) $event['logon_id']
-            : 'fallback:'.strtolower((string) ($event['user'] ?? 'unknown'));
-    }
-
-    /**
-     * @param  array<string, array{time: Carbon, logon_id: mixed, user: mixed}>  $openSessions
-     * @param  array{time: Carbon, type?: string, logon_id?: mixed, user?: mixed, item?: array<string, mixed>}  $event
-     */
-    private function matchingOpenSessionKey(array $openSessions, array $event): ?string
-    {
-        if ($openSessions === []) {
-            return null;
-        }
-
-        if (filled($event['logon_id'] ?? null)) {
-            $key = 'id:'.(string) $event['logon_id'];
-
-            return isset($openSessions[$key]) && ! $event['time']->lessThan($openSessions[$key]['time'])
-                ? $key
-                : null;
-        }
-
-        $minimumForcedSeconds = 14 * 60;
-        $isForced = (($event['item']['type'] ?? null) === 'forced');
-
-        return collect($openSessions)
-            ->filter(function (array $login) use ($event, $isForced, $minimumForcedSeconds): bool {
-                if ($event['time']->lessThan($login['time'])) {
-                    return false;
-                }
-
-                if ($isForced && $login['time']->diffInSeconds($event['time'], false) < $minimumForcedSeconds) {
-                    return false;
-                }
-
-                if (filled($event['user'] ?? null) && filled($login['user'] ?? null)) {
-                    return strcasecmp((string) $event['user'], (string) $login['user']) === 0;
-                }
-
-                return true;
-            })
-            ->sortByDesc(fn (array $login): int => $login['time']->timestamp)
-            ->keys()
-            ->first();
     }
 
     /**
