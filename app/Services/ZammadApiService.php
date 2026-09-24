@@ -57,6 +57,19 @@ class ZammadApiService
                 : $this->call('post', 'organizations', $payload);
 
             if ($response === null) {
+                // La creazione può fallire perché su Zammad esiste già
+                // un'organizzazione con lo stesso nome (creata a mano:
+                // "Name has already been taken"). La si collega e basta,
+                // senza riscriverla, per non sovrascrivere note e campi
+                // già compilati lì.
+                if (! $customer->zammad_organization_id
+                    && ($existingId = $this->findOrganizationIdByName($customer->name)) !== null) {
+                    $customer->forceFill([
+                        'zammad_organization_id' => $existingId,
+                        'zammad_synced_at' => now(),
+                    ])->saveQuietly();
+                }
+
                 return;
             }
 
@@ -70,6 +83,26 @@ class ZammadApiService
                 'error' => $exception->getMessage(),
             ]);
         }
+    }
+
+    /**
+     * Id dell'organizzazione Zammad con esattamente questo nome (senza
+     * distinguere maiuscole/minuscole), se esiste già.
+     */
+    private function findOrganizationIdByName(string $name): ?int
+    {
+        $needle = mb_strtolower(trim($name));
+        $found = $this->call('get', 'organizations/search', ['query' => $name, 'limit' => 20]) ?? [];
+
+        foreach ($found as $organization) {
+            if (is_array($organization)
+                && isset($organization['id'], $organization['name'])
+                && mb_strtolower(trim((string) $organization['name'])) === $needle) {
+                return (int) $organization['id'];
+            }
+        }
+
+        return null;
     }
 
     /**

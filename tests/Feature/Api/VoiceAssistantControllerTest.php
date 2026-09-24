@@ -147,6 +147,32 @@ class VoiceAssistantControllerTest extends TestCase
             ->assertJsonPath('warnings', ['owner_not_found', 'ticket_type_field_not_found', 'pickup_time_field_not_found']);
     }
 
+    public function test_links_an_organization_that_already_exists_on_zammad_instead_of_creating_it(): void
+    {
+        [$customer, $site] = $this->customerWithSite();
+        $customer->forceFill(['name' => 'DE VIVO S.R.L.'])->save();
+        Http::fake([
+            'zammad.example/api/v1/organizations/search*' => Http::response([
+                ['id' => 77, 'name' => 'De Vivo S.R.L.'],
+                ['id' => 78, 'name' => 'De Vivo Smart S.R.L.'],
+            ]),
+            'zammad.example/api/v1/organizations*' => Http::response(['error' => 'Name has already been taken'], 422),
+            'zammad.example/api/v1/object_manager_attributes' => Http::response([]),
+            'zammad.example/api/v1/users/search*' => Http::response([]),
+            'zammad.example/api/v1/tickets' => Http::response(['id' => 503, 'number' => '260503']),
+        ]);
+
+        $this->withToken('voice-token')->postJson(route('api.voice.tickets'), $this->ticketPayload($customer, $site))
+            ->assertCreated()
+            ->assertJsonPath('ticket_id', 503);
+
+        $this->assertSame(77, $customer->fresh()->zammad_organization_id);
+        Http::assertSent(fn ($request): bool => $request->url() === 'https://zammad.example/api/v1/tickets'
+            && $request['organization_id'] === 77);
+        // L'organizzazione trovata viene solo collegata, mai riscritta.
+        Http::assertNotSent(fn ($request): bool => $request->method() === 'PUT');
+    }
+
     public function test_site_must_belong_to_the_customer(): void
     {
         [$customer] = $this->customerWithSite();
