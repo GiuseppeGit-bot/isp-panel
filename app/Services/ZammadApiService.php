@@ -3,6 +3,7 @@
 namespace App\Services;
 
 use App\Models\Customer;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
 use Throwable;
@@ -133,6 +134,61 @@ class ZammadApiService
             'priorities' => $this->call('get', 'ticket_priorities', []) ?? [],
             'users' => $this->call('get', 'users', ['per_page' => 100]) ?? [],
         ];
+    }
+
+    /**
+     * Nome interno (quello da usare nel payload API) di un campo
+     * personalizzato del ticket, cercato per etichetta mostrata nel form
+     * (es. "Tipo ticket"). Il risultato positivo viene tenuto in cache: gli
+     * attributi cambiano di rado.
+     */
+    public function ticketAttributeName(string $label): ?string
+    {
+        $cacheKey = 'zammad.ticket_attribute.'.md5(mb_strtolower($label));
+        if (($cached = Cache::get($cacheKey)) !== null) {
+            return $cached;
+        }
+
+        $attributes = $this->call('get', 'object_manager_attributes', []) ?? [];
+        foreach ($attributes as $attribute) {
+            if (($attribute['object'] ?? null) === 'Ticket'
+                && mb_strtolower(trim((string) ($attribute['display'] ?? ''))) === mb_strtolower(trim($label))
+                && filled($attribute['name'] ?? null)) {
+                Cache::put($cacheKey, $attribute['name'], now()->addDay());
+
+                return $attribute['name'];
+            }
+        }
+
+        return null;
+    }
+
+    /**
+     * Id dell'utente Zammad (attivo) il cui nome, cognome, login o email
+     * corrisponde al testo cercato - usato per assegnare il proprietario dei
+     * ticket aperti dall'assistente vocale.
+     */
+    public function findUserId(string $name): ?int
+    {
+        $cacheKey = 'zammad.user_id.'.md5(mb_strtolower($name));
+        if (($cached = Cache::get($cacheKey)) !== null) {
+            return $cached;
+        }
+
+        $needle = mb_strtolower(trim($name));
+        $users = $this->call('get', 'users/search', ['query' => $name, 'limit' => 20]) ?? [];
+        foreach ($users as $user) {
+            $haystack = mb_strtolower(implode(' ', [
+                $user['firstname'] ?? '', $user['lastname'] ?? '', $user['login'] ?? '', $user['email'] ?? '',
+            ]));
+            if (($user['active'] ?? true) && str_contains($haystack, $needle)) {
+                Cache::put($cacheKey, (int) $user['id'], now()->addDay());
+
+                return (int) $user['id'];
+            }
+        }
+
+        return null;
     }
 
     /** @param array<string, mixed> $payload

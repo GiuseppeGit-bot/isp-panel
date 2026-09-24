@@ -1,0 +1,212 @@
+<?php
+
+namespace Tests\Feature\Api;
+
+use App\Models\Customer;
+use App\Models\CustomerSite;
+use App\Models\DaneaCustomerContact;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\Http;
+use Tests\TestCase;
+
+class VoiceAssistantControllerTest extends TestCase
+{
+    use RefreshDatabase;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+
+        Cache::flush();
+        config([
+            'services.voice_ai.token' => 'voice-token',
+            'services.zammad.url' => 'https://zammad.example',
+            'services.zammad.token' => 'secret-token',
+        ]);
+    }
+
+    public function test_endpoints_require_the_bearer_token(): void
+    {
+        $this->postJson(route('api.voice.find-customer'), ['name' => 'Rossi'])->assertUnauthorized();
+        $this->postJson(route('api.voice.tickets'), [])->assertUnauthorized();
+    }
+
+    public function test_finds_a_customer_ignoring_legal_form_case_and_punctuation(): void
+    {
+        $customer = Customer::factory()->create(['name' => '2P Distribution s.r.l.']);
+        Customer::factory()->create(['name' => 'Rossi Costruzioni Spa']);
+        CustomerSite::factory()->create(['customer_id' => $customer->id, 'name' => 'Sede Carinaro', 'city' => 'Carinaro']);
+
+        $this->withToken('voice-token')
+            ->postJson(route('api.voice.find-customer'), ['name' => 'sono della 2 P distribution'])
+            ->assertOk()
+            ->assertJsonPath('status', 'found')
+            ->assertJsonPath('matches.0.customer_id', $customer->id)
+            ->assertJsonPath('matches.0.sites.0.label', 'Sede Carinaro');
+    }
+
+    public function test_finds_a_customer_from_the_name_of_a_contact(): void
+    {
+        $customer = Customer::factory()->create(['name' => 'Azienda Agricola Bianchi']);
+        DaneaCustomerContact::factory()->create(['customer_id' => $customer->id, 'name' => 'Mario Verdi']);
+
+        $this->withToken('voice-token')
+            ->postJson(route('api.voice.find-customer'), ['name' => 'Verdi Mario'])
+            ->assertOk()
+            ->assertJsonPath('status', 'found')
+            ->assertJsonPath('matches.0.customer_id', $customer->id);
+    }
+
+    public function test_reports_ambiguous_and_missing_customers(): void
+    {
+        Customer::factory()->create(['name' => 'Elettrica Sud Srl']);
+        Customer::factory()->create(['name' => 'Elettrica Nord Srl']);
+
+        $this->withToken('voice-token')
+            ->postJson(route('api.voice.find-customer'), ['name' => 'Elettrica'])
+            ->assertOk()
+            ->assertJsonPath('status', 'ambiguous')
+            ->assertJsonCount(2, 'matches');
+
+        $this->withToken('voice-token')
+            ->postJson(route('api.voice.find-customer'), ['name' => 'Pasticceria Zucchero'])
+            ->assertOk()
+            ->assertJsonPath('status', 'none')
+            ->assertJsonCount(0, 'matches');
+    }
+
+    public function test_opens_an_informatica_ticket_for_a_general_internet_outage(): void
+    {
+        [$customer, $site] = $this->customerWithSite();
+        $this->fakeZammad();
+
+        $this->withToken('voice-token')->postJson(route('api.voice.tickets'), $this->ticketPayload($customer, $site, [
+            'general_internet_outage' => true,
+            'duration_seconds' => 240,
+        ]))
+            ->assertCreated()
+            ->assertJsonPath('ticket_id', 501)
+            ->assertJsonPath('ticket_number', '260501')
+            ->assertJsonPath('warnings', []);
+
+        Http::assertSent(fn ($request): bool => $request->url() === 'https://zammad.example/api/v1/tickets'
+            && $request['group'] === 'Operatori'
+            && $request['owner_id'] === 3
+            && $request['state'] === 'open'
+            && $request['priority'] === '2 normale'
+            && $request['customer_id'] === 'guess:cliente@example.test'
+            && $request['organization_id'] === 42
+            && $request['wi_tipo_ticket'] === 'Informatica'
+            && $request['wi_tempo_presa_in_carico'] === 10
+            && $request['article']['attachments'][0]['mime-type'] === 'text/plain'
+            && base64_decode($request['article']['attachments'][0]['data']) === "CLIENTE: ciao\nASSISTENTE: buongiorno");
+    }
+
+    public function test_pickup_time_uses_the_real_minutes_when_over_ten_and_type_falls_back_to_generica(): void
+    {
+        [$customer, $site] = $this->customerWithSite();
+        $this->fakeZammad();
+
+        $this->withToken('voice-token')->postJson(route('api.voice.tickets'), $this->ticketPayload($customer, $site, [
+            'general_internet_outage' => false,
+            'duration_seconds' => 12 * 60 + 5,
+        ]))->assertCreated();
+
+        Http::assertSent(fn ($request): bool => $request->url() === 'https://zammad.example/api/v1/tickets'
+            && $request['wi_tipo_ticket'] === 'Generica'
+            && $request['wi_tempo_presa_in_carico'] === 13);
+    }
+
+    public function test_ticket_is_still_created_with_warnings_when_zammad_fields_are_not_found(): void
+    {
+        [$customer, $site] = $this->customerWithSite();
+        Http::fake([
+            'zammad.example/api/v1/organizations*' => Http::response(['id' => 42]),
+            'zammad.example/api/v1/object_manager_attributes' => Http::response([]),
+            'zammad.example/api/v1/users/search*' => Http::response([]),
+            'zammad.example/api/v1/tickets' => Http::response(['id' => 502, 'number' => '260502']),
+        ]);
+
+        $this->withToken('voice-token')->postJson(route('api.voice.tickets'), $this->ticketPayload($customer, $site))
+            ->assertCreated()
+            ->assertJsonPath('warnings', ['owner_not_found', 'ticket_type_field_not_found', 'pickup_time_field_not_found']);
+    }
+
+    public function test_site_must_belong_to_the_customer(): void
+    {
+        [$customer] = $this->customerWithSite();
+        $otherSite = CustomerSite::factory()->create();
+
+        $this->withToken('voice-token')->postJson(route('api.voice.tickets'), $this->ticketPayload($customer, $otherSite))
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors('customer_site_id');
+    }
+
+    public function test_customer_without_any_email_cannot_get_a_ticket(): void
+    {
+        [$customer, $site] = $this->customerWithSite();
+        $customer->forceFill(['email' => null])->save();
+        $this->fakeZammad();
+
+        $this->withToken('voice-token')->postJson(route('api.voice.tickets'), $this->ticketPayload($customer, $site))
+            ->assertUnprocessable()
+            ->assertJsonPath('message', 'customer_without_email');
+    }
+
+    public function test_reports_a_gateway_error_when_zammad_does_not_create_the_ticket(): void
+    {
+        [$customer, $site] = $this->customerWithSite();
+        Http::fake([
+            'zammad.example/api/v1/organizations*' => Http::response(['id' => 42]),
+            'zammad.example/api/v1/object_manager_attributes' => Http::response([]),
+            'zammad.example/api/v1/users/search*' => Http::response([]),
+            'zammad.example/api/v1/tickets' => Http::response(['error' => 'boom'], 500),
+        ]);
+
+        $this->withToken('voice-token')->postJson(route('api.voice.tickets'), $this->ticketPayload($customer, $site))
+            ->assertStatus(502)
+            ->assertJsonPath('message', 'zammad_ticket_not_created');
+    }
+
+    /** @return array{0: Customer, 1: CustomerSite} */
+    private function customerWithSite(): array
+    {
+        $customer = Customer::factory()->create(['name' => '2P Distribution s.r.l.', 'email' => 'cliente@example.test']);
+        $site = CustomerSite::factory()->create(['customer_id' => $customer->id]);
+
+        return [$customer, $site];
+    }
+
+    /**
+     * @param  array<string, mixed>  $overrides
+     * @return array<string, mixed>
+     */
+    private function ticketPayload(Customer $customer, CustomerSite $site, array $overrides = []): array
+    {
+        return array_merge([
+            'customer_id' => $customer->id,
+            'customer_site_id' => $site->id,
+            'summary' => 'Il cliente non riesce a navigare da stamattina.',
+            'transcript' => "CLIENTE: ciao\nASSISTENTE: buongiorno",
+            'duration_seconds' => 120,
+            'general_internet_outage' => true,
+        ], $overrides);
+    }
+
+    private function fakeZammad(): void
+    {
+        Http::fake([
+            'zammad.example/api/v1/organizations*' => Http::response(['id' => 42]),
+            'zammad.example/api/v1/object_manager_attributes' => Http::response([
+                ['object' => 'Ticket', 'name' => 'wi_tipo_ticket', 'display' => 'Tipo ticket'],
+                ['object' => 'Ticket', 'name' => 'wi_tempo_presa_in_carico', 'display' => 'Tempo presa in carico'],
+                ['object' => 'Organization', 'name' => 'wi_danea_code', 'display' => 'Codice Danea'],
+            ]),
+            'zammad.example/api/v1/users/search*' => Http::response([
+                ['id' => 3, 'firstname' => 'Lello', 'lastname' => 'Esposito', 'login' => 'lello', 'email' => 'lello@example.test', 'active' => true],
+            ]),
+            'zammad.example/api/v1/tickets' => Http::response(['id' => 501, 'number' => '260501']),
+        ]);
+    }
+}

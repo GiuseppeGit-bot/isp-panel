@@ -1,6 +1,7 @@
 <?php
 
 use App\Http\Controllers\Api\DaneaSyncController;
+use App\Http\Controllers\Api\VoiceAssistantController;
 use Illuminate\Support\Facades\Route;
 
 // Endpoint consumato dallo script Python esterno di importazione Danea.
@@ -12,3 +13,13 @@ Route::post('/danea/sync', [DaneaSyncController::class, 'sync'])
 Route::get('/danea/sync-command', [DaneaSyncController::class, 'pendingCommand'])
     ->middleware('danea.token')
     ->name('api.danea.sync-command');
+
+// Assistente vocale AI (Voice API di GUI-CHIAMATE): cerca il cliente dal
+// nome pronunciato e apre il ticket Zammad a fine chiamata.
+// Protetti dal middleware 'voice.token' (bearer token statico via env()).
+Route::middleware('voice.token')->prefix('voice')->group(function (): void {
+    Route::post('/find-customer', [VoiceAssistantController::class, 'findCustomer'])
+        ->name('api.voice.find-customer');
+    Route::post('/tickets', [VoiceAssistantController::class, 'storeTicket'])
+        ->name('api.voice.tickets');
+});

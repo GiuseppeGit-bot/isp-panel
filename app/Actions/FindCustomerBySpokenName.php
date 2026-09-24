@@ -1,0 +1,146 @@
+<?php
+
+namespace App\Actions;
+
+use App\Models\Customer;
+use App\Models\DaneaCustomerContact;
+use App\Models\DaneaCustomerProfile;
+use Illuminate\Support\Str;
+
+/**
+ * Cerca un cliente a partire dal nome pronunciato al telefono (già
+ * trascritto dal riconoscimento vocale, quindi con possibili errori).
+ *
+ * Confronta il nome con la ragione sociale, con il "referente" importato
+ * da Danea e con i nomi dei contatti. Il confronto ignora maiuscole,
+ * accenti, punteggiatura e le forme societarie (s.r.l., spa, ...) e tollera
+ * piccoli errori di trascrizione.
+ */
+class FindCustomerBySpokenName
+{
+    private const MIN_SCORE = 72;
+
+    /** Distanza massima dal punteggio migliore per considerare un altro cliente "ambiguo". */
+    private const AMBIGUITY_MARGIN = 6;
+
+    private const MAX_RESULTS = 4;
+
+    /** Parole senza valore identificativo in una ragione sociale. */
+    private const NOISE_WORDS = [
+        'srl', 'srls', 'spa', 'snc', 'sas', 'sapa', 'ss', 'scarl', 'soc', 'societa', 'ditta',
+        'di', 'e', 'del', 'della', 'dei', 'il', 'la', 'lo', 'le', 'the', 'and',
+        'sono', 'mi', 'chiamo', 'buongiorno', 'buonasera', 'salve', 'parlo', 'della', 'dalla', 'azienda',
+    ];
+
+    /**
+     * @return array{status: 'found'|'ambiguous'|'none', matches: list<array{customer: Customer, score: int}>}
+     */
+    public function __invoke(string $spokenName): array
+    {
+        $query = $this->normalize($spokenName);
+        if ($query === '') {
+            return ['status' => 'none', 'matches' => []];
+        }
+
+        $scores = [];
+        foreach ($this->candidates() as $customerId => $names) {
+            foreach ($names as $name) {
+                $score = $this->score($query, $this->normalize($name));
+                if ($score > ($scores[$customerId] ?? 0)) {
+                    $scores[$customerId] = $score;
+                }
+            }
+        }
+
+        arsort($scores);
+        $scores = array_filter($scores, fn (int $score): bool => $score >= self::MIN_SCORE);
+        if ($scores === []) {
+            return ['status' => 'none', 'matches' => []];
+        }
+
+        $best = max($scores);
+        $closest = array_slice(
+            array_filter($scores, fn (int $score): bool => $score >= $best - self::AMBIGUITY_MARGIN),
+            0,
+            self::MAX_RESULTS,
+            true,
+        );
+
+        $customers = Customer::query()->with('sites')->whereKey(array_keys($closest))->get()->keyBy('id');
+        $matches = [];
+        foreach ($closest as $customerId => $score) {
+            if ($customers->has($customerId)) {
+                $matches[] = ['customer' => $customers->get($customerId), 'score' => $score];
+            }
+        }
+
+        return [
+            'status' => count($matches) === 1 ? 'found' : 'ambiguous',
+            'matches' => $matches,
+        ];
+    }
+
+    /** @return array<int, list<string>> Nomi confrontabili, per id cliente. */
+    private function candidates(): array
+    {
+        $names = [];
+
+        Customer::query()->whereNull('danea_excluded_at')->get(['id', 'name'])
+            ->each(function (Customer $customer) use (&$names): void {
+                $names[$customer->id][] = (string) $customer->name;
+            });
+
+        DaneaCustomerProfile::query()->whereNotNull('customer_id')->whereNotNull('contact')->get(['customer_id', 'contact'])
+            ->each(function (DaneaCustomerProfile $profile) use (&$names): void {
+                if (isset($names[$profile->customer_id]) && trim((string) $profile->contact) !== '') {
+                    $names[$profile->customer_id][] = (string) $profile->contact;
+                }
+            });
+
+        DaneaCustomerContact::query()->whereNotNull('name')->get(['customer_id', 'name'])
+            ->each(function (DaneaCustomerContact $contact) use (&$names): void {
+                if (isset($names[$contact->customer_id]) && trim((string) $contact->name) !== '') {
+                    $names[$contact->customer_id][] = (string) $contact->name;
+                }
+            });
+
+        return $names;
+    }
+
+    private function normalize(string $text): string
+    {
+        $ascii = Str::of(Str::ascii($text))->lower()->replaceMatches('/[^a-z0-9 ]+/', ' ');
+
+        return $ascii
+            ->explode(' ')
+            ->filter(fn (string $word): bool => $word !== '' && ! in_array($word, self::NOISE_WORDS, true))
+            ->implode(' ');
+    }
+
+    private function score(string $query, string $candidate): int
+    {
+        if ($candidate === '') {
+            return 0;
+        }
+
+        if ($query === $candidate) {
+            return 100;
+        }
+
+        // Il cliente dice solo una parte del nome ("2P Distribution" per
+        // "2P Distribution s.r.l. Carinaro"): tutte le sue parole sono nel nome.
+        $candidateWords = explode(' ', $candidate);
+        $queryWords = explode(' ', $query);
+        $contained = count(array_diff($queryWords, $candidateWords)) === 0;
+        $score = $contained && strlen($query) >= 4 ? 92 : 0;
+
+        similar_text($query, $candidate, $percent);
+        $score = max($score, (int) round($percent));
+
+        $distance = levenshtein(substr($query, 0, 255), substr($candidate, 0, 255));
+        $longest = max(strlen($query), strlen($candidate));
+        $score = max($score, (int) round((1 - $distance / $longest) * 100));
+
+        return $score;
+    }
+}
