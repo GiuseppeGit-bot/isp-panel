@@ -295,6 +295,10 @@ class UpdateZabbixMonitoringReport
         $score = $this->healthScore($pcs, $total, $columns);
         [$scoreBg, $scoreText, $scoreLabel] = $this->healthScoreBand($score);
         $synthesis = $this->healthSynthesis($total, $normal, $good, $critical, $unknown, $score);
+        $logoDataUri = $this->emailLogoDataUri();
+        $logoHtml = $logoDataUri !== ''
+            ? '<img src="'.e($logoDataUri).'" width="92" alt="WiFire" style="display:block;width:92px;max-width:92px;height:auto;border:0;outline:none;text-decoration:none;">'
+            : '<table role="presentation" cellpadding="0" cellspacing="0" border="0"><tr><td width="36" height="36" align="center" valign="middle" style="background:#ffffff;border-radius:9px;font-size:16px;font-weight:700;color:#0f6fa7;">W</td></tr></table>';
 
         // Stile SOLO inline, mai un blocco <style> (bug reale, 18/09/2026:
         // "0 colori e solo scritto, veramente brutto") - la maggior parte
@@ -320,8 +324,8 @@ class UpdateZabbixMonitoringReport
             // come una cosa seria tipo Business Insight").
             .'<tr><td style="background:#0f6fa7;padding:26px 32px;">'
             .'<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0"><tr>'
-            .'<td valign="middle" width="40">'
-            .'<table role="presentation" cellpadding="0" cellspacing="0" border="0"><tr><td width="36" height="36" align="center" valign="middle" style="background:#ffffff;border-radius:9px;font-size:16px;font-weight:700;color:#0f6fa7;">W</td></tr></table>'
+            .'<td valign="middle" width="102">'
+            .$logoHtml
             .'</td>'
             .'<td valign="middle" style="padding-left:12px;">'
             .'<div style="font-size:10.5px;font-weight:700;letter-spacing:.09em;text-transform:uppercase;color:#bfe0f5;">'.e(MonitoringReportMail::PRODUCT_NAME).'</div>'
@@ -372,6 +376,23 @@ class UpdateZabbixMonitoringReport
             .'</td></tr>'
             .'</table>',
         );
+    }
+
+    private function emailLogoDataUri(): string
+    {
+        $logoPath = public_path('images/wifire-logo.png');
+
+        if (! is_file($logoPath)) {
+            return '';
+        }
+
+        $logo = file_get_contents($logoPath);
+
+        if ($logo === false) {
+            return '';
+        }
+
+        return 'data:image/png;base64,'.base64_encode($logo);
     }
 
     /**

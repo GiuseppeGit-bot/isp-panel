@@ -609,6 +609,9 @@ class UpdateZabbixMonitoringReportTest extends TestCase
         // Nome del prodotto (richiesto esplicitamente, 18/09/2026:
         // "rendiamoli più accattivanti come una cosa seria").
         $this->assertStringContainsString('WiFire Digital Insight', $summary);
+        $this->assertStringContainsString('src="data:image/png;base64,', $summary);
+        $this->assertStringContainsString('alt="WiFire"', $summary);
+        $this->assertStringNotContainsString('>W</td>', $summary);
         // Sintesi con i numeri reali.
         $this->assertStringContainsString('Su 2 PC monitorati', $summary);
         $this->assertStringContainsString('richiede una verifica prioritaria', $summary);
