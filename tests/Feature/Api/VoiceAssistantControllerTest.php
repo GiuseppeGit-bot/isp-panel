@@ -94,7 +94,7 @@ class VoiceAssistantControllerTest extends TestCase
             && $request['group'] === 'Operatori'
             && $request['owner_id'] === 3
             && $request['state'] === 'open'
-            && $request['priority'] === '2 normale'
+            && $request['priority'] === '2 normal'
             && $request['customer_id'] === 'guess:cliente@example.test'
             && $request['organization_id'] === 42
             && $request['wi_tipo_ticket'] === 'Informatica'

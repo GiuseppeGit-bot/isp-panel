@@ -68,7 +68,7 @@ return [
         'zammad_group' => env('VOICE_AI_ZAMMAD_GROUP', 'Operatori'),
         'zammad_owner_name' => env('VOICE_AI_ZAMMAD_OWNER', 'Lello'),
         'zammad_owner_id' => env('VOICE_AI_ZAMMAD_OWNER_ID'),
-        'zammad_priority' => env('VOICE_AI_ZAMMAD_PRIORITY', '2 normale'),
+        'zammad_priority' => env('VOICE_AI_ZAMMAD_PRIORITY', '2 normal'),
         'zammad_type_field' => env('VOICE_AI_ZAMMAD_TYPE_FIELD'),
         'zammad_pickup_time_field' => env('VOICE_AI_ZAMMAD_PICKUP_TIME_FIELD'),
         'general_outage_type' => env('VOICE_AI_TYPE_GENERAL_OUTAGE', 'Informatica'),
