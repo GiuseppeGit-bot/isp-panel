@@ -37,7 +37,7 @@ class MonitoringReportMailTest extends TestCase
         $attachments = (new MonitoringReportMail($report, '<div>riepilogo</div>'))->attachments();
         $attachment = $attachments[0];
 
-        $this->assertCount(1, $attachments);
+        $this->assertCount(2, $attachments);
         $this->assertSame('WiFire-Digital-Insight-2026-09.zip', $attachment->as);
         $this->assertSame('application/zip', $attachment->mime);
     }
@@ -55,7 +55,7 @@ class MonitoringReportMailTest extends TestCase
         ]);
 
         $attachments = (new MonitoringReportMail($report, '<div>riepilogo</div>'))->attachments();
-        $this->assertCount(1, $attachments);
+        $this->assertCount(2, $attachments);
 
         $zipBytes = $attachments[0]->attachWith(fn () => null, fn (\Closure $data): string => $data());
         $zipPath = tempnam(sys_get_temp_dir(), 'test-monitoring-report-zip-');
@@ -71,5 +71,25 @@ class MonitoringReportMailTest extends TestCase
 
         $zip->close();
         unlink($zipPath);
+    }
+
+    public function test_the_mail_includes_the_wifire_logo_as_an_inline_png(): void
+    {
+        $customer = Customer::factory()->create();
+        $report = MonitoringReport::create([
+            'customer_id' => $customer->id,
+            'period_start' => '2026-09-01',
+            'period_end' => '2026-09-30',
+            'status' => 'approved',
+            'approved_at' => now(),
+            'html' => '<div class="wf-report"></div>',
+        ]);
+
+        $attachments = (new MonitoringReportMail($report, '<img src="cid:wifire-logo.png" alt="WiFire">'))->attachments();
+        $logo = $attachments[1];
+
+        $this->assertSame(MonitoringReportMail::INLINE_LOGO_FILENAME, $logo->as);
+        $this->assertSame('image/png', $logo->mime);
+        $this->assertSame(public_path('images/wifire-logo.png'), $logo->attachWith(fn (string $path): string => $path, fn () => null));
     }
 }

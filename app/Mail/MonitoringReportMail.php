@@ -23,6 +23,8 @@ class MonitoringReportMail extends Mailable
     // riepilogo e nel nome del file allegato, per coerenza.
     public const PRODUCT_NAME = 'WiFire Digital Insight';
 
+    public const INLINE_LOGO_FILENAME = 'wifire-logo.png';
+
     public function envelope(): Envelope
     {
         return new Envelope(
@@ -59,6 +61,9 @@ class MonitoringReportMail extends Mailable
         return [
             Attachment::fromData(fn (): string => $this->buildZip($html, $baseName.'.html'), $baseName.'.zip')
                 ->withMime('application/zip'),
+            Attachment::fromPath(public_path('images/'.self::INLINE_LOGO_FILENAME))
+                ->as(self::INLINE_LOGO_FILENAME)
+                ->withMime('image/png'),
         ];
     }
 

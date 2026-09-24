@@ -295,10 +295,7 @@ class UpdateZabbixMonitoringReport
         $score = $this->healthScore($pcs, $total, $columns);
         [$scoreBg, $scoreText, $scoreLabel] = $this->healthScoreBand($score);
         $synthesis = $this->healthSynthesis($total, $normal, $good, $critical, $unknown, $score);
-        $logoDataUri = $this->emailLogoDataUri();
-        $logoHtml = $logoDataUri !== ''
-            ? '<img src="'.e($logoDataUri).'" width="92" alt="WiFire" style="display:block;width:92px;max-width:92px;height:auto;border:0;outline:none;text-decoration:none;">'
-            : '<table role="presentation" cellpadding="0" cellspacing="0" border="0"><tr><td width="36" height="36" align="center" valign="middle" style="background:#ffffff;border-radius:9px;font-size:16px;font-weight:700;color:#0f6fa7;">W</td></tr></table>';
+        $logoHtml = '<img src="cid:'.MonitoringReportMail::INLINE_LOGO_FILENAME.'" width="92" alt="WiFire" style="display:block;width:92px;max-width:92px;height:auto;border:0;outline:none;text-decoration:none;">';
 
         // Stile SOLO inline, mai un blocco <style> (bug reale, 18/09/2026:
         // "0 colori e solo scritto, veramente brutto") - la maggior parte
@@ -376,23 +373,6 @@ class UpdateZabbixMonitoringReport
             .'</td></tr>'
             .'</table>',
         );
-    }
-
-    private function emailLogoDataUri(): string
-    {
-        $logoPath = public_path('images/wifire-logo.png');
-
-        if (! is_file($logoPath)) {
-            return '';
-        }
-
-        $logo = file_get_contents($logoPath);
-
-        if ($logo === false) {
-            return '';
-        }
-
-        return 'data:image/png;base64,'.base64_encode($logo);
     }
 
     /**
