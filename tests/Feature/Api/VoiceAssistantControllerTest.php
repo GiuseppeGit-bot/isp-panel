@@ -46,6 +46,20 @@ class VoiceAssistantControllerTest extends TestCase
             ->assertJsonPath('matches.0.sites.0.label', 'Sede Carinaro');
     }
 
+    public function test_finds_a_customer_when_speech_recognition_joins_or_pads_the_name(): void
+    {
+        $customer = Customer::factory()->create(['name' => 'DE VIVO S.R.L.']);
+        Customer::factory()->create(['name' => 'Rossi Costruzioni Spa']);
+
+        foreach (['Sono DEVIVO.', 'Ciao con De Vivo!', 'pronto, sono De Vivo'] as $spoken) {
+            $this->withToken('voice-token')
+                ->postJson(route('api.voice.find-customer'), ['name' => $spoken])
+                ->assertOk()
+                ->assertJsonPath('status', 'found')
+                ->assertJsonPath('matches.0.customer_id', $customer->id);
+        }
+    }
+
     public function test_finds_a_customer_from_the_name_of_a_contact(): void
     {
         $customer = Customer::factory()->create(['name' => 'Azienda Agricola Bianchi']);

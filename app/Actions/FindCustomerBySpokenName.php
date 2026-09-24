@@ -29,8 +29,12 @@ class FindCustomerBySpokenName
     private const NOISE_WORDS = [
         'srl', 'srls', 'spa', 'snc', 'sas', 'sapa', 'ss', 'scarl', 'soc', 'societa', 'ditta',
         'di', 'e', 'del', 'della', 'dei', 'il', 'la', 'lo', 'le', 'the', 'and',
-        'sono', 'mi', 'chiamo', 'buongiorno', 'buonasera', 'salve', 'parlo', 'della', 'dalla', 'azienda',
+        'sono', 'mi', 'chiamo', 'buongiorno', 'buonasera', 'salve', 'parlo', 'dalla', 'azienda',
+        'ciao', 'pronto', 'allora', 'con', 'da', 'per', 'sto', 'parlando', 'chiamando', 'sarei',
     ];
+
+    /** Forme societarie scritte anche con i puntini ("S.R.L.", "s.p.a.", "S. r. l."). */
+    private const LEGAL_FORMS_PATTERN = '/\b(s\.?\s?r\.?\s?l\.?s?|s\.?\s?p\.?\s?a\.?|s\.?\s?n\.?\s?c\.?|s\.?\s?a\.?\s?s\.?)(?=\W|$)/';
 
     /**
      * @return array{status: 'found'|'ambiguous'|'none', matches: list<array{customer: Customer, score: int}>}
@@ -109,7 +113,11 @@ class FindCustomerBySpokenName
 
     private function normalize(string $text): string
     {
-        $ascii = Str::of(Str::ascii($text))->lower()->replaceMatches('/[^a-z0-9 ]+/', ' ');
+        // Le forme societarie vanno tolte PRIMA di eliminare la punteggiatura,
+        // altrimenti "S.R.L." diventerebbe le tre parole "s r l".
+        $ascii = Str::of(Str::ascii($text))->lower()
+            ->replaceMatches(self::LEGAL_FORMS_PATTERN, ' ')
+            ->replaceMatches('/[^a-z0-9 ]+/', ' ');
 
         return $ascii
             ->explode(' ')
@@ -134,8 +142,19 @@ class FindCustomerBySpokenName
         $contained = count(array_diff($queryWords, $candidateWords)) === 0;
         $score = $contained && strlen($query) >= 4 ? 92 : 0;
 
+        // Il riconoscimento vocale spesso unisce o separa le parole
+        // ("devivo" / "de vivo"): si confronta anche senza spazi.
+        $compactQuery = str_replace(' ', '', $query);
+        $compactCandidate = str_replace(' ', '', $candidate);
+        if (strlen($compactQuery) >= 5 && str_contains($compactCandidate, $compactQuery)) {
+            $score = max($score, 90);
+        }
+
         similar_text($query, $candidate, $percent);
         $score = max($score, (int) round($percent));
+
+        similar_text($compactQuery, $compactCandidate, $compactPercent);
+        $score = max($score, (int) round($compactPercent));
 
         $distance = levenshtein(substr($query, 0, 255), substr($candidate, 0, 255));
         $longest = max(strlen($query), strlen($candidate));
