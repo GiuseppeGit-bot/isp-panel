@@ -179,15 +179,12 @@ class VoiceAssistantControllerTest extends TestCase
             ->assertJsonCount(0, 'matches');
     }
 
-    public function test_opens_an_informatica_ticket_for_a_general_internet_outage(): void
+    public function test_opens_the_ticket_with_the_fixed_values(): void
     {
         [$customer, $site] = $this->customerWithSite();
         $this->fakeZammad();
 
-        $this->withToken('voice-token')->postJson(route('api.voice.tickets'), $this->ticketPayload($customer, $site, [
-            'general_internet_outage' => true,
-            'duration_seconds' => 240,
-        ]))
+        $this->withToken('voice-token')->postJson(route('api.voice.tickets'), $this->ticketPayload($customer, $site))
             ->assertCreated()
             ->assertJsonPath('ticket_id', 501)
             ->assertJsonPath('ticket_number', '260501')
@@ -201,8 +198,8 @@ class VoiceAssistantControllerTest extends TestCase
             // Il contatto è quello che l'organizzazione ha già su Zammad.
             && $request['customer_id'] === 9
             && $request['organization_id'] === 42
-            && $request['wi_tipo_ticket'] === 'Informatica'
-            && $request['wi_tempo_presa_in_carico'] === 10
+            && $request['wi_tipo_ticket'] === 'Internet'
+            && $request['wi_modalita_intervento'] === 'Remoto'
             && $request['article']['attachments'][0]['mime-type'] === 'text/plain'
             && base64_decode($request['article']['attachments'][0]['data']) === "CLIENTE: ciao\nASSISTENTE: buongiorno");
     }
@@ -260,19 +257,20 @@ class VoiceAssistantControllerTest extends TestCase
             ->assertCreated();
     }
 
-    public function test_pickup_time_uses_the_real_minutes_when_over_ten_and_type_falls_back_to_generica(): void
+    public function test_type_and_mode_are_always_internet_and_remote_and_the_pickup_time_is_not_sent(): void
     {
         [$customer, $site] = $this->customerWithSite();
         $this->fakeZammad();
 
+        // Anche per un problema che non è un guasto internet generale.
         $this->withToken('voice-token')->postJson(route('api.voice.tickets'), $this->ticketPayload($customer, $site, [
             'general_internet_outage' => false,
-            'duration_seconds' => 12 * 60 + 5,
         ]))->assertCreated();
 
         Http::assertSent(fn ($request): bool => $request->url() === 'https://zammad.example/api/v1/tickets'
-            && $request['wi_tipo_ticket'] === 'Generica'
-            && $request['wi_tempo_presa_in_carico'] === 13);
+            && $request['wi_tipo_ticket'] === 'Internet'
+            && $request['wi_modalita_intervento'] === 'Remoto'
+            && ! array_key_exists('wi_tempo_presa_in_carico', $request->data()));
     }
 
     public function test_ticket_is_still_created_with_warnings_when_zammad_fields_are_not_found(): void
@@ -282,7 +280,7 @@ class VoiceAssistantControllerTest extends TestCase
 
         $this->withToken('voice-token')->postJson(route('api.voice.tickets'), $this->ticketPayload($customer, $site))
             ->assertCreated()
-            ->assertJsonPath('warnings', ['owner_not_found', 'ticket_type_field_not_found', 'pickup_time_field_not_found']);
+            ->assertJsonPath('warnings', ['owner_not_found', 'ticket_type_field_not_found', 'intervention_mode_field_not_found']);
     }
 
     public function test_warns_when_the_ticket_does_not_come_out_with_the_organization(): void
@@ -364,7 +362,6 @@ class VoiceAssistantControllerTest extends TestCase
             'customer_site_id' => $site->id,
             'summary' => 'Il cliente non riesce a navigare da stamattina.',
             'transcript' => "CLIENTE: ciao\nASSISTENTE: buongiorno",
-            'duration_seconds' => 120,
             'general_internet_outage' => true,
         ], $overrides);
     }
@@ -394,6 +391,7 @@ class VoiceAssistantControllerTest extends TestCase
 
         $fakes['zammad.example/api/v1/object_manager_attributes'] = Http::response($withFields ? [
             ['object' => 'Ticket', 'name' => 'wi_tipo_ticket', 'display' => 'Tipo ticket'],
+            ['object' => 'Ticket', 'name' => 'wi_modalita_intervento', 'display' => 'Modalità intervento'],
             ['object' => 'Ticket', 'name' => 'wi_tempo_presa_in_carico', 'display' => 'Tempo presa in carico'],
             ['object' => 'Organization', 'name' => 'wi_danea_code', 'display' => 'Codice Danea'],
         ] : []);

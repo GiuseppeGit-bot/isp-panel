@@ -27,7 +27,6 @@ class StoreVoiceTicketRequest extends FormRequest
             ],
             'summary' => ['required', 'string', 'max:5000'],
             'transcript' => ['required', 'string', 'max:100000'],
-            'duration_seconds' => ['required', 'integer', 'min:0', 'max:86400'],
             'general_internet_outage' => ['required', 'boolean'],
         ];
     }

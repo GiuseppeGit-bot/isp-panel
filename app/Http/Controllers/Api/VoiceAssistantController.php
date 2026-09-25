@@ -69,7 +69,6 @@ class VoiceAssistantController extends Controller
             $site,
             $request->string('summary')->toString(),
             $request->string('transcript')->toString(),
-            $request->integer('duration_seconds'),
             $request->boolean('general_internet_outage'),
         );
 

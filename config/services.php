@@ -60,9 +60,9 @@ return [
 
     // Assistente vocale AI (GUI-CHIAMATE): token bearer statico per gli
     // endpoint /api/voice/*, più i valori fissi con cui apre i ticket
-    // Zammad. I nomi interni dei campi personalizzati (tipo ticket, tempo
-    // presa in carico) e l'utente proprietario si possono forzare da env;
-    // se vuoti vengono cercati via API Zammad per etichetta/nome.
+    // Zammad. I nomi interni dei campi personalizzati (tipo ticket, modalità
+    // intervento) e l'utente proprietario si possono forzare da env; se
+    // vuoti vengono cercati via API Zammad per etichetta/nome.
     'voice_ai' => [
         'token' => env('VOICE_AI_TOKEN'),
         'zammad_group' => env('VOICE_AI_ZAMMAD_GROUP', 'Operatori'),
@@ -70,10 +70,9 @@ return [
         'zammad_owner_id' => env('VOICE_AI_ZAMMAD_OWNER_ID'),
         'zammad_priority' => env('VOICE_AI_ZAMMAD_PRIORITY', '2 normal'),
         'zammad_type_field' => env('VOICE_AI_ZAMMAD_TYPE_FIELD'),
-        'zammad_pickup_time_field' => env('VOICE_AI_ZAMMAD_PICKUP_TIME_FIELD'),
-        'general_outage_type' => env('VOICE_AI_TYPE_GENERAL_OUTAGE', 'Informatica'),
-        'default_type' => env('VOICE_AI_TYPE_DEFAULT', 'Generica'),
-        'min_pickup_minutes' => 10,
+        'ticket_type' => env('VOICE_AI_TICKET_TYPE', 'Internet'),
+        'zammad_mode_field' => env('VOICE_AI_ZAMMAD_MODE_FIELD'),
+        'intervention_mode' => env('VOICE_AI_INTERVENTION_MODE', 'Remoto'),
     ],
 
     'relay' => [

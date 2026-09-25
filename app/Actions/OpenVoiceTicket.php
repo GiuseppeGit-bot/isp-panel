@@ -10,9 +10,8 @@ use Throwable;
 
 /**
  * Apre su Zammad il ticket generato da una telefonata dell'assistente
- * vocale: gruppo, proprietario, priorità e stato fissi (da config), tipo
- * "Informatica" se è un guasto internet generale, tempo di presa in carico =
- * durata della chiamata con un minimo di 10 minuti, e la trascrizione
+ * vocale: gruppo, proprietario, priorità, stato, tipo ticket ("Internet") e
+ * modalità intervento ("Remoto") fissi (da config), e la trascrizione
  * allegata come file di testo.
  *
  * Non crea mai clienti o organizzazioni nuovi su Zammad: il ticket viene
@@ -30,7 +29,6 @@ class OpenVoiceTicket
         ?CustomerSite $site,
         string $summary,
         string $transcript,
-        int $durationSeconds,
         bool $isGeneralInternetOutage,
     ): array {
         if (! $this->zammad->isConfigured()) {
@@ -51,7 +49,6 @@ class OpenVoiceTicket
 
         $warnings = [];
         $config = config('services.voice_ai');
-        $minutes = max((int) $config['min_pickup_minutes'], (int) ceil($durationSeconds / 60));
 
         $payload = [
             'title' => $this->title($customer, $site, $isGeneralInternetOutage),
@@ -84,16 +81,16 @@ class OpenVoiceTicket
 
         $typeField = $config['zammad_type_field'] ?: $this->zammad->ticketAttributeName('Tipo ticket');
         if ($typeField !== null) {
-            $payload[$typeField] = $isGeneralInternetOutage ? $config['general_outage_type'] : $config['default_type'];
+            $payload[$typeField] = $config['ticket_type'];
         } else {
             $warnings[] = 'ticket_type_field_not_found';
         }
 
-        $pickupField = $config['zammad_pickup_time_field'] ?: $this->zammad->ticketAttributeName('Tempo presa in carico');
-        if ($pickupField !== null) {
-            $payload[$pickupField] = $minutes;
+        $modeField = $config['zammad_mode_field'] ?: $this->zammad->ticketAttributeName('Modalità intervento');
+        if ($modeField !== null) {
+            $payload[$modeField] = $config['intervention_mode'];
         } else {
-            $warnings[] = 'pickup_time_field_not_found';
+            $warnings[] = 'intervention_mode_field_not_found';
         }
 
         try {
