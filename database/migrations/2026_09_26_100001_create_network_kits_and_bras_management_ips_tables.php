@@ -26,7 +26,7 @@ return new class extends Migration
             $table->boolean('is_primary')->default(false);
             $table->timestamps();
 
-            $table->unique(['network_access_server_id', 'management_ip']);
+            $table->unique(['network_access_server_id', 'management_ip'], 'bras_mgmt_ips_nas_ip_unique');
         });
 
         Schema::table('ip_subnets', function (Blueprint $table): void {

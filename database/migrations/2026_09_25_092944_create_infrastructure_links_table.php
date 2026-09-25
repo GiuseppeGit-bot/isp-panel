@@ -26,7 +26,7 @@ return new class extends Migration
             $table->text('notes')->nullable();
             $table->timestamps();
 
-            $table->unique(['source_pop_id', 'destination_pop_id', 'name']);
+            $table->unique(['source_pop_id', 'destination_pop_id', 'name'], 'infra_links_pops_name_unique');
         });
     }
 
