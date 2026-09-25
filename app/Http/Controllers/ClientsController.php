@@ -22,11 +22,18 @@ class ClientsController extends Controller
     {
         $validated = $request->validate([
             'q' => ['nullable', 'string', 'max:100'],
+            'sort' => ['nullable', 'in:name,danea_code,wo'],
+            'dir' => ['nullable', 'in:asc,desc'],
         ]);
+        $sort = $validated['sort'] ?? 'name';
+        $direction = $validated['dir'] ?? 'asc';
         $search = trim((string) ($validated['q'] ?? ''));
 
         $customers = Customer::query()
-            ->withCount('sites')
+            ->withCount([
+                'sites',
+                'workOrders as open_work_orders_count' => fn (Builder $query) => $query->whereIn('work_orders.status', ['scheduled', 'in_progress']),
+            ])
             ->with([
                 'sites' => fn ($query) => $query->orderBy('site_type')->orderBy('name'),
                 'sites.assignments.servicePlan:id,name',
@@ -51,13 +58,17 @@ class ClientsController extends Controller
                         });
                 });
             })
-            ->orderBy('name')
+            ->when($sort === 'wo', fn (Builder $query) => $query->orderBy('open_work_orders_count', $direction))
+            ->when($sort === 'danea_code', fn (Builder $query) => $query->orderBy('danea_code', $direction))
+            ->orderBy('name', $sort === 'name' ? $direction : 'asc')
             ->paginate(10)
             ->withQueryString();
 
         return view('clients.index', [
             'customers' => $customers,
             'search' => $search,
+            'sort' => $sort,
+            'direction' => $direction,
         ]);
     }
 

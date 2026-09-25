@@ -6,6 +6,7 @@ use Database\Factories\CustomerFactory;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\Relations\HasManyThrough;
 use Illuminate\Database\Eloquent\Relations\HasOne;
 use Illuminate\Support\Carbon;
 
@@ -53,6 +54,11 @@ class Customer extends Model
     public function sites(): HasMany
     {
         return $this->hasMany(CustomerSite::class);
+    }
+
+    public function workOrders(): HasManyThrough
+    {
+        return $this->hasManyThrough(WorkOrder::class, CustomerSite::class);
     }
 
     /**

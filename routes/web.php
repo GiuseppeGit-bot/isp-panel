@@ -9,6 +9,7 @@ use App\Http\Controllers\Auth\MapController;
 use App\Http\Controllers\ClientsController;
 use App\Http\Controllers\ContractController;
 use App\Http\Controllers\CustomerFolderController;
+use App\Http\Controllers\CustomerSiteController;
 use App\Http\Controllers\CustomerSiteDiagnosticsController;
 use App\Http\Controllers\CustomerSiteServiceController;
 use App\Http\Controllers\CustomerSiteUcmController;
@@ -189,6 +190,12 @@ Route::middleware(['auth', 'verified'])->group(function () {
     Route::get('/clients/{customer}', [ClientsController::class, 'show'])
         ->middleware('permission:clients.view')
         ->name('clients.show');
+
+    Route::middleware('permission:clients.edit')->scopeBindings()->group(function () {
+        Route::post('/clients/{customer}/sites', [CustomerSiteController::class, 'store'])->name('clients.sites.store');
+        Route::put('/clients/{customer}/sites/{site}', [CustomerSiteController::class, 'update'])->name('clients.sites.update');
+        Route::delete('/clients/{customer}/sites/{site}', [CustomerSiteController::class, 'destroy'])->name('clients.sites.destroy');
+    });
 
     Route::prefix('/clients/{customer}/sites/{site}/services')->name('customer-services.')->scopeBindings()->group(function () {
         Route::get('/', [CustomerSiteServiceController::class, 'index'])->middleware('permission:services.view')->name('index');

@@ -116,6 +116,15 @@ class CustomerSite extends Model
         return $address !== '' ? $address : null;
     }
 
+    /**
+     * Sede inserita a mano: senza chiave Danea. La sincronizzazione Danea
+     * lavora esclusivamente sulle sedi con danea_site_key valorizzata.
+     */
+    public function isManual(): bool
+    {
+        return $this->danea_site_key === null;
+    }
+
     public function customer(): BelongsTo
     {
         return $this->belongsTo(Customer::class);

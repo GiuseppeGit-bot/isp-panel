@@ -170,14 +170,23 @@
 
         {{-- Tab "Anagrafica & sedi", sotto-sezione 1: Sedi e servizi --}}
         <div
-            data-tour="client-sites"
+            id="sedi" data-tour="client-sites"
             x-show="tab === 'profile'"
             x-transition:enter="transition ease-spring duration-250"
             x-transition:enter-start="opacity-0 translate-y-2"
             x-transition:enter-end="opacity-100 translate-y-0"
             class="space-y-4"
         >
-            <h3 class="text-sm font-semibold text-ink-900">Sedi e servizi</h3>
+            <div class="flex items-center justify-between">
+                <h3 class="text-sm font-semibold text-ink-900">Sedi e servizi</h3>
+                @can('clients.edit')
+                    <button type="button" @click="$dispatch('open-modal', 'new-site')" class="inline-flex items-center gap-1.5 rounded-lg bg-brand-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-brand-500">
+                        <x-icon name="plus" class="h-3.5 w-3.5" />
+                        Aggiungi sede
+                    </button>
+                @endcan
+            </div>
+            @if ($errors->has('site'))<div class="rounded-xl border border-critical-200 bg-critical-50 px-4 py-3 text-sm text-critical-700">{{ $errors->first('site') }}</div>@endif
             @forelse ($customer->sites as $site)
                 <div class="overflow-hidden rounded-2xl border border-ink-100 bg-white shadow-sm shadow-ink-900/5">
                     <div class="flex flex-wrap items-center justify-between gap-3 border-b border-ink-100 bg-ink-50/50 px-5 py-3.5">
@@ -190,6 +199,13 @@
                             <span class="text-xs text-ink-500">
                                 {{ collect([$site->address, $site->city, $site->province])->filter()->implode(', ') ?: '-' }}
                             </span>
+                            @if ($site->isManual())
+                                <span class="wf-badge bg-violet-50 text-violet-700">Manuale</span>
+                                @can('clients.edit')
+                                    <button type="button" @click="$dispatch('open-modal', 'edit-site-{{ $site->id }}')" class="text-xs font-medium text-brand-600 hover:underline">Modifica</button>
+                                    <form method="POST" action="{{ route('clients.sites.destroy', [$customer, $site]) }}" onsubmit="return confirm('Eliminare la sede?')" class="inline">@csrf @method('DELETE')<button class="text-xs font-medium text-critical-600 hover:underline">Elimina</button></form>
+                                @endcan
+                            @endif
                         </div>
                         <div class="flex items-center gap-3">
                             @can('services.view')
@@ -256,6 +272,14 @@
         </div>
 
         @can('clients.edit')
+            <x-modal name="new-site" max-width="lg">
+                @include('clients._site_form', ['action' => route('clients.sites.store', $customer), 'site' => null])
+            </x-modal>
+            @foreach ($customer->sites->filter->isManual() as $manualSite)
+                <x-modal name="edit-site-{{ $manualSite->id }}" max-width="lg">
+                    @include('clients._site_form', ['action' => route('clients.sites.update', [$customer, $manualSite]), 'site' => $manualSite])
+                </x-modal>
+            @endforeach
             @foreach ($customer->sites as $site)
                 <x-modal name="site-diagnostics-{{ $site->id }}" max-width="lg">
                     <form method="POST" action="{{ route('clients.sites.diagnostics.update', [$customer, $site]) }}">

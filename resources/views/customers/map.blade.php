@@ -90,7 +90,7 @@
                 <label class="relative min-w-0 flex-1 rounded-xl bg-white shadow-lg shadow-ink-900/10">
                     <span class="sr-only">Cerca cliente, codice, sede o indirizzo</span>
                     <x-icon name="search" class="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-ink-400" />
-                    <input id="mapSearch" type="search" placeholder="Cerca cliente, codice, sede o indirizzo" class="w-full rounded-xl border-0 bg-transparent py-2.5 pl-9 pr-3 text-sm text-ink-800 outline-none ring-1 ring-ink-200 placeholder:text-ink-400 focus:ring-2 focus:ring-brand-400">
+                    <input id="mapSearch" type="search" value="{{ request('q') }}" placeholder="Cerca cliente, codice, sede o indirizzo" class="w-full rounded-xl border-0 bg-transparent py-2.5 pl-9 pr-3 text-sm text-ink-800 outline-none ring-1 ring-ink-200 placeholder:text-ink-400 focus:ring-2 focus:ring-brand-400">
                 </label>
 
                 <label class="rounded-xl bg-white shadow-lg shadow-ink-900/10">
