@@ -246,7 +246,7 @@
                 workorders: (p) => `<div class="min-w-56"><p class="font-mono text-xs font-semibold text-amber-700">${escapeHtml(p.code)}</p><p class="font-semibold text-slate-900">${escapeHtml(p.title)}</p>
                     <p class="mt-1 text-xs text-slate-500">${escapeHtml(p.customer_name)} · ${escapeHtml(p.site_name)}</p>${row('Tecnico', p.technician)}
                     <div class="mt-3 flex flex-wrap gap-2">${link(p.work_order_url, 'Apri workorder', true)}${link(p.client_url, 'Apri scheda')}</div></div>`,
-                pops: (p) => `<div class="min-w-52"><p class="font-semibold text-violet-800">${escapeHtml(p.code)} · ${escapeHtml(p.name)}</p><p class="text-xs text-slate-500">${escapeHtml(p.address)}</p>${row('Stato', p.status)}${row('POP', p.pops)}</div>`,
+                pops: (p) => `<div class="min-w-52"><p class="font-semibold text-violet-800">${escapeHtml(p.name)}</p><p class="text-xs text-slate-500">${escapeHtml(p.address)}</p>${row('Stato', p.status)}${row('Apparati', p.pops)}</div>`,
                 bras: (p) => `<div class="min-w-52"><p class="font-semibold text-blue-800">${escapeHtml(p.name)}</p>${row('POP', p.pop)}${row('Stato', p.status)}${row('IP gestione', p.management_ip)}</div>`,
             };
 

@@ -11,20 +11,15 @@ use Illuminate\Database\Eloquent\Factories\Factory;
  */
 class InfrastructureRackFactory extends Factory
 {
-    /**
-     * Define the model's default state.
-     *
-     * @return array<string, mixed>
-     */
+    protected $model = InfrastructureRack::class;
+
     public function definition(): array
     {
         return [
-            'infrastructure_pop_id' => InfrastructurePop::factory(),
-            'name' => 'Rack '.fake()->bothify('??-##'),
-            'units_total' => 42,
-            'units_used' => fake()->numberBetween(0, 42),
+            'infra_pop_id' => InfrastructurePop::factory(),
+            'name' => 'Rack '.fake()->unique()->bothify('??-###'),
+            'rack_units' => 42,
             'status' => 'active',
-            'notes' => null,
         ];
     }
 }

@@ -13,6 +13,8 @@ use App\Models\IpSubnet;
 use App\Models\SiteAssignment;
 use App\Services\IpAssignmentService;
 use Illuminate\Http\RedirectResponse;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\ValidationException;
 use Illuminate\View\View;
 
 class IpInventoryController extends Controller
@@ -76,5 +78,80 @@ class IpInventoryController extends Controller
         $service->release($ipAssignment);
 
         return to_route('ip-inventory.index')->with('success', 'Assegnazione IP rilasciata.');
+    }
+
+    public function updateBlock(StoreIpBlockRequest $request, IpBlock $block): RedirectResponse
+    {
+        $data = $request->validated();
+        if ($data['cidr'] !== $block->cidr) {
+            $outside = $block->subnets()->pluck('cidr')->reject(fn (string $cidr) => $this->cidrContains($data['cidr'], $cidr));
+            if ($outside->isNotEmpty()) {
+                throw ValidationException::withMessages(['cidr' => 'Il nuovo blocco non contiene più le subnet: '.$outside->implode(', ').'.']);
+            }
+        }
+        $block->update($data);
+
+        return to_route('ip-inventory.index')->with('status', 'Blocco IP aggiornato.');
+    }
+
+    public function destroyBlock(IpBlock $block): RedirectResponse
+    {
+        if ($block->subnets()->exists()) {
+            throw ValidationException::withMessages(['ipam' => "Il blocco {$block->name} contiene ancora delle subnet: eliminale prima."]);
+        }
+        $block->delete();
+
+        return to_route('ip-inventory.index')->with('status', 'Blocco IP eliminato.');
+    }
+
+    public function updateSubnet(StoreIpSubnetRequest $request, IpSubnet $subnet): RedirectResponse
+    {
+        $data = $request->validated();
+        if ($data['cidr'] !== $subnet->cidr) {
+            $outside = $subnet->addresses()->pluck('address')->reject(fn (string $address) => $this->cidrContains($data['cidr'], $address.'/32'));
+            if ($outside->isNotEmpty()) {
+                throw ValidationException::withMessages(['cidr' => 'La nuova subnet non contiene più gli indirizzi: '.$outside->take(5)->implode(', ').'.']);
+            }
+        }
+        $subnet->update($data);
+
+        return to_route('ip-inventory.index')->with('status', 'Subnet aggiornata.');
+    }
+
+    public function destroySubnet(IpSubnet $subnet): RedirectResponse
+    {
+        DB::transaction(function () use ($subnet): void {
+            $subnet = IpSubnet::query()->lockForUpdate()->findOrFail($subnet->id);
+            $busy = $subnet->addresses()->where(fn ($q) => $q->where('status', '!=', 'free')->orWhereHas('activeAssignment'))->count();
+            if ($busy > 0) {
+                throw ValidationException::withMessages(['ipam' => "La subnet {$subnet->cidr} ha {$busy} indirizzi assegnati o riservati: liberali prima di eliminarla."]);
+            }
+            $subnet->delete();
+        });
+
+        return to_route('ip-inventory.index')->with('status', 'Subnet eliminata.');
+    }
+
+    public function destroyAddress(IpAddress $address): RedirectResponse
+    {
+        if ($address->status !== 'free' || $address->activeAssignment()->exists()) {
+            throw ValidationException::withMessages(['ipam' => "L'indirizzo {$address->address} non è libero: rilascialo prima di eliminarlo."]);
+        }
+        $address->delete();
+
+        return to_route('ip-inventory.index')->with('status', 'Indirizzo IP eliminato.');
+    }
+
+    /** True se `$inner` (IP o CIDR) sta interamente dentro la rete `$outer`. */
+    private function cidrContains(string $outer, string $inner): bool
+    {
+        [$outerAddress, $outerPrefix] = array_pad(explode('/', $outer, 2), 2, 32);
+        [$innerAddress, $innerPrefix] = array_pad(explode('/', $inner, 2), 2, 32);
+        if ((int) $innerPrefix < (int) $outerPrefix) {
+            return false;
+        }
+        $mask = (int) $outerPrefix === 0 ? 0 : (~0 << (32 - (int) $outerPrefix)) & 0xFFFFFFFF;
+
+        return (ip2long($outerAddress) & $mask) === (ip2long($innerAddress) & $mask);
     }
 }

@@ -6,6 +6,9 @@
 @php($button = 'inline-flex rounded-xl bg-gradient-to-br from-brand-500 to-brand-600 px-4 py-2.5 text-sm font-semibold text-white shadow-lg shadow-brand-500/30')
 
 @section('content')
+    @if ($errors->any())
+        <div class="mb-5 rounded-xl border border-critical-200 bg-critical-50 px-4 py-3 text-sm text-critical-700">{{ $errors->first() }}</div>
+    @endif
     <div class="mb-6">
         <h2 class="text-xl font-semibold text-ink-900">IP pubblici / subnet</h2>
         <p class="mt-1 text-sm text-ink-500">Inventario IPv4 di blocchi, subnet e indirizzi.</p>
@@ -34,9 +37,25 @@
             @endcan
 
             @forelse ($blocks as $block)
-                <div class="mb-2 flex justify-between rounded-xl bg-ink-50 px-4 py-3 text-sm">
-                    <span>{{ $block->name }} · {{ $block->cidr }}</span>
-                    <span>{{ $block->subnets_count }} subnet</span>
+                <div x-data="{ edit: false }" class="mb-2 rounded-xl bg-ink-50 px-4 py-3 text-sm">
+                    <div class="flex items-center justify-between gap-3">
+                        <span>{{ $block->name }} · {{ $block->cidr }} · {{ $block->type }}</span>
+                        <span class="flex items-center gap-2">{{ $block->subnets_count }} subnet
+                            @can('ip_inventory.edit')
+                                <button type="button" @click="edit = !edit" title="Modifica" aria-label="Modifica" class="inline-flex h-8 w-8 items-center justify-center rounded-lg bg-blue-500 text-white"><x-icon name="edit" class="h-4 w-4" /></button>
+                                <form method="POST" action="{{ route('ip-inventory.blocks.destroy', $block) }}" onsubmit="return confirm('Eliminare il blocco?')">@csrf @method('DELETE')<button title="Elimina" aria-label="Elimina" class="inline-flex h-8 w-8 items-center justify-center rounded-lg bg-critical-500 text-white"><x-icon name="x" class="h-4 w-4" /></button></form>
+                            @endcan
+                        </span>
+                    </div>
+                    @can('ip_inventory.edit')
+                        <form x-show="edit" x-cloak method="POST" action="{{ route('ip-inventory.blocks.update', $block) }}" class="mt-3 grid gap-3 md:grid-cols-4">
+                            @csrf @method('PUT')
+                            <input name="name" value="{{ $block->name }}" required class="{{ $control }}">
+                            <input name="cidr" value="{{ $block->cidr }}" required class="{{ $control }}">
+                            <select name="type" class="{{ $control }}">@foreach (['public' => 'Pubblico', 'cgnat' => 'CGNAT', 'private' => 'Privato'] as $value => $label)<option value="{{ $value }}" @selected($block->type === $value)>{{ $label }}</option>@endforeach</select>
+                            <button class="{{ $button }}">Salva</button>
+                        </form>
+                    @endcan
                 </div>
             @empty
                 <p class="text-sm text-ink-400">Nessun blocco registrato.</p>
@@ -67,9 +86,26 @@
             @endcan
 
             @forelse ($subnets as $subnet)
-                <div class="mb-2 flex justify-between rounded-xl bg-ink-50 px-4 py-3 text-sm">
-                    <span>{{ $subnet->cidr }} · {{ $subnet->block->name }}</span>
-                    <span>{{ $subnet->addresses_count }} IP</span>
+                <div x-data="{ edit: false }" class="mb-2 rounded-xl bg-ink-50 px-4 py-3 text-sm">
+                    <div class="flex items-center justify-between gap-3">
+                        <span>{{ $subnet->cidr }} · {{ $subnet->block->name }}@if ($subnet->vlan_id) · VLAN {{ $subnet->vlan_id }}@endif</span>
+                        <span class="flex items-center gap-2">{{ $subnet->addresses_count }} IP
+                            @can('ip_inventory.edit')
+                                <button type="button" @click="edit = !edit" title="Modifica" aria-label="Modifica" class="inline-flex h-8 w-8 items-center justify-center rounded-lg bg-blue-500 text-white"><x-icon name="edit" class="h-4 w-4" /></button>
+                                <form method="POST" action="{{ route('ip-inventory.subnets.destroy', $subnet) }}" onsubmit="return confirm('Eliminare la subnet?')">@csrf @method('DELETE')<button title="Elimina" aria-label="Elimina" class="inline-flex h-8 w-8 items-center justify-center rounded-lg bg-critical-500 text-white"><x-icon name="x" class="h-4 w-4" /></button></form>
+                            @endcan
+                        </span>
+                    </div>
+                    @can('ip_inventory.edit')
+                        <form x-show="edit" x-cloak method="POST" action="{{ route('ip-inventory.subnets.update', $subnet) }}" class="mt-3 grid gap-3 md:grid-cols-5">
+                            @csrf @method('PUT')
+                            <select name="ip_block_id" required class="{{ $control }}">@foreach ($blockOptions as $option)<option value="{{ $option->id }}" @selected($option->id === $subnet->ip_block_id)>{{ $option->cidr }}</option>@endforeach</select>
+                            <input name="cidr" value="{{ $subnet->cidr }}" required class="{{ $control }}">
+                            <input name="gateway" value="{{ $subnet->gateway }}" placeholder="Gateway" class="{{ $control }}">
+                            <input name="vlan_id" type="number" value="{{ $subnet->vlan_id }}" placeholder="VLAN" class="{{ $control }}">
+                            <button class="{{ $button }}">Salva</button>
+                        </form>
+                    @endcan
                 </div>
             @empty
                 <p class="text-sm text-ink-400">Nessuna subnet registrata.</p>
@@ -112,6 +148,11 @@
                 <div class="mb-2 flex justify-between rounded-xl bg-ink-50 px-4 py-3 text-sm">
                     <span class="font-mono">{{ $address->address }} · {{ $address->subnet->cidr }}</span>
                     <span>{{ $address->type }} · {{ $address->status }}</span>
+                    @if ($address->status === 'free')
+                        @can('ip_inventory.edit')
+                            <form method="POST" action="{{ route('ip-inventory.addresses.destroy', $address) }}" onsubmit="return confirm('Eliminare l\'indirizzo?')">@csrf @method('DELETE')<button title="Elimina" aria-label="Elimina" class="inline-flex h-8 w-8 items-center justify-center rounded-lg bg-critical-500 text-white"><x-icon name="x" class="h-4 w-4" /></button></form>
+                        @endcan
+                    @endif
                     @can('ipam.assign')
                         @if ($address->status === 'free')
                             <form method="POST" action="{{ route('ip-inventory.addresses.assign', $address) }}" class="flex gap-2">@csrf<select name="site_assignment_id" required class="{{ $control }}"><option value="">Servizio</option>@foreach ($assignableServices as $service)<option value="{{ $service->id }}">#{{ $service->id }} {{ $service->label }} — {{ $service->site->name }}</option>@endforeach</select><input type="hidden" name="connection_type" value="static_ip"><button class="{{ $button }}">Assegna</button></form>

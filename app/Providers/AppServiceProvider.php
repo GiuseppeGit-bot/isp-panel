@@ -2,11 +2,13 @@
 
 namespace App\Providers;
 
+use App\Contracts\NetworkDeviceProbe;
 use App\Models\Customer;
 use App\Models\CustomerSite;
 use App\Models\User;
 use App\Observers\CustomerObserver;
 use App\Observers\CustomerSiteObserver;
+use App\Services\Network\RouterosApiProbe;
 use Illuminate\Database\Connection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
@@ -17,6 +19,7 @@ class AppServiceProvider extends ServiceProvider
 {
     public function register(): void
     {
+        $this->app->bind(NetworkDeviceProbe::class, RouterosApiProbe::class);
         //
     }
 

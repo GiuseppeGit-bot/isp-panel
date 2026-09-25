@@ -3,29 +3,27 @@
 namespace Database\Factories;
 
 use App\Models\InfrastructureNode;
+use App\Models\InfrastructurePop;
 use Illuminate\Database\Eloquent\Factories\Factory;
+use Illuminate\Support\Str;
 
 /**
  * @extends Factory<InfrastructureNode>
  */
 class InfrastructureNodeFactory extends Factory
 {
-    /**
-     * Define the model's default state.
-     *
-     * @return array<string, mixed>
-     */
+    protected $model = InfrastructureNode::class;
+
     public function definition(): array
     {
+        $name = 'Apparato '.fake()->unique()->bothify('??-####');
+
         return [
-            'code' => strtoupper(fake()->unique()->bothify('NODO-###')),
-            'name' => 'Nodo '.fake()->city(),
-            'address' => fake()->streetAddress(),
-            'city' => fake()->city(),
-            'latitude' => fake()->latitude(36, 47),
-            'longitude' => fake()->longitude(7, 19),
+            'name' => $name,
+            'slug' => Str::slug($name),
+            'node_type' => 'router',
+            'infra_pop_id' => InfrastructurePop::factory(),
             'status' => 'active',
-            'notes' => null,
         ];
     }
 }

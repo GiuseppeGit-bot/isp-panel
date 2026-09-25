@@ -16,11 +16,11 @@ class InfrastructureNodePortFactory extends Factory
     public function definition(): array
     {
         return [
-            'infrastructure_node_id' => InfrastructureNode::factory(),
-            'name' => 'eth'.fake()->unique()->numberBetween(1, 99999),
+            'infra_node_id' => InfrastructureNode::factory(),
+            'name' => 'eth'.fake()->unique()->numberBetween(1, 999999),
             'port_type' => 'sfp_plus',
-            'speed_mbps' => 10000,
-            'status' => 'enabled',
+            'status' => 'available',
+            'speed' => '10 Gbps',
         ];
     }
 }

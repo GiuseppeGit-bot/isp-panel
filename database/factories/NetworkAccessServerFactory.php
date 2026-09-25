@@ -16,8 +16,10 @@ class NetworkAccessServerFactory extends Factory
     public function definition(): array
     {
         return [
-            'infrastructure_pop_id' => InfrastructurePop::factory(),
-            'name' => 'BRAS-'.fake()->unique()->numerify('####'),
+            'infra_pop_id' => InfrastructurePop::factory(),
+            'code' => 'BRAS-'.fake()->unique()->numerify('####'),
+            'name' => 'BRAS '.fake()->unique()->numerify('####'),
+            'device_type' => 'mikrotik',
             'status' => 'active',
         ];
     }

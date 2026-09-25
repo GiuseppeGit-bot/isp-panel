@@ -11,32 +11,42 @@ use App\Models\InfrastructureUplink;
 use App\Models\IpAssignment;
 use App\Models\NetworkAccessServer;
 use App\Support\Network\TopologyLinkData;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 
 /**
  * Garantisce che ogni modifica alla topologia fisica lasci la rete coerente:
- * porte non condivise, endpoint compatibili, nessun duplicato e nessuna
+ * porte non condivise, estremità compatibili, nessun duplicato e nessuna
  * cancellazione che lasci orfani apparati o collegamenti. Le operazioni
- * mutanti girano in transazione con lock sulle righe coinvolte.
+ * mutanti girano in transazione con lock sulle righe coinvolte, e lo stato
+ * delle porte (libera/usata) è mantenuto qui, non a mano.
  */
 class NetworkTopologyIntegrityService
 {
-    /** Tipo di mezzo => tipi di porta che lo possono terminare. */
-    private const MEDIUM_PORTS = [
-        'fiber' => ['sfp', 'sfp_plus', 'qsfp'],
-        'ethernet' => ['ethernet', 'sfp', 'sfp_plus'],
-        'radio' => ['radio'],
+    /** Tipo di link => tipi di porta che lo possono terminare (null = qualunque). */
+    private const LINK_PORTS = [
+        'fiber' => ['sfp', 'sfp_plus', 'qsfp', 'pon', 'uplink', 'other'],
+        'pon' => ['pon', 'sfp', 'sfp_plus', 'uplink', 'other'],
+        'xgspon' => ['pon', 'sfp', 'sfp_plus', 'uplink', 'other'],
+        'ethernet' => ['ethernet', 'sfp', 'sfp_plus', 'uplink', 'management', 'other'],
+        'radio' => ['ethernet', 'uplink', 'other'],
+        'wireless_ptp' => ['ethernet', 'uplink', 'other'],
+        'wireless_ptmp' => ['ethernet', 'uplink', 'other'],
     ];
+
+    private const BLOCKING_PORT_STATUSES = ['disabled', 'fault'];
 
     public function createLink(TopologyLinkData $data): InfrastructureLink
     {
         return DB::transaction(function () use ($data): InfrastructureLink {
             $this->lockPorts($data);
-            $this->assertLinkValid($data, null);
+            $resolved = $this->validatedEndpoints($data, null);
+            $link = InfrastructureLink::query()->create([...$data->attributes, ...$resolved, 'link_type' => $data->linkType]);
+            $this->markPorts($link, 'used');
 
-            return InfrastructureLink::query()->create($data->toAttributes());
+            return $link;
         });
     }
 
@@ -45,8 +55,11 @@ class NetworkTopologyIntegrityService
         return DB::transaction(function () use ($link, $data): InfrastructureLink {
             $link = InfrastructureLink::query()->lockForUpdate()->findOrFail($link->id);
             $this->lockPorts($data);
-            $this->assertLinkValid($data, $link);
-            $link->update($data->toAttributes());
+            $resolved = $this->validatedEndpoints($data, $link);
+            $previousPorts = array_filter([$link->source_port_id, $link->target_port_id]);
+            $link->update([...$data->attributes, ...$resolved, 'link_type' => $data->linkType]);
+            InfrastructureNodePort::query()->whereIn('id', $previousPorts)->where('status', 'used')->update(['status' => 'available']);
+            $this->markPorts($link, 'used');
 
             return $link;
         });
@@ -61,9 +74,9 @@ class NetworkTopologyIntegrityService
             $model = $model::query()->lockForUpdate()->findOrFail($model->getKey());
 
             match (true) {
-                $model instanceof InfrastructureNode => $this->assertNodeDeletable($model),
                 $model instanceof InfrastructurePop => $this->assertPopDeletable($model),
                 $model instanceof InfrastructureRack => $this->assertRackDeletable($model),
+                $model instanceof InfrastructureNode => $this->assertNodeDeletable($model),
                 $model instanceof InfrastructureUplink => $this->assertUplinkDeletable($model),
                 $model instanceof InfrastructureLink => $this->assertLinkDeletable($model),
                 $model instanceof InfrastructureNodePort => $this->assertPortFree($model, 'eliminare'),
@@ -71,124 +84,155 @@ class NetworkTopologyIntegrityService
                 default => null,
             };
 
+            if ($model instanceof InfrastructureLink) {
+                $this->markPorts($model, 'available');
+            }
+
             $model->delete();
         });
     }
 
-    public function assertPortChangeAllowed(InfrastructureNodePort $port, string $newStatus, int $newNodeId): void
+    public function assertPortChangeAllowed(InfrastructureNodePort $port, string $newStatus): void
     {
-        if (($newStatus !== 'enabled' || $newNodeId !== $port->infrastructure_node_id) && $port->isOccupied()) {
-            throw $this->fail("La porta {$port->name} è collegata a un link: non può essere disabilitata o spostata.");
+        if (in_array($newStatus, [...self::BLOCKING_PORT_STATUSES, 'maintenance'], true) && $port->isOccupied()) {
+            throw $this->fail("La porta {$port->name} è collegata a un link: non può passare a «{$newStatus}».");
         }
     }
 
-    public function assertPopMoveAllowed(InfrastructurePop $pop, int $newNodeId): void
+    /**
+     * Valida le estremità e restituisce gli id normalizzati (nodi ricavati dalle porte).
+     *
+     * @return array{source_node_id: ?int, target_node_id: ?int, source_port_id: ?int, target_port_id: ?int}
+     */
+    private function validatedEndpoints(TopologyLinkData $data, ?InfrastructureLink $ignore): array
     {
-        if ($newNodeId === $pop->infrastructure_node_id) {
-            return;
+        if (($data->sourcePortId === null) !== ($data->targetPortId === null)) {
+            throw $this->fail('Indica la porta su entrambi i lati del link, oppure su nessuno.');
         }
 
-        $usesPorts = InfrastructureLink::query()
-            ->where(fn ($q) => $q->where('source_pop_id', $pop->id)->orWhere('destination_pop_id', $pop->id))
-            ->where(fn ($q) => $q->whereNotNull('source_port_id')->orWhereNotNull('destination_port_id'))
-            ->exists();
-        if ($usesPorts) {
-            throw $this->fail("Il POP {$pop->code} ha link su porte del nodo attuale: scollegali prima di spostarlo.");
+        if ($data->sourcePortId !== null) {
+            return $this->validatedPortEndpoints($data, $ignore);
         }
-    }
 
-    public function assertLinkValid(TopologyLinkData $data, ?InfrastructureLink $ignore): void
-    {
-        if ($data->sourcePopId === $data->destinationPopId) {
-            throw $this->fail('Origine e destinazione del link devono essere POP diversi.');
+        if ($data->sourceNodeId === null || $data->targetNodeId === null) {
+            throw $this->fail('Senza porte, indica i due apparati da collegare.');
+        }
+        if ($data->sourceNodeId === $data->targetNodeId) {
+            throw $this->fail('Origine e destinazione del link devono essere apparati diversi.');
         }
 
         $duplicate = InfrastructureLink::query()
-            ->where('name', $data->name)
-            ->where(function ($q) use ($data): void {
-                $q->where(fn ($d) => $d->where('source_pop_id', $data->sourcePopId)->where('destination_pop_id', $data->destinationPopId))
-                    ->orWhere(fn ($d) => $d->where('source_pop_id', $data->destinationPopId)->where('destination_pop_id', $data->sourcePopId));
-            })
-            ->when($ignore, fn ($q) => $q->whereKeyNot($ignore->id))
+            ->whereNull('source_port_id')
+            ->where('link_type', $data->linkType)
+            ->where(fn (Builder $q) => $q
+                ->where(fn (Builder $d) => $d->where('source_node_id', $data->sourceNodeId)->where('target_node_id', $data->targetNodeId))
+                ->orWhere(fn (Builder $d) => $d->where('source_node_id', $data->targetNodeId)->where('target_node_id', $data->sourceNodeId)))
+            ->when($ignore, fn (Builder $q) => $q->whereKeyNot($ignore->id))
             ->exists();
         if ($duplicate) {
-            throw $this->fail('Esiste già un link con lo stesso nome tra questi due POP (in una delle due direzioni).');
+            throw $this->fail('Esiste già un link dello stesso tipo tra questi due apparati (in una delle due direzioni).');
         }
 
-        if (($data->sourcePortId === null) !== ($data->destinationPortId === null)) {
-            throw $this->fail('Indica la porta su entrambi i lati del link, oppure su nessuno.');
-        }
-        if ($data->sourcePortId === null) {
-            return;
-        }
-        if ($data->sourcePortId === $data->destinationPortId) {
+        return ['source_node_id' => $data->sourceNodeId, 'target_node_id' => $data->targetNodeId, 'source_port_id' => null, 'target_port_id' => null];
+    }
+
+    /**
+     * @return array{source_node_id: ?int, target_node_id: ?int, source_port_id: ?int, target_port_id: ?int}
+     */
+    private function validatedPortEndpoints(TopologyLinkData $data, ?InfrastructureLink $ignore): array
+    {
+        if ($data->sourcePortId === $data->targetPortId) {
             throw $this->fail('Le due estremità non possono usare la stessa porta.');
         }
 
         $source = InfrastructureNodePort::query()->findOrFail($data->sourcePortId);
-        $destination = InfrastructureNodePort::query()->findOrFail($data->destinationPortId);
-        $sourcePop = InfrastructurePop::query()->findOrFail($data->sourcePopId);
-        $destinationPop = InfrastructurePop::query()->findOrFail($data->destinationPopId);
+        $target = InfrastructureNodePort::query()->findOrFail($data->targetPortId);
 
-        foreach ([[$source, $sourcePop, 'origine'], [$destination, $destinationPop, 'destinazione']] as [$port, $pop, $side]) {
-            if ($port->infrastructure_node_id !== $pop->infrastructure_node_id) {
-                throw $this->fail("La porta {$port->name} ({$side}) non appartiene al nodo del POP {$pop->code}.");
+        if ($source->infra_node_id === $target->infra_node_id) {
+            throw $this->fail('Le due porte appartengono allo stesso apparato.');
+        }
+
+        foreach ([[$source, $data->sourceNodeId, 'origine'], [$target, $data->targetNodeId, 'destinazione']] as [$port, $declaredNode, $side]) {
+            if ($declaredNode !== null && $declaredNode !== $port->infra_node_id) {
+                throw $this->fail("La porta {$port->name} ({$side}) non appartiene all'apparato indicato.");
             }
-            if ($port->status !== 'enabled') {
-                throw $this->fail("La porta {$port->name} ({$side}) è disabilitata.");
+            if (in_array($port->status, self::BLOCKING_PORT_STATUSES, true)) {
+                throw $this->fail("La porta {$port->name} ({$side}) è {$port->status}.");
             }
-            if (! in_array($port->port_type, self::MEDIUM_PORTS[$data->medium] ?? [], true)) {
-                throw $this->fail("La porta {$port->name} ({$port->port_type}) non è compatibile con il mezzo {$data->medium}.");
-            }
-            if ($port->speed_mbps !== null && $port->speed_mbps < $data->capacityMbps) {
-                throw $this->fail("La porta {$port->name} supporta {$port->speed_mbps} Mbps: capacità del link troppo alta.");
+            $allowed = self::LINK_PORTS[$data->linkType] ?? null;
+            if ($allowed !== null && ! in_array($port->port_type, $allowed, true)) {
+                throw $this->fail("La porta {$port->name} ({$port->port_type}) non è compatibile con un link {$data->linkType}.");
             }
 
             $occupied = InfrastructureLink::query()
-                ->where(fn ($q) => $q->where('source_port_id', $port->id)->orWhere('destination_port_id', $port->id))
-                ->when($ignore, fn ($q) => $q->whereKeyNot($ignore->id))
+                ->where(fn (Builder $q) => $q->where('source_port_id', $port->id)->orWhere('target_port_id', $port->id))
+                ->when($ignore, fn (Builder $q) => $q->whereKeyNot($ignore->id))
                 ->exists();
             if ($occupied) {
                 throw $this->fail("La porta {$port->name} è già occupata da un altro link.");
             }
         }
+
+        return [
+            'source_node_id' => $source->infra_node_id, 'target_node_id' => $target->infra_node_id,
+            'source_port_id' => $source->id, 'target_port_id' => $target->id,
+        ];
     }
 
-    private function assertNodeDeletable(InfrastructureNode $node): void
+    private function markPorts(InfrastructureLink $link, string $status): void
     {
-        if ($node->pops()->exists()) {
-            throw $this->fail("Il nodo {$node->code} contiene ancora dei POP.");
+        $ids = array_filter([$link->source_port_id, $link->target_port_id]);
+        if ($ids === []) {
+            return;
         }
-        foreach ($node->ports as $port) {
-            $this->assertPortFree($port, 'eliminare il nodo con');
+
+        $query = InfrastructureNodePort::query()->whereIn('id', $ids);
+        if ($status === 'used') {
+            $query->whereIn('status', ['available', 'reserved'])->update(['status' => 'used']);
+        } else {
+            $query->where('status', 'used')->update(['status' => 'available']);
         }
     }
 
     private function assertPopDeletable(InfrastructurePop $pop): void
     {
-        $blockers = array_filter([
+        $blockers = array_keys(array_filter([
             'rack' => $pop->racks()->exists(),
-            'uplink' => $pop->uplinks()->exists(),
+            'apparati' => $pop->nodes()->exists(),
             'BRAS/NAS' => $pop->networkAccessServers()->exists(),
-            'link topologici' => $this->linksOf($pop)->exists(),
-        ]);
+            'uplink' => $pop->outgoingUplinks()->exists() || $pop->incomingUplinks()->exists(),
+        ]));
         if ($blockers !== []) {
-            throw $this->fail("Il POP {$pop->code} ha ancora: ".implode(', ', array_keys($blockers)).'.');
+            throw $this->fail("Il POP {$pop->name} ha ancora: ".implode(', ', $blockers).'.');
         }
     }
 
     private function assertRackDeletable(InfrastructureRack $rack): void
     {
-        if ($rack->units_used > 0) {
-            throw $this->fail("Il rack {$rack->name} ha ancora {$rack->units_used} unità occupate.");
+        if ($rack->nodes()->exists()) {
+            throw $this->fail("Il rack {$rack->name} contiene ancora degli apparati.");
+        }
+    }
+
+    private function assertNodeDeletable(InfrastructureNode $node): void
+    {
+        $inLink = InfrastructureLink::query()->where('source_node_id', $node->id)->orWhere('target_node_id', $node->id)->exists();
+        $inUplink = InfrastructureUplink::query()->where('source_node_id', $node->id)->orWhere('target_node_id', $node->id)->exists();
+        if ($inLink || $inUplink) {
+            throw $this->fail("L'apparato {$node->name} è usato da link o uplink: scollegalo prima di eliminarlo.");
         }
     }
 
     private function assertUplinkDeletable(InfrastructureUplink $uplink): void
     {
-        $pop = $uplink->pop;
-        if ($uplink->status === 'active' && $this->hostsActiveNas($pop) && ! $this->hasOtherActiveConnectivity($pop, uplinkToIgnore: $uplink)) {
-            throw $this->fail("L'uplink è l'unica connettività attiva del POP {$pop->code}, che ospita un BRAS/NAS attivo.");
+        if ($uplink->status !== 'active') {
+            return;
+        }
+
+        foreach (array_filter([$uplink->sourcePop, $uplink->targetPop]) as $pop) {
+            if ($this->hostsActiveNas($pop) && ! $this->hasOtherActiveConnectivity($pop, uplinkToIgnore: $uplink)) {
+                throw $this->fail("L'uplink è l'unica connettività attiva del POP {$pop->name}, che ospita un BRAS/NAS attivo.");
+            }
         }
     }
 
@@ -198,9 +242,9 @@ class NetworkTopologyIntegrityService
             return;
         }
 
-        foreach ([$link->sourcePop, $link->destinationPop] as $pop) {
+        foreach (array_filter([$link->sourceNode?->pop, $link->targetNode?->pop]) as $pop) {
             if ($this->hostsActiveNas($pop) && ! $this->hasOtherActiveConnectivity($pop, linkToIgnore: $link)) {
-                throw $this->fail("Il link è l'unica connettività attiva del POP {$pop->code}, che ospita un BRAS/NAS attivo.");
+                throw $this->fail("Il link è l'unica connettività attiva del POP {$pop->name}, che ospita un BRAS/NAS attivo.");
             }
         }
     }
@@ -226,11 +270,6 @@ class NetworkTopologyIntegrityService
         }
     }
 
-    private function linksOf(InfrastructurePop $pop)
-    {
-        return InfrastructureLink::query()->where(fn ($q) => $q->where('source_pop_id', $pop->id)->orWhere('destination_pop_id', $pop->id));
-    }
-
     private function hostsActiveNas(InfrastructurePop $pop): bool
     {
         return $pop->networkAccessServers()->where('status', 'active')->exists();
@@ -238,15 +277,22 @@ class NetworkTopologyIntegrityService
 
     private function hasOtherActiveConnectivity(InfrastructurePop $pop, ?InfrastructureUplink $uplinkToIgnore = null, ?InfrastructureLink $linkToIgnore = null): bool
     {
-        $uplinks = $pop->uplinks()->where('status', 'active')->when($uplinkToIgnore, fn ($q) => $q->whereKeyNot($uplinkToIgnore->id))->exists();
-        $links = $this->linksOf($pop)->where('status', 'active')->when($linkToIgnore, fn ($q) => $q->whereKeyNot($linkToIgnore->id))->exists();
+        $uplinks = InfrastructureUplink::query()->where('status', 'active')
+            ->where(fn (Builder $q) => $q->where('source_pop_id', $pop->id)->orWhere('target_pop_id', $pop->id))
+            ->when($uplinkToIgnore, fn (Builder $q) => $q->whereKeyNot($uplinkToIgnore->id))->exists();
+
+        $links = InfrastructureLink::query()->where('status', 'active')
+            ->where(fn (Builder $q) => $q
+                ->whereHas('sourceNode', fn ($n) => $n->where('infra_pop_id', $pop->id))
+                ->orWhereHas('targetNode', fn ($n) => $n->where('infra_pop_id', $pop->id)))
+            ->when($linkToIgnore, fn (Builder $q) => $q->whereKeyNot($linkToIgnore->id))->exists();
 
         return $uplinks || $links;
     }
 
     private function lockPorts(TopologyLinkData $data): void
     {
-        $ids = array_filter([$data->sourcePortId, $data->destinationPortId]);
+        $ids = array_filter([$data->sourcePortId, $data->targetPortId]);
         if ($ids !== []) {
             // Ordine stabile per evitare deadlock tra creazioni concorrenti.
             InfrastructureNodePort::query()->whereIn('id', $ids)->orderBy('id')->lockForUpdate()->get();

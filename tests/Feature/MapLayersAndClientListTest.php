@@ -81,15 +81,16 @@ class MapLayersAndClientListTest extends TestCase
             });
     }
 
-    public function test_infrastructure_layers_use_node_coordinates(): void
+    public function test_infrastructure_layers_use_pop_coordinates(): void
     {
-        $node = InfrastructureNode::factory()->create(['latitude' => 41.1, 'longitude' => 14.9]);
-        $pop = InfrastructurePop::factory()->for($node, 'node')->create();
+        $pop = InfrastructurePop::factory()->create(['name' => 'POP Caserta', 'latitude' => 41.1, 'longitude' => 14.9]);
+        InfrastructureNode::factory()->for($pop, 'pop')->create();
         NetworkAccessServer::factory()->for($pop, 'pop')->create(['name' => 'BRAS-CE']);
-        InfrastructureNode::factory()->create(['latitude' => null, 'longitude' => null]);
+        InfrastructurePop::factory()->create(['latitude' => null, 'longitude' => null]);
 
         $this->actingAs($this->mapUser())->get(route('map'))
-            ->assertViewHas('layers', fn (array $layers) => count($layers['pops']) === 1 && $layers['bras'][0]['name'] === 'BRAS-CE' && $layers['bras'][0]['lat'] === 41.1);
+            ->assertViewHas('layers', fn (array $layers) => count($layers['pops']) === 1 && $layers['pops'][0]['pops'] === 1
+                && $layers['bras'][0]['name'] === 'BRAS-CE' && $layers['bras'][0]['lat'] === 41.1);
     }
 
     public function test_quick_action_links_depend_on_permissions(): void

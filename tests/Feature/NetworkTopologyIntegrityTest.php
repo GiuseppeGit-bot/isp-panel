@@ -2,11 +2,11 @@
 
 namespace Tests\Feature;
 
-use App\Models\InfrastructureLink;
 use App\Models\InfrastructureNode;
 use App\Models\InfrastructureNodePort;
 use App\Models\InfrastructurePop;
 use App\Models\InfrastructureRack;
+use App\Models\InfrastructureUplink;
 use App\Models\IpAddress;
 use App\Models\IpSubnet;
 use App\Models\NetworkAccessServer;
@@ -30,19 +30,14 @@ class NetworkTopologyIntegrityTest extends TestCase
         $this->topology = app(NetworkTopologyIntegrityService::class);
     }
 
-    /** @return array{0: InfrastructurePop, 1: InfrastructureNodePort} */
-    private function endpoint(string $portType = 'sfp_plus', int $speed = 10000): array
+    private function port(string $type = 'sfp_plus', ?InfrastructureNode $node = null, string $status = 'available'): InfrastructureNodePort
     {
-        $node = InfrastructureNode::factory()->create();
-        $pop = InfrastructurePop::factory()->for($node, 'node')->create();
-        $port = InfrastructureNodePort::factory()->for($node, 'node')->create(['port_type' => $portType, 'speed_mbps' => $speed]);
-
-        return [$pop, $port];
+        return InfrastructureNodePort::factory()->for($node ?? InfrastructureNode::factory()->create(), 'node')->create(['port_type' => $type, 'status' => $status]);
     }
 
-    private function data(InfrastructurePop $a, InfrastructurePop $b, ?InfrastructureNodePort $pa, ?InfrastructureNodePort $pb, string $name = 'L1', string $medium = 'fiber', int $capacity = 1000): TopologyLinkData
+    private function data(?InfrastructureNodePort $source, ?InfrastructureNodePort $target, string $type = 'fiber', ?InfrastructureNode $sourceNode = null, ?InfrastructureNode $targetNode = null): TopologyLinkData
     {
-        return new TopologyLinkData($a->id, $b->id, $name, $medium, $capacity, 'active', $pa?->id, $pb?->id);
+        return new TopologyLinkData($sourceNode?->id, $targetNode?->id, $source?->id, $target?->id, $type, ['status' => 'active']);
     }
 
     private function assertRejected(callable $callback, string $fragment): void
@@ -55,84 +50,149 @@ class NetworkTopologyIntegrityTest extends TestCase
         }
     }
 
-    public function test_a_valid_link_on_free_ports_is_created(): void
+    public function test_a_valid_link_derives_nodes_from_ports_and_marks_them_used(): void
     {
-        [$a, $pa] = $this->endpoint();
-        [$b, $pb] = $this->endpoint();
+        $a = $this->port();
+        $b = $this->port();
 
-        $link = $this->topology->createLink($this->data($a, $b, $pa, $pb));
+        $link = $this->topology->createLink($this->data($a, $b));
 
-        $this->assertSame($pa->id, $link->source_port_id);
-        $this->assertTrue($pa->isOccupied());
+        $this->assertSame($a->infra_node_id, $link->source_node_id);
+        $this->assertSame($b->infra_node_id, $link->target_node_id);
+        $this->assertSame('used', $a->fresh()->status);
+        $this->assertSame('used', $b->fresh()->status);
     }
 
-    public function test_a_port_already_used_by_another_link_is_rejected_on_either_side(): void
+    public function test_deleting_a_link_frees_its_ports(): void
     {
-        [$a, $pa] = $this->endpoint();
-        [$b, $pb] = $this->endpoint();
-        [$c, $pc] = $this->endpoint();
-        $this->topology->createLink($this->data($a, $b, $pa, $pb));
+        $a = $this->port();
+        $b = $this->port();
+        $link = $this->topology->createLink($this->data($a, $b));
 
-        $this->assertRejected(fn () => $this->topology->createLink($this->data($c, $a, $pc, $pa, 'L2')), 'già occupata');
-        $this->assertRejected(fn () => $this->topology->createLink($this->data($c, $b, $pc, $pb, 'L3')), 'già occupata');
-        $this->assertDatabaseCount('infrastructure_links', 1);
-    }
-
-    public function test_duplicate_links_between_the_same_pops_are_rejected_in_both_directions(): void
-    {
-        [$a, $pa] = $this->endpoint();
-        [$b, $pb] = $this->endpoint();
-        $this->topology->createLink($this->data($a, $b, $pa, $pb));
-
-        $this->assertRejected(fn () => $this->topology->createLink($this->data($b, $a, null, null)), 'Esiste già un link');
-        $this->assertRejected(fn () => $this->topology->createLink($this->data($a, $a, null, null, 'X')), 'POP diversi');
-    }
-
-    public function test_incompatible_endpoints_are_rejected(): void
-    {
-        [$a, $pa] = $this->endpoint('ethernet');
-        [$b, $pb] = $this->endpoint('sfp_plus');
-        [$c, $pc] = $this->endpoint('sfp_plus', 100);
-        [$d, $pd] = $this->endpoint('sfp_plus');
-        $foreign = InfrastructureNodePort::factory()->create();
-
-        $this->assertRejected(fn () => $this->topology->createLink($this->data($a, $b, $pa, $pb, 'M')), 'non è compatibile con il mezzo');
-        $this->assertRejected(fn () => $this->topology->createLink($this->data($b, $c, $pb, $pc, 'S', 'fiber', 1000)), 'capacità del link troppo alta');
-        $this->assertRejected(fn () => $this->topology->createLink($this->data($b, $d, $foreign, $pd, 'F')), 'non appartiene al nodo');
-        $this->assertRejected(fn () => $this->topology->createLink($this->data($b, $d, $pb, null, 'P')), 'entrambi i lati');
-    }
-
-    public function test_deleting_entities_that_would_break_the_topology_is_blocked(): void
-    {
-        [$a, $pa] = $this->endpoint();
-        [$b, $pb] = $this->endpoint();
-        $link = $this->topology->createLink($this->data($a, $b, $pa, $pb));
-
-        $this->assertRejected(fn () => $this->topology->delete($pa), 'collegata a un link');
-        $this->assertRejected(fn () => $this->topology->delete($a->node), 'contiene ancora dei POP');
-        $this->assertRejected(fn () => $this->topology->delete($a), 'link topologici');
-        $this->assertRejected(fn () => $this->topology->delete(InfrastructureRack::query()->create(['infrastructure_pop_id' => $a->id, 'name' => 'R1', 'units_total' => 42, 'units_used' => 4, 'status' => 'active'])), 'unità occupate');
-
-        NetworkAccessServer::factory()->for($b, 'pop')->create();
-        $this->assertRejected(fn () => $this->topology->delete($link), "unica connettività attiva del POP {$b->code}");
-
-        $this->extraLinkFor($b);
         $this->topology->delete($link);
-        $this->assertDatabaseMissing('infrastructure_links', ['id' => $link->id]);
+
+        $this->assertSame('available', $a->fresh()->status);
+        $this->assertSame('available', $b->fresh()->status);
     }
 
-    private function extraLinkFor(InfrastructurePop $pop): InfrastructureLink
+    public function test_a_port_already_in_a_link_is_rejected_on_either_side(): void
     {
-        return InfrastructureLink::factory()->create(['source_pop_id' => $pop->id]);
+        $a = $this->port();
+        $b = $this->port();
+        $c = $this->port();
+        $this->topology->createLink($this->data($a, $b));
+
+        $this->assertRejected(fn () => $this->topology->createLink($this->data($c, $a)), 'già occupata');
+        $this->assertRejected(fn () => $this->topology->createLink($this->data($b, $c)), 'già occupata');
+        $this->assertDatabaseCount('infra_links', 1);
+    }
+
+    public function test_invalid_endpoints_are_rejected(): void
+    {
+        $node = InfrastructureNode::factory()->create();
+        $a = $this->port('sfp_plus', $node);
+        $sameNode = $this->port('sfp_plus', $node);
+        $eth = $this->port('ethernet');
+        $fiber = $this->port('sfp_plus');
+        $disabled = $this->port('sfp_plus', null, 'disabled');
+        $other = InfrastructureNode::factory()->create();
+
+        $this->assertRejected(fn () => $this->topology->createLink($this->data($a, $sameNode)), 'stesso apparato');
+        $this->assertRejected(fn () => $this->topology->createLink($this->data($a, $a)), 'stessa porta');
+        $this->assertRejected(fn () => $this->topology->createLink($this->data($eth, $fiber, 'fiber')), 'non è compatibile con un link fiber');
+        $this->assertRejected(fn () => $this->topology->createLink($this->data($fiber, $disabled)), 'disabled');
+        $this->assertRejected(fn () => $this->topology->createLink($this->data($a, null)), 'entrambi i lati');
+        $this->assertRejected(fn () => $this->topology->createLink($this->data($fiber, $this->port(), 'fiber', $other)), 'non appartiene');
+    }
+
+    public function test_links_without_ports_need_two_different_nodes_and_cannot_be_duplicated(): void
+    {
+        $a = InfrastructureNode::factory()->create();
+        $b = InfrastructureNode::factory()->create();
+
+        $this->assertRejected(fn () => $this->topology->createLink($this->data(null, null, 'logical')), 'due apparati');
+        $this->assertRejected(fn () => $this->topology->createLink($this->data(null, null, 'logical', $a, $a)), 'apparati diversi');
+
+        $this->topology->createLink($this->data(null, null, 'logical', $a, $b));
+        $this->assertRejected(fn () => $this->topology->createLink($this->data(null, null, 'logical', $b, $a)), 'Esiste già un link');
+        $this->topology->createLink($this->data(null, null, 'vlan', $b, $a));
+        $this->assertDatabaseCount('infra_links', 2);
+    }
+
+    public function test_updating_a_link_moves_the_used_state_to_the_new_ports(): void
+    {
+        $a = $this->port();
+        $b = $this->port();
+        $c = $this->port();
+        $link = $this->topology->createLink($this->data($a, $b));
+
+        $this->topology->updateLink($link, $this->data($a, $c));
+
+        $this->assertSame('used', $a->fresh()->status);
+        $this->assertSame('available', $b->fresh()->status);
+        $this->assertSame('used', $c->fresh()->status);
+    }
+
+    public function test_a_port_in_a_link_cannot_be_disabled_or_deleted(): void
+    {
+        $a = $this->port();
+        $this->topology->createLink($this->data($a, $this->port()));
+
+        $this->assertRejected(fn () => $this->topology->assertPortChangeAllowed($a->fresh(), 'disabled'), 'collegata a un link');
+        $this->assertRejected(fn () => $this->topology->delete($a), 'collegata a un link');
+        $this->topology->assertPortChangeAllowed($a->fresh(), 'reserved');
+    }
+
+    public function test_containers_with_content_cannot_be_deleted(): void
+    {
+        $pop = InfrastructurePop::factory()->create();
+        $rack = InfrastructureRack::factory()->for($pop, 'pop')->create();
+        $node = InfrastructureNode::factory()->for($pop, 'pop')->create(['infra_rack_id' => $rack->id]);
+
+        $this->assertRejected(fn () => $this->topology->delete($rack), 'contiene ancora degli apparati');
+        $this->assertRejected(fn () => $this->topology->delete($pop), 'rack, apparati');
+
+        $node->delete();
+        $rack->delete();
+        InfrastructureUplink::factory()->create(['source_pop_id' => $pop->id]);
+        $this->assertRejected(fn () => $this->topology->delete($pop), 'uplink');
+
+        InfrastructureUplink::query()->delete();
+        $this->topology->delete($pop);
+        $this->assertDatabaseMissing('infra_pops', ['id' => $pop->id]);
+    }
+
+    public function test_a_node_used_by_links_or_uplinks_cannot_be_deleted(): void
+    {
+        $inLink = InfrastructureNode::factory()->create();
+        $this->topology->createLink($this->data(null, null, 'logical', $inLink, InfrastructureNode::factory()->create()));
+        $inUplink = InfrastructureNode::factory()->create();
+        InfrastructureUplink::factory()->create(['source_node_id' => $inUplink->id]);
+
+        $this->assertRejected(fn () => $this->topology->delete($inLink), 'usato da link o uplink');
+        $this->assertRejected(fn () => $this->topology->delete($inUplink), 'usato da link o uplink');
+    }
+
+    public function test_the_only_active_connectivity_of_a_pop_with_an_active_bras_is_protected(): void
+    {
+        $pop = InfrastructurePop::factory()->create();
+        NetworkAccessServer::factory()->for($pop, 'pop')->create(['status' => 'active']);
+        $only = InfrastructureUplink::factory()->create(['source_pop_id' => $pop->id, 'status' => 'active']);
+
+        $this->assertRejected(fn () => $this->topology->delete($only), "unica connettività attiva del POP {$pop->name}");
+
+        InfrastructureUplink::factory()->create(['source_pop_id' => $pop->id, 'status' => 'active']);
+        $this->topology->delete($only);
+        $this->assertDatabaseMissing('infra_uplinks', ['id' => $only->id]);
     }
 
     public function test_a_bras_with_assigned_pool_ips_cannot_be_deleted(): void
     {
-        $nas = NetworkAccessServer::factory()->create();
-        $subnet = IpSubnet::factory()->create(['network_access_server_id' => $nas->id]);
+        $bras = NetworkAccessServer::factory()->create();
+        $subnet = IpSubnet::factory()->create(['network_access_server_id' => $bras->id]);
         $address = IpAddress::factory()->create(['ip_subnet_id' => $subnet->id, 'status' => 'free']);
         app(IpAssignmentService::class)->assign(SiteAssignment::factory()->create(['ip_assignment_id' => null]), 'static_ip', $address->id);
 
-        $this->assertRejected(fn () => $this->topology->delete($nas), 'IP assegnati');
+        $this->assertRejected(fn () => $this->topology->delete($bras), 'IP assegnati');
     }
 }

@@ -22,14 +22,14 @@ class NetworkKitController extends Controller
     {
         NetworkKit::query()->create([...$request->safe()->except('is_active'), 'is_active' => $request->boolean('is_active', true)]);
 
-        return to_route('infrastructure.network-access-servers.index')->with('success', 'Kit di rete creato.');
+        return to_route('infrastructure.network-access-servers.index')->with('status', 'Kit di rete creato.');
     }
 
     public function update(StoreNetworkKitRequest $request, NetworkKit $kit): RedirectResponse
     {
         $kit->update([...$request->safe()->except('is_active'), 'is_active' => $request->boolean('is_active')]);
 
-        return to_route('infrastructure.network-access-servers.index')->with('success', 'Kit di rete aggiornato.');
+        return to_route('infrastructure.network-access-servers.index')->with('status', 'Kit di rete aggiornato.');
     }
 
     public function destroy(NetworkKit $kit): RedirectResponse
@@ -39,40 +39,40 @@ class NetworkKitController extends Controller
         }
         $kit->delete();
 
-        return to_route('infrastructure.network-access-servers.index')->with('success', 'Kit di rete eliminato.');
+        return to_route('infrastructure.network-access-servers.index')->with('status', 'Kit di rete eliminato.');
     }
 
-    public function storeManagementIp(StoreBrasManagementIpRequest $request, NetworkAccessServer $networkAccessServer): RedirectResponse
+    public function storeManagementIp(StoreBrasManagementIpRequest $request, NetworkAccessServer $bras): RedirectResponse
     {
-        DB::transaction(function () use ($request, $networkAccessServer): void {
-            $networkAccessServer = NetworkAccessServer::query()->lockForUpdate()->findOrFail($networkAccessServer->id);
-            $isPrimary = $request->boolean('is_primary') || ! $networkAccessServer->managementIps()->exists();
+        DB::transaction(function () use ($request, $bras): void {
+            $bras = NetworkAccessServer::query()->lockForUpdate()->findOrFail($bras->id);
+            $isPrimary = $request->boolean('is_primary') || ! $bras->managementIps()->exists();
             if ($isPrimary) {
-                $networkAccessServer->managementIps()->update(['is_primary' => false]);
+                $bras->managementIps()->update(['is_primary' => false]);
             }
-            $networkAccessServer->managementIps()->create([...$request->safe()->except('is_primary'), 'is_primary' => $isPrimary]);
+            $bras->managementIps()->create([...$request->safe()->except('is_primary'), 'is_primary' => $isPrimary]);
         });
 
-        return to_route('infrastructure.network-access-servers.index')->with('success', 'IP di management aggiunto.');
+        return to_route('infrastructure.network-access-servers.index')->with('status', 'IP di management aggiunto.');
     }
 
-    public function destroyManagementIp(NetworkAccessServer $networkAccessServer, NetworkBrasManagementIp $managementIp): RedirectResponse
+    public function destroyManagementIp(NetworkAccessServer $bras, NetworkBrasManagementIp $managementIp): RedirectResponse
     {
-        DB::transaction(function () use ($networkAccessServer, $managementIp): void {
+        DB::transaction(function () use ($bras, $managementIp): void {
             $managementIp->delete();
             // Un BRAS con IP di management ne mantiene sempre uno primario.
-            if (! $networkAccessServer->managementIps()->where('is_primary', true)->exists()) {
-                $networkAccessServer->managementIps()->orderBy('id')->first()?->update(['is_primary' => true]);
+            if (! $bras->managementIps()->where('is_primary', true)->exists()) {
+                $bras->managementIps()->orderBy('id')->first()?->update(['is_primary' => true]);
             }
         });
 
-        return to_route('infrastructure.network-access-servers.index')->with('success', 'IP di management rimosso.');
+        return to_route('infrastructure.network-access-servers.index')->with('status', 'IP di management rimosso.');
     }
 
     public function updateSubnetPool(UpdateSubnetPoolRequest $request, IpSubnet $subnet): RedirectResponse
     {
         $subnet->update($request->validated());
 
-        return to_route('ip-inventory.index')->with('success', 'Pool della subnet aggiornato.');
+        return to_route('ip-inventory.index')->with('status', 'Pool della subnet aggiornato.');
     }
 }

@@ -12,20 +12,29 @@ class InfrastructureNodePort extends Model
     /** @use HasFactory<InfrastructureNodePortFactory> */
     use HasFactory;
 
-    public const TYPES = ['ethernet', 'sfp', 'sfp_plus', 'qsfp', 'radio'];
+    public const TYPES = ['ethernet', 'sfp', 'sfp_plus', 'qsfp', 'pon', 'uplink', 'management', 'virtual', 'other'];
 
-    protected $fillable = ['infrastructure_node_id', 'name', 'port_type', 'speed_mbps', 'status', 'description'];
+    public const STATUSES = ['available', 'used', 'reserved', 'disabled', 'maintenance', 'fault'];
+
+    protected $table = 'infra_node_ports';
+
+    protected $fillable = ['infra_node_id', 'name', 'label', 'port_type', 'status', 'speed', 'vlan', 'description', 'metadata_json'];
+
+    protected function casts(): array
+    {
+        return ['metadata_json' => 'array'];
+    }
 
     public function node(): BelongsTo
     {
-        return $this->belongsTo(InfrastructureNode::class, 'infrastructure_node_id');
+        return $this->belongsTo(InfrastructureNode::class, 'infra_node_id');
     }
 
     public function isOccupied(): bool
     {
         return InfrastructureLink::query()
             ->where('source_port_id', $this->id)
-            ->orWhere('destination_port_id', $this->id)
+            ->orWhere('target_port_id', $this->id)
             ->exists();
     }
 }

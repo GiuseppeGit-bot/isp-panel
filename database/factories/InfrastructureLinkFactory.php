@@ -3,7 +3,7 @@
 namespace Database\Factories;
 
 use App\Models\InfrastructureLink;
-use App\Models\InfrastructurePop;
+use App\Models\InfrastructureNode;
 use Illuminate\Database\Eloquent\Factories\Factory;
 
 /**
@@ -16,11 +16,9 @@ class InfrastructureLinkFactory extends Factory
     public function definition(): array
     {
         return [
-            'source_pop_id' => InfrastructurePop::factory(),
-            'destination_pop_id' => InfrastructurePop::factory(),
-            'name' => 'LNK-'.fake()->unique()->numerify('####'),
-            'medium' => 'fiber',
-            'capacity_mbps' => 10000,
+            'source_node_id' => InfrastructureNode::factory(),
+            'target_node_id' => InfrastructureNode::factory(),
+            'link_type' => 'fiber',
             'status' => 'active',
         ];
     }

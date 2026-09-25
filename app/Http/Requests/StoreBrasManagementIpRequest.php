@@ -20,7 +20,7 @@ class StoreBrasManagementIpRequest extends FormRequest
         return [
             'label' => ['nullable', 'string', 'max:150'],
             'management_ip' => ['required', 'ip', Rule::unique('network_bras_management_ips', 'management_ip')
-                ->where('network_access_server_id', $this->route('networkAccessServer')?->id)->ignore($this->route('managementIp'))],
+                ->where('network_access_server_id', $this->route('bras')?->id)->ignore($this->route('managementIp'))],
             'is_primary' => ['sometimes', 'boolean'],
         ];
     }

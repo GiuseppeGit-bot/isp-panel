@@ -3,7 +3,7 @@
 namespace App\Services;
 
 use App\Models\CustomerSite;
-use App\Models\InfrastructureNode;
+use App\Models\InfrastructurePop;
 use App\Models\NetworkAccessServer;
 use App\Models\SiteAssignment;
 use App\Models\SystemAlert;
@@ -127,12 +127,12 @@ class MapPointsService
      */
     private function nodePoints(): array
     {
-        return InfrastructureNode::query()->whereNotNull('latitude')->whereNotNull('longitude')
-            ->withCount('pops')->orderBy('code')->get()
-            ->map(fn (InfrastructureNode $node) => [
-                'id' => $node->id, 'lat' => (float) $node->latitude, 'lng' => (float) $node->longitude,
-                'code' => $node->code, 'name' => $node->name, 'status' => $node->status, 'pops' => $node->pops_count,
-                'address' => collect([$node->address, $node->city])->filter()->implode(', '),
+        return InfrastructurePop::query()->whereNotNull('latitude')->whereNotNull('longitude')
+            ->withCount('nodes')->orderBy('name')->get()
+            ->map(fn (InfrastructurePop $pop) => [
+                'id' => $pop->id, 'lat' => (float) $pop->latitude, 'lng' => (float) $pop->longitude,
+                'code' => $pop->slug, 'name' => $pop->name, 'status' => $pop->status, 'pops' => $pop->nodes_count,
+                'address' => collect([$pop->address, $pop->city])->filter()->implode(', '),
             ])->all();
     }
 
@@ -141,11 +141,11 @@ class MapPointsService
      */
     private function brasPoints(): array
     {
-        return NetworkAccessServer::query()->with(['pop.node:id,latitude,longitude', 'managementIps'])->get()
-            ->filter(fn (NetworkAccessServer $nas) => $nas->pop?->node?->latitude !== null && $nas->pop->node->longitude !== null)
+        return NetworkAccessServer::query()->with(['pop:id,name,latitude,longitude', 'managementIps'])->get()
+            ->filter(fn (NetworkAccessServer $nas) => $nas->pop?->latitude !== null && $nas->pop->longitude !== null)
             ->map(fn (NetworkAccessServer $nas) => [
-                'id' => $nas->id, 'lat' => (float) $nas->pop->node->latitude, 'lng' => (float) $nas->pop->node->longitude,
-                'name' => $nas->name, 'status' => $nas->status, 'pop' => $nas->pop->code,
+                'id' => $nas->id, 'lat' => (float) $nas->pop->latitude, 'lng' => (float) $nas->pop->longitude,
+                'name' => $nas->name, 'status' => $nas->status, 'pop' => $nas->pop->name,
                 'management_ip' => $nas->managementIps->firstWhere('is_primary', true)?->management_ip ?? $nas->management_ip,
             ])->values()->all();
     }

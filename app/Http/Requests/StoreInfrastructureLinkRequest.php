@@ -2,36 +2,38 @@
 
 namespace App\Http\Requests;
 
+use App\Models\InfrastructureLink;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
 
 class StoreInfrastructureLinkRequest extends FormRequest
 {
-    /**
-     * Determine if the user is authorized to make this request.
-     */
     public function authorize(): bool
     {
         return true;
     }
 
     /**
-     * Get the validation rules that apply to the request.
-     *
      * @return array<string, array<int, mixed>>
      */
     public function rules(): array
     {
         return [
-            'source_pop_id' => ['required', 'integer', 'different:destination_pop_id', 'exists:infrastructure_pops,id'],
-            'destination_pop_id' => ['required', 'integer', 'exists:infrastructure_pops,id'],
-            'source_port_id' => ['nullable', 'integer', 'exists:infrastructure_node_ports,id'],
-            'destination_port_id' => ['nullable', 'integer', 'exists:infrastructure_node_ports,id'],
-            'name' => ['required', 'string', 'max:120'],
-            'medium' => ['required', Rule::in(['fiber', 'radio', 'ethernet'])],
-            'capacity_mbps' => ['required', 'integer', 'between:1,1000000'],
-            'status' => ['required', Rule::in(['active', 'maintenance', 'inactive'])],
-            'notes' => ['nullable', 'string', 'max:5000'],
+            'source_port_id' => ['nullable', 'integer', 'exists:infra_node_ports,id'],
+            'target_port_id' => ['nullable', 'integer', 'exists:infra_node_ports,id'],
+            'source_node_id' => ['nullable', 'integer', 'exists:infra_nodes,id'],
+            'target_node_id' => ['nullable', 'integer', 'exists:infra_nodes,id'],
+            'link_type' => ['required', Rule::in(InfrastructureLink::LINK_TYPES)],
+            'access_type' => ['nullable', Rule::in(InfrastructureLink::ACCESS_TYPES)],
+            'relationship_role' => ['nullable', Rule::in(InfrastructureLink::ROLES)],
+            'topology_tier' => ['nullable', Rule::in(InfrastructureLink::TIERS)],
+            'propagation_domain' => ['nullable', Rule::in(InfrastructureLink::DOMAINS)],
+            'is_customer_edge' => ['sometimes', 'boolean'],
+            'status' => ['required', Rule::in(InfrastructureLink::STATUSES)],
+            'capacity' => ['nullable', 'string', 'max:255'],
+            'medium' => ['nullable', 'string', 'max:255'],
+            'vlan' => ['nullable', 'string', 'max:255'],
+            'description' => ['nullable', 'string', 'max:5000'],
         ];
     }
 }
