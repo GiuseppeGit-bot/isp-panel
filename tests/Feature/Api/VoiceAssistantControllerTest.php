@@ -181,12 +181,66 @@ class VoiceAssistantControllerTest extends TestCase
             && $request['owner_id'] === 3
             && $request['state'] === 'open'
             && $request['priority'] === '2 normal'
-            && $request['customer_id'] === 'guess:cliente@example.test'
+            // Il contatto è quello che l'organizzazione ha già su Zammad.
+            && $request['customer_id'] === 9
             && $request['organization_id'] === 42
             && $request['wi_tipo_ticket'] === 'Informatica'
             && $request['wi_tempo_presa_in_carico'] === 10
             && $request['article']['attachments'][0]['mime-type'] === 'text/plain'
             && base64_decode($request['article']['attachments'][0]['data']) === "CLIENTE: ciao\nASSISTENTE: buongiorno");
+    }
+
+    public function test_never_creates_a_contact_or_an_organization_when_they_already_exist(): void
+    {
+        [$customer, $site] = $this->customerWithSite();
+        $customer->forceFill(['zammad_organization_id' => 42])->saveQuietly();
+        $this->fakeZammad();
+
+        $this->withToken('voice-token')->postJson(route('api.voice.tickets'), $this->ticketPayload($customer, $site))
+            ->assertCreated();
+
+        Http::assertNotSent(fn ($request): bool => $request->method() === 'POST'
+            && preg_match('#/api/v1/(users|organizations)$#', $request->url()) === 1);
+        Http::assertNotSent(fn ($request): bool => is_string($request['customer_id'] ?? null)
+            && str_starts_with($request['customer_id'], 'guess:'));
+    }
+
+    public function test_uses_the_first_active_contact_of_the_organization(): void
+    {
+        [$customer, $site] = $this->customerWithSite();
+        $this->fakeZammad(members: [7, 8, 9], users: [
+            7 => ['id' => 7, 'active' => false],
+            8 => ['id' => 8, 'active' => true],
+            9 => ['id' => 9, 'active' => true],
+        ]);
+
+        $this->withToken('voice-token')->postJson(route('api.voice.tickets'), $this->ticketPayload($customer, $site))
+            ->assertCreated();
+
+        Http::assertSent(fn ($request): bool => $request->url() === 'https://zammad.example/api/v1/tickets'
+            && $request['customer_id'] === 8);
+    }
+
+    public function test_an_organization_without_contacts_cannot_get_a_ticket_and_nothing_is_created(): void
+    {
+        [$customer, $site] = $this->customerWithSite();
+        $this->fakeZammad(members: []);
+
+        $this->withToken('voice-token')->postJson(route('api.voice.tickets'), $this->ticketPayload($customer, $site))
+            ->assertUnprocessable()
+            ->assertJsonPath('message', 'zammad_contact_not_found');
+
+        Http::assertNotSent(fn ($request): bool => $request->url() === 'https://zammad.example/api/v1/tickets');
+    }
+
+    public function test_customer_without_email_still_gets_a_ticket_because_the_contact_comes_from_the_organization(): void
+    {
+        [$customer, $site] = $this->customerWithSite();
+        $customer->forceFill(['email' => null])->save();
+        $this->fakeZammad();
+
+        $this->withToken('voice-token')->postJson(route('api.voice.tickets'), $this->ticketPayload($customer, $site))
+            ->assertCreated();
     }
 
     public function test_pickup_time_uses_the_real_minutes_when_over_ten_and_type_falls_back_to_generica(): void
@@ -207,16 +261,21 @@ class VoiceAssistantControllerTest extends TestCase
     public function test_ticket_is_still_created_with_warnings_when_zammad_fields_are_not_found(): void
     {
         [$customer, $site] = $this->customerWithSite();
-        Http::fake([
-            'zammad.example/api/v1/organizations*' => Http::response(['id' => 42]),
-            'zammad.example/api/v1/object_manager_attributes' => Http::response([]),
-            'zammad.example/api/v1/users/search*' => Http::response([]),
-            'zammad.example/api/v1/tickets' => Http::response(['id' => 502, 'number' => '260502', 'organization_id' => 42]),
-        ]);
+        $this->fakeZammad(withFields: false);
 
         $this->withToken('voice-token')->postJson(route('api.voice.tickets'), $this->ticketPayload($customer, $site))
             ->assertCreated()
             ->assertJsonPath('warnings', ['owner_not_found', 'ticket_type_field_not_found', 'pickup_time_field_not_found']);
+    }
+
+    public function test_warns_when_the_ticket_does_not_come_out_with_the_organization(): void
+    {
+        [$customer, $site] = $this->customerWithSite();
+        $this->fakeZammad(ticketOrganization: null);
+
+        $this->withToken('voice-token')->postJson(route('api.voice.tickets'), $this->ticketPayload($customer, $site))
+            ->assertCreated()
+            ->assertJsonPath('warnings', ['organization_not_set']);
     }
 
     public function test_links_an_organization_that_already_exists_on_zammad_instead_of_creating_it(): void
@@ -228,7 +287,9 @@ class VoiceAssistantControllerTest extends TestCase
                 ['id' => 77, 'name' => 'De Vivo S.R.L.'],
                 ['id' => 78, 'name' => 'De Vivo Smart S.R.L.'],
             ]),
+            'zammad.example/api/v1/organizations/77' => Http::response(['id' => 77, 'member_ids' => [9]]),
             'zammad.example/api/v1/organizations*' => Http::response(['error' => 'Name has already been taken'], 422),
+            'zammad.example/api/v1/users/9' => Http::response(['id' => 9, 'active' => true]),
             'zammad.example/api/v1/object_manager_attributes' => Http::response([]),
             'zammad.example/api/v1/users/search*' => Http::response([]),
             'zammad.example/api/v1/tickets' => Http::response(['id' => 503, 'number' => '260503', 'organization_id' => 77]),
@@ -240,76 +301,10 @@ class VoiceAssistantControllerTest extends TestCase
 
         $this->assertSame(77, $customer->fresh()->zammad_organization_id);
         Http::assertSent(fn ($request): bool => $request->url() === 'https://zammad.example/api/v1/tickets'
-            && $request['organization_id'] === 77);
+            && $request['organization_id'] === 77
+            && $request['customer_id'] === 9);
         // L'organizzazione trovata viene solo collegata, mai riscritta.
         Http::assertNotSent(fn ($request): bool => $request->method() === 'PUT');
-    }
-
-    public function test_puts_the_zammad_contact_in_the_organization_when_the_ticket_came_out_without_one(): void
-    {
-        [$customer, $site] = $this->customerWithSite();
-        Http::fake([
-            'zammad.example/api/v1/organizations*' => Http::response(['id' => 42]),
-            'zammad.example/api/v1/object_manager_attributes' => Http::response([]),
-            'zammad.example/api/v1/users/search*' => Http::response([]),
-            // Il contatto creato da "guess:" non ha organizzazione.
-            'zammad.example/api/v1/users/9' => fn ($request) => $request->method() === 'GET'
-                ? Http::response(['id' => 9, 'organization_id' => null, 'organization_ids' => []])
-                : Http::response(['id' => 9, 'organization_id' => 42]),
-            'zammad.example/api/v1/tickets/504' => Http::response(['id' => 504, 'organization_id' => 42]),
-            'zammad.example/api/v1/tickets' => Http::response(['id' => 504, 'number' => '260504', 'customer_id' => 9, 'organization_id' => null]),
-        ]);
-
-        $this->withToken('voice-token')->postJson(route('api.voice.tickets'), $this->ticketPayload($customer, $site))
-            ->assertCreated()
-            ->assertJsonPath('warnings', ['owner_not_found', 'ticket_type_field_not_found', 'pickup_time_field_not_found']);
-
-        Http::assertSent(fn ($request): bool => $request->method() === 'PUT'
-            && $request->url() === 'https://zammad.example/api/v1/users/9'
-            && $request['organization_id'] === 42);
-        Http::assertSent(fn ($request): bool => $request->method() === 'PUT'
-            && $request->url() === 'https://zammad.example/api/v1/tickets/504'
-            && $request['organization_id'] === 42);
-    }
-
-    public function test_a_contact_that_already_has_another_organization_gets_the_new_one_as_secondary(): void
-    {
-        [$customer, $site] = $this->customerWithSite();
-        Http::fake([
-            'zammad.example/api/v1/organizations*' => Http::response(['id' => 42]),
-            'zammad.example/api/v1/object_manager_attributes' => Http::response([]),
-            'zammad.example/api/v1/users/search*' => Http::response([]),
-            'zammad.example/api/v1/users/9' => fn ($request) => $request->method() === 'GET'
-                ? Http::response(['id' => 9, 'organization_id' => 5, 'organization_ids' => [6]])
-                : Http::response(['id' => 9]),
-            'zammad.example/api/v1/tickets/505' => Http::response(['id' => 505, 'organization_id' => 42]),
-            'zammad.example/api/v1/tickets' => Http::response(['id' => 505, 'number' => '260505', 'customer_id' => 9, 'organization_id' => 5]),
-        ]);
-
-        $this->withToken('voice-token')->postJson(route('api.voice.tickets'), $this->ticketPayload($customer, $site))
-            ->assertCreated();
-
-        Http::assertSent(fn ($request): bool => $request->method() === 'PUT'
-            && $request->url() === 'https://zammad.example/api/v1/users/9'
-            && $request['organization_ids'] === [6, 42]
-            && ! array_key_exists('organization_id', $request->data()));
-    }
-
-    public function test_warns_when_the_ticket_still_has_no_organization(): void
-    {
-        [$customer, $site] = $this->customerWithSite();
-        Http::fake([
-            'zammad.example/api/v1/organizations*' => Http::response(['id' => 42]),
-            'zammad.example/api/v1/object_manager_attributes' => Http::response([]),
-            'zammad.example/api/v1/users/search*' => Http::response([]),
-            'zammad.example/api/v1/users/9' => Http::response(['id' => 9, 'organization_id' => null]),
-            'zammad.example/api/v1/tickets/506' => Http::response(['id' => 506, 'organization_id' => null]),
-            'zammad.example/api/v1/tickets' => Http::response(['id' => 506, 'number' => '260506', 'customer_id' => 9, 'organization_id' => null]),
-        ]);
-
-        $this->withToken('voice-token')->postJson(route('api.voice.tickets'), $this->ticketPayload($customer, $site))
-            ->assertCreated()
-            ->assertJsonPath('warnings', ['owner_not_found', 'ticket_type_field_not_found', 'pickup_time_field_not_found', 'organization_not_set']);
     }
 
     public function test_site_must_belong_to_the_customer(): void
@@ -322,26 +317,10 @@ class VoiceAssistantControllerTest extends TestCase
             ->assertJsonValidationErrors('customer_site_id');
     }
 
-    public function test_customer_without_any_email_cannot_get_a_ticket(): void
-    {
-        [$customer, $site] = $this->customerWithSite();
-        $customer->forceFill(['email' => null])->save();
-        $this->fakeZammad();
-
-        $this->withToken('voice-token')->postJson(route('api.voice.tickets'), $this->ticketPayload($customer, $site))
-            ->assertUnprocessable()
-            ->assertJsonPath('message', 'customer_without_email');
-    }
-
     public function test_reports_a_gateway_error_when_zammad_does_not_create_the_ticket(): void
     {
         [$customer, $site] = $this->customerWithSite();
-        Http::fake([
-            'zammad.example/api/v1/organizations*' => Http::response(['id' => 42]),
-            'zammad.example/api/v1/object_manager_attributes' => Http::response([]),
-            'zammad.example/api/v1/users/search*' => Http::response([]),
-            'zammad.example/api/v1/tickets' => Http::response(['error' => 'boom'], 500),
-        ]);
+        $this->fakeZammad(ticketStatus: 500);
 
         $this->withToken('voice-token')->postJson(route('api.voice.tickets'), $this->ticketPayload($customer, $site))
             ->assertStatus(502)
@@ -373,19 +352,41 @@ class VoiceAssistantControllerTest extends TestCase
         ], $overrides);
     }
 
-    private function fakeZammad(): void
-    {
-        Http::fake([
+    /**
+     * Zammad finto: l'organizzazione 42 ha già i suoi contatti, il proprietario
+     * "Lello" e i campi personalizzati esistono.
+     *
+     * @param  list<int>  $members  contatti dell'organizzazione 42
+     * @param  array<int, array<string, mixed>>|null  $users  contatti per id (default: attivi)
+     */
+    private function fakeZammad(
+        array $members = [9],
+        ?array $users = null,
+        bool $withFields = true,
+        ?int $ticketOrganization = 42,
+        int $ticketStatus = 201,
+    ): void {
+        $fakes = [
+            'zammad.example/api/v1/organizations/42' => Http::response(['id' => 42, 'member_ids' => $members]),
             'zammad.example/api/v1/organizations*' => Http::response(['id' => 42]),
-            'zammad.example/api/v1/object_manager_attributes' => Http::response([
-                ['object' => 'Ticket', 'name' => 'wi_tipo_ticket', 'display' => 'Tipo ticket'],
-                ['object' => 'Ticket', 'name' => 'wi_tempo_presa_in_carico', 'display' => 'Tempo presa in carico'],
-                ['object' => 'Organization', 'name' => 'wi_danea_code', 'display' => 'Codice Danea'],
-            ]),
-            'zammad.example/api/v1/users/search*' => Http::response([
-                ['id' => 3, 'firstname' => 'Lello', 'lastname' => 'Esposito', 'login' => 'lello', 'email' => 'lello@example.test', 'active' => true],
-            ]),
-            'zammad.example/api/v1/tickets' => Http::response(['id' => 501, 'number' => '260501', 'organization_id' => 42]),
-        ]);
+        ];
+
+        foreach ($users ?? array_fill_keys($members, null) as $id => $user) {
+            $fakes["zammad.example/api/v1/users/{$id}"] = Http::response($user ?? ['id' => $id, 'active' => true]);
+        }
+
+        $fakes['zammad.example/api/v1/object_manager_attributes'] = Http::response($withFields ? [
+            ['object' => 'Ticket', 'name' => 'wi_tipo_ticket', 'display' => 'Tipo ticket'],
+            ['object' => 'Ticket', 'name' => 'wi_tempo_presa_in_carico', 'display' => 'Tempo presa in carico'],
+            ['object' => 'Organization', 'name' => 'wi_danea_code', 'display' => 'Codice Danea'],
+        ] : []);
+        $fakes['zammad.example/api/v1/users/search*'] = Http::response($withFields ? [
+            ['id' => 3, 'firstname' => 'Lello', 'lastname' => 'Esposito', 'login' => 'lello', 'email' => 'lello@example.test', 'active' => true],
+        ] : []);
+        $fakes['zammad.example/api/v1/tickets'] = $ticketStatus >= 400
+            ? Http::response(['error' => 'boom'], $ticketStatus)
+            : Http::response(['id' => 501, 'number' => '260501', 'organization_id' => $ticketOrganization], $ticketStatus);
+
+        Http::fake($fakes);
     }
 }

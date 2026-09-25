@@ -14,6 +14,9 @@ use Throwable;
  * "Informatica" se è un guasto internet generale, tempo di presa in carico =
  * durata della chiamata con un minimo di 10 minuti, e la trascrizione
  * allegata come file di testo.
+ *
+ * Non crea mai clienti o organizzazioni nuovi su Zammad: il ticket viene
+ * aperto su un contatto che esiste già nell'organizzazione del cliente.
  */
 class OpenVoiceTicket
 {
@@ -34,15 +37,16 @@ class OpenVoiceTicket
             return ['error' => 'zammad_not_configured'];
         }
 
-        $email = $this->contactEmail($customer);
-        if ($email === null) {
-            return ['error' => 'customer_without_email'];
-        }
-
         $this->zammad->syncOrganization($customer);
         $customer->refresh();
         if (! $customer->zammad_organization_id) {
             return ['error' => 'customer_not_synced_with_zammad'];
+        }
+        $organizationId = (int) $customer->zammad_organization_id;
+
+        $contactId = $this->findContactId($customer, $organizationId);
+        if ($contactId === null) {
+            return ['error' => 'zammad_contact_not_found'];
         }
 
         $warnings = [];
@@ -52,8 +56,8 @@ class OpenVoiceTicket
         $payload = [
             'title' => $this->title($customer, $site, $isGeneralInternetOutage),
             'group' => $config['zammad_group'],
-            'customer_id' => 'guess:'.$email,
-            'organization_id' => $customer->zammad_organization_id,
+            'customer_id' => $contactId,
+            'organization_id' => $organizationId,
             'priority' => $config['zammad_priority'],
             'state' => 'open',
             'article' => [
@@ -103,12 +107,9 @@ class OpenVoiceTicket
             return ['error' => 'zammad_ticket_not_created'];
         }
 
-        // Zammad deriva l'organizzazione del ticket da quella del contatto
-        // cliente: un contatto creato al volo dal ticket non appartiene
-        // all'organizzazione e il campo resterebbe vuoto.
-        $organizationId = (int) $customer->zammad_organization_id;
-        if ((int) ($ticket['organization_id'] ?? 0) !== $organizationId
-            && ! $this->attachOrganization($ticket, $organizationId)) {
+        // Zammad deriva l'organizzazione del ticket da quella del contatto:
+        // se non coincide, il contatto scelto non è di questa organizzazione.
+        if ((int) ($ticket['organization_id'] ?? 0) !== $organizationId) {
             $warnings[] = 'organization_not_set';
         }
 
@@ -120,51 +121,29 @@ class OpenVoiceTicket
     }
 
     /**
-     * Inserisce il contatto cliente nell'organizzazione (come organizzazione
-     * principale se ne è privo, altrimenti come aggiuntiva) e riassegna il
-     * ticket. True se alla fine il ticket risulta dell'organizzazione.
-     *
-     * @param  array<string, mixed>  $ticket
+     * Il contatto su cui aprire il ticket: il primo contatto attivo che
+     * l'organizzazione ha già su Zammad (per ogni cliente ce n'è uno solo).
      */
-    private function attachOrganization(array $ticket, int $organizationId): bool
+    private function findContactId(Customer $customer, int $organizationId): ?int
     {
         try {
-            $contactId = (int) ($ticket['customer_id'] ?? 0);
-            if ($contactId > 0) {
-                $contact = $this->zammad->user($contactId) ?? [];
-                $primary = (int) ($contact['organization_id'] ?? 0);
+            $organization = $this->zammad->organization($organizationId) ?? [];
 
-                if ($primary === 0) {
-                    $this->zammad->updateUser($contactId, ['organization_id' => $organizationId]);
-                } elseif ($primary !== $organizationId) {
-                    $others = array_map('intval', $contact['organization_ids'] ?? []);
-                    $this->zammad->updateUser($contactId, [
-                        'organization_ids' => array_values(array_unique([...$others, $organizationId])),
-                    ]);
+            foreach (array_map('intval', $organization['member_ids'] ?? []) as $memberId) {
+                $user = $this->zammad->user($memberId);
+
+                if (is_array($user) && isset($user['id']) && ($user['active'] ?? true)) {
+                    return (int) $user['id'];
                 }
             }
-
-            $updated = $this->zammad->updateTicket((int) $ticket['id'], ['organization_id' => $organizationId]);
-
-            return (int) ($updated['organization_id'] ?? 0) === $organizationId;
         } catch (Throwable $exception) {
-            Log::warning('Impossibile assegnare l\'organizzazione al ticket della chiamata AI.', [
-                'ticket_id' => $ticket['id'] ?? null,
+            Log::warning('Ricerca del contatto Zammad per la chiamata AI fallita.', [
+                'customer_id' => $customer->id,
                 'error' => $exception->getMessage(),
             ]);
-
-            return false;
         }
-    }
 
-    /** Email del cliente, o in mancanza quella di un contatto Danea. */
-    private function contactEmail(Customer $customer): ?string
-    {
-        $email = $customer->email
-            ?: $customer->daneaContacts()->whereNotNull('email')->where('email', '!=', '')->value('email')
-            ?: $customer->daneaProfile?->email;
-
-        return filled($email) ? trim($email) : null;
+        return null;
     }
 
     private function title(Customer $customer, ?CustomerSite $site, bool $isGeneralInternetOutage): string

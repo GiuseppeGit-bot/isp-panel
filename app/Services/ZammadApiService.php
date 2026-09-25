@@ -144,12 +144,10 @@ class ZammadApiService
         return $this->call('get', "users/{$userId}", []);
     }
 
-    /** @param  array<string, mixed>  $payload
-     * @return array<string, mixed>|null
-     */
-    public function updateUser(int $userId, array $payload): ?array
+    /** @return array<string, mixed>|null */
+    public function organization(int $organizationId): ?array
     {
-        return $this->call('put', "users/{$userId}", $payload);
+        return $this->call('get', "organizations/{$organizationId}", []);
     }
 
     /** @param  array<string, mixed>  $payload
