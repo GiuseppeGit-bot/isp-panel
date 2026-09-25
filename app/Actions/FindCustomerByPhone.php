@@ -14,8 +14,8 @@ use App\Models\DaneaCustomerProfile;
  */
 class FindCustomerByPhone
 {
-    /** Sotto questa lunghezza non è un numero vero ("anonymous", interni...). */
-    private const MIN_DIGITS = 6;
+    /** Sotto questa lunghezza non è un numero ("anonymous", cifre sparse): un interno di 3 cifre si cerca, ma solo con confronto esatto. */
+    private const MIN_DIGITS = 3;
 
     /**
      * @return array{status: 'found'|'ambiguous'|'none', customers: list<Customer>}

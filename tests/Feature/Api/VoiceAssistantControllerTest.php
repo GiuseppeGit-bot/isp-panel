@@ -122,6 +122,23 @@ class VoiceAssistantControllerTest extends TestCase
         }
     }
 
+    public function test_a_three_digit_internal_number_matches_only_when_it_is_exactly_the_stored_one(): void
+    {
+        $customer = Customer::factory()->create(['phone' => '206']);
+        Customer::factory()->create(['phone' => '081 206 0000']);
+
+        $this->withToken('voice-token')
+            ->postJson(route('api.voice.find-customer-by-phone'), ['phone' => '206'])
+            ->assertOk()
+            ->assertJsonPath('status', 'found')
+            ->assertJsonPath('matches.0.customer_id', $customer->id);
+
+        $this->withToken('voice-token')
+            ->postJson(route('api.voice.find-customer-by-phone'), ['phone' => '207'])
+            ->assertOk()
+            ->assertJsonPath('status', 'none');
+    }
+
     public function test_customers_excluded_from_danea_are_not_matched_by_phone(): void
     {
         Customer::factory()->create(['phone' => '081 123 4567', 'danea_excluded_at' => now()]);
