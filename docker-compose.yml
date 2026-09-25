@@ -117,6 +117,25 @@ services:
         command: php artisan schedule:work
         networks: [wifire]
 
+    # Worker della coda (QUEUE_CONNECTION=database): esegue i job in
+    # background - sincronizzazione allarmi Zabbix, provisioning PPPoE,
+    # geocoding, sync Zammad. Senza questo container restano fermi nella
+    # tabella "jobs". --max-time riavvia il processo ogni ora (poi Docker
+    # lo rilancia) così un deploy o una fuga di memoria non lo lasciano
+    # con codice vecchio.
+    queue:
+        build: .
+        container_name: wifire_queue
+        restart: unless-stopped
+        working_dir: /var/www/html
+        volumes:
+            - .:/var/www/html
+        depends_on:
+            db:
+                condition: service_healthy
+        command: php artisan queue:work --tries=1 --sleep=3 --max-time=3600
+        networks: [wifire]
+
     # Non gira mai da solo: serve solo per compilare CSS/JS (Vite) senza
     # dover installare Node.js sulla VM. Si usa una volta dopo il primo
     # avvio e ogni volta che cambia qualcosa in resources/.
