@@ -102,6 +102,21 @@ class MapLayersAndClientListTest extends TestCase
             ->assertViewHas('layers', fn (array $l) => $l['customers'][0]['client_url'] !== null && str_contains($l['customers'][0]['create_work_order_url'], 'site_id='));
     }
 
+    public function test_popup_links_match_the_legacy_actions_and_respect_permissions(): void
+    {
+        $this->geolocatedSite('Acme');
+
+        $this->actingAs($this->mapUser())->get(route('map'))->assertViewHas('layers', fn (array $l) => $l['customers'][0]['assets_url'] === null
+            && $l['customers'][0]['services_url'] === null && $l['customers'][0]['diagnostics_url'] === null && $l['customers'][0]['position_source'] === 'manual');
+
+        $this->actingAs($this->mapUser('assets.view', 'services.view', 'diagnostics.view', 'work_orders.view'))->get(route('map'))
+            ->assertViewHas('layers', fn (array $l) => $l['customers'][0]['assets_url'] === route('assets.index')
+                && str_contains($l['customers'][0]['services_url'], '/services') && str_contains($l['customers'][0]['diagnostics_url'], '/diagnostics')
+                && $l['customers'][0]['work_orders_url'] === route('work-orders.index'))
+            ->assertSee('popupBtn', false)
+            ->assertSee('customerColor', false);
+    }
+
     public function test_map_query_count_does_not_grow_with_the_number_of_sites(): void
     {
         $user = $this->mapUser();

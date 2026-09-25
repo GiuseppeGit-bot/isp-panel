@@ -5,7 +5,7 @@
 @php
     $stateLabels = ['alarm' => 'In allarme', 'workorder' => 'Intervento in corso', 'active' => 'Servizio attivo', 'inactive' => 'Nessun servizio attivo'];
     $layerDefinitions = [
-        ['key' => 'customers', 'label' => 'Clienti', 'color' => '#16a34a'],
+        ['key' => 'customers', 'label' => 'Clienti', 'color' => 'conic-gradient(#ef4444, #eab308, #22c55e, #3b82f6, #a855f7, #ef4444)'],
         ['key' => 'alarms', 'label' => 'Allarmi', 'color' => '#dc2626'],
         ['key' => 'workorders', 'label' => 'Workorder in corso', 'color' => '#eab308'],
         ['key' => 'pops', 'label' => 'POP / Nodi', 'color' => '#7c3aed'],
@@ -22,6 +22,17 @@
         .customer-map-pin::after { position: absolute; inset: 6px; content: ''; border-radius: 9999px; background: #fff; }
         .customer-map-square { width: 24px; height: 24px; border: 3px solid #fff; border-radius: 6px; box-shadow: 0 3px 10px rgb(15 23 42 / 35%); }
         .customer-map-diamond { width: 22px; height: 22px; transform: rotate(45deg); border: 3px solid #fff; border-radius: 4px; box-shadow: 0 3px 10px rgb(15 23 42 / 35%); }
+        .popupTitle { font-weight: 800; color: #0f172a; }
+        .popupSubtitle { font-weight: 700; color: #334155; margin-top: 2px; }
+        .popupMeta { font-size: 12px; color: #64748b; margin-top: 6px; }
+        .popupSource { display: inline-flex; padding: 3px 8px; border-radius: 999px; font-size: 11px; font-weight: 800; margin-top: 8px; }
+        .popupSourceManual { background: #dcfce7; color: #166534; }
+        .popupSourceAutomatic { background: #e0f2fe; color: #075985; }
+        .popupActions { display: grid; gap: 8px; grid-template-columns: repeat(2, minmax(0, 1fr)); margin-top: 10px; }
+        .popupBtn { display: inline-flex; align-items: center; justify-content: center; padding: 7px 10px; border-radius: 10px; border: 1px solid #dbe3ee; background: #fff; color: #0369a1; font-size: 12px; font-weight: 700; text-decoration: none; cursor: pointer; }
+        .popupBtn:hover { background: #f8fafc; }
+        .popupBtnPrimary { background: #0ea5e9; border-color: #0ea5e9; color: #fff; }
+        .popupBtnPrimary:hover { background: #0284c7; }
         .customer-map-alarm { animation: map-pulse 1.6s ease-out infinite; }
         @keyframes map-pulse { 0% { box-shadow: 0 0 0 0 rgb(220 38 38 / 55%); } 100% { box-shadow: 0 0 0 14px rgb(220 38 38 / 0%); } }
         .customer-map-cluster { display: grid; width: 42px; height: 42px; place-items: center; border: 4px solid rgb(255 255 255 / 78%); border-radius: 9999px; background: rgb(101 181 47 / 86%); color: #12370a; font-size: 13px; font-weight: 800; box-shadow: 0 3px 12px rgb(15 23 42 / 25%); backdrop-filter: blur(2px); }
@@ -193,7 +204,8 @@
                 })
                 : L.layerGroup());
 
-            const STATE_COLORS = { alarm: '#dc2626', workorder: '#eab308', active: '#16a34a', inactive: '#94a3b8' };
+            // Come nel vecchio pannello: un colore stabile per cliente (angolo aureo), non per stato.
+            const customerColor = (customerId) => `hsl(${Math.abs((Number(customerId || 0) * 137.508) % 360)}, 70%, 46%)`;
             const LAYER_COLORS = { customers: '#16a34a', alarms: '#dc2626', workorders: '#eab308', pops: '#7c3aed', bras: '#2563eb' };
 
             const escapeHtml = (value) => String(value ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#039;' })[c]);
@@ -210,12 +222,24 @@
             };
 
             const popups = {
-                customers: (p) => `<div class="min-w-64">
-                    <p class="font-semibold text-slate-900">${escapeHtml(p.customer_name)}</p>
-                    <p class="text-sm font-medium text-slate-700">${escapeHtml(p.site_name)}</p>
-                    <p class="mt-1 text-xs text-slate-500">${escapeHtml(p.address)}</p>
-                    <div class="mt-2 space-y-0.5">${row('Codice', p.customer_code)}${row('Stato', stateLabels[p.state])}${row('Servizio', p.service_status)}${row('Piano', p.plan)}${row('IP', p.ip)}</div>
-                    <div class="mt-3 flex flex-wrap gap-2">${link(p.client_url, 'Apri scheda', true)}${link(p.create_work_order_url, 'Crea Workorder')}${link(navUrl(p), 'Indicazioni')}</div></div>`,
+                customers: (p) => {
+                    const coords = `${p.lat}, ${p.lng}`;
+                    const automatic = p.position_source === 'automatic';
+                    const btn = (url, label, primary = false) => url ? `<a href="${escapeHtml(url)}" class="popupBtn ${primary ? 'popupBtnPrimary' : ''}">${label}</a>` : '';
+                    return `<div style="min-width:250px;">
+                        <div class="popupTitle">${escapeHtml(p.customer_name)}</div>
+                        <div class="popupSubtitle">${escapeHtml(p.site_name)}</div>
+                        <div class="popupMeta">${escapeHtml(p.address)}</div>
+                        <div class="popupMeta">Lat/Lng: ${escapeHtml(coords)}</div>
+                        <div class="popupMeta">${[p.customer_code ? 'Cod. ' + p.customer_code : '', p.plan, p.ip, stateLabels[p.state]].filter(Boolean).map(escapeHtml).join(' · ')}</div>
+                        <div class="popupSource ${automatic ? 'popupSourceAutomatic' : 'popupSourceManual'}">${automatic ? 'Posizione automatica da indirizzo' : 'Posizione manuale'}</div>
+                        <div class="popupActions">
+                            <a href="${escapeHtml(navUrl(p))}" target="_blank" rel="noopener" class="popupBtn">Naviga</a>
+                            <button type="button" class="popupBtn" data-copy-coords="${escapeHtml(coords)}">Copia coordinate</button>
+                            ${btn(p.client_url, 'Cliente')}${btn(p.work_orders_url, 'WO Attivi')}${btn(p.assets_url, 'Asset')}${btn(p.services_url, 'Servizi')}
+                            ${btn(p.create_work_order_url, 'Crea Workorder')}${btn(p.diagnostics_url, 'Check', true)}
+                        </div></div>`;
+                },
                 alarms: (p) => `<div class="min-w-56"><p class="font-semibold text-red-700">Allarme ${escapeHtml(p.severity)}${p.count > 1 ? ` (+${p.count - 1})` : ''}</p>
                     <p class="text-sm text-slate-800">${escapeHtml(p.title)}</p><p class="mt-1 text-xs text-slate-500">${escapeHtml(p.customer_name)} · ${escapeHtml(p.site_name)}</p>
                     <div class="mt-3 flex flex-wrap gap-2">${link(p.client_url, 'Apri scheda', true)}${link(p.create_work_order_url, 'Crea Workorder')}</div></div>`,
@@ -227,12 +251,24 @@
             };
 
             const iconFor = {
-                customers: (p) => icons.pin(STATE_COLORS[p.state] ?? STATE_COLORS.inactive),
+                customers: (p) => icons.pin(customerColor(p.customer_id)),
                 alarms: () => icons.pin(LAYER_COLORS.alarms, 'customer-map-alarm'),
                 workorders: () => icons.diamond(LAYER_COLORS.workorders),
                 pops: () => icons.square(LAYER_COLORS.pops),
                 bras: () => icons.square(LAYER_COLORS.bras),
             };
+
+            document.addEventListener('click', async (event) => {
+                const button = event.target.closest('[data-copy-coords]');
+                if (!button) return;
+                try {
+                    await navigator.clipboard.writeText(button.dataset.copyCoords);
+                    button.textContent = 'Copiate';
+                    window.setTimeout(() => { button.textContent = 'Copia coordinate'; }, 1400);
+                } catch (e) {
+                    window.prompt('Copia coordinate', button.dataset.copyCoords);
+                }
+            });
 
             const searchable = (p) => [p.customer_name, p.customer_code, p.site_name, p.address, p.code, p.name, p.title].filter(Boolean).join(' ').toLocaleLowerCase('it');
             const records = [];

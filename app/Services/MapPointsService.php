@@ -43,6 +43,9 @@ class MapPointsService
         $canOpenCustomer = $user->can('clients.view');
         $canCreateWorkOrder = $user->can('work_orders.assign');
         $canSeeWorkOrder = $user->can('work_orders.view');
+        $canSeeAssets = $user->can('assets.view');
+        $canSeeServices = $user->can('services.view');
+        $canSeeDiagnostics = $user->can('diagnostics.view');
 
         $customerPoints = [];
         $alarmPoints = [];
@@ -73,6 +76,11 @@ class MapPointsService
                 'address' => $site->fullAddress() ?? 'Indirizzo non disponibile',
                 'client_url' => $canOpenCustomer && $site->customer ? route('clients.show', $site->customer) : null,
                 'create_work_order_url' => $canCreateWorkOrder ? route('work-orders.index', ['site_id' => $site->id]) : null,
+                'work_orders_url' => $canSeeWorkOrder ? route('work-orders.index') : null,
+                'assets_url' => $canSeeAssets ? route('assets.index') : null,
+                'services_url' => $canSeeServices && $site->customer ? route('customer-services.index', [$site->customer, $site]) : null,
+                'diagnostics_url' => $canSeeDiagnostics && $site->customer ? route('diagnostics.show', $site->customer) : null,
+                'position_source' => $site->position_source,
             ];
 
             $customerPoints[] = [
