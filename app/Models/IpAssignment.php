@@ -14,6 +14,7 @@ class IpAssignment extends Model
 
     protected $fillable = [
         'customer_site_id',
+        'site_assignment_id',
         'ip_address_id',
         'connection_type',
         'pppoe_username',
@@ -35,6 +36,11 @@ class IpAssignment extends Model
     public function site(): BelongsTo
     {
         return $this->belongsTo(CustomerSite::class, 'customer_site_id');
+    }
+
+    public function siteAssignment(): BelongsTo
+    {
+        return $this->belongsTo(SiteAssignment::class);
     }
 
     public function ipAddress(): BelongsTo

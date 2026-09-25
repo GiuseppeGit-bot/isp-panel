@@ -192,6 +192,9 @@
                             </span>
                         </div>
                         <div class="flex items-center gap-3">
+                            @can('services.view')
+                                <a href="{{ route('customer-services.index', [$customer, $site]) }}" class="inline-flex items-center gap-1.5 rounded-lg border border-ink-200 px-2.5 py-1 text-xs font-medium text-ink-600 transition hover:bg-ink-50">Servizi</a>
+                            @endcan
                             @can('clients.edit')
                                 {{-- Info secondaria (non uno stato): testo discreto, non una
                                      pillola colorata - la pillola resta riservata allo stato

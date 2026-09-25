@@ -17,6 +17,7 @@ class ProvisioningStatusHistory extends Model
         'from_status',
         'to_status',
         'note',
+        'changed_by_id',
         'changed_at',
     ];
 
@@ -30,5 +31,10 @@ class ProvisioningStatusHistory extends Model
     public function siteAssignment(): BelongsTo
     {
         return $this->belongsTo(SiteAssignment::class);
+    }
+
+    public function changedBy(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'changed_by_id');
     }
 }

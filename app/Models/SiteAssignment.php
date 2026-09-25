@@ -15,11 +15,17 @@ class SiteAssignment extends Model
 
     protected $fillable = [
         'customer_site_id',
+        'service_plan_id',
+        'ip_assignment_id',
+        'asset_assignment_id',
         'service_type',
         'label',
+        'vlan_id',
         'status',
         'activated_at',
         'notes',
+        'created_by_id',
+        'updated_by_id',
     ];
 
     protected function casts(): array
@@ -32,6 +38,31 @@ class SiteAssignment extends Model
     public function site(): BelongsTo
     {
         return $this->belongsTo(CustomerSite::class, 'customer_site_id');
+    }
+
+    public function servicePlan(): BelongsTo
+    {
+        return $this->belongsTo(ServicePlan::class);
+    }
+
+    public function ipAssignment(): BelongsTo
+    {
+        return $this->belongsTo(IpAssignment::class);
+    }
+
+    public function assetAssignment(): BelongsTo
+    {
+        return $this->belongsTo(AssetAssignment::class);
+    }
+
+    public function createdBy(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'created_by_id');
+    }
+
+    public function updatedBy(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'updated_by_id');
     }
 
     public function statusHistories(): HasMany

@@ -29,6 +29,15 @@ class PermissionCatalog
                 'label' => 'Credenziali PPPoE/IP (scheda cliente)',
                 'actions' => ['view' => 'Vedere'],
             ],
+            'services' => [
+                'label' => 'Servizi cliente e provisioning',
+                'actions' => [
+                    'view' => 'Vedere servizi e stato provisioning',
+                    'manage' => 'Creare, modificare e cambiare stato servizi',
+                    'credentials_view' => 'Vedere credenziali PPPoE',
+                    'credentials_manage' => 'Ruotare credenziali PPPoE',
+                ],
+            ],
             'work_orders' => [
                 'label' => 'Ordini di lavoro',
                 // Volutamente 4 azioni distinte invece di un generico "modificare":

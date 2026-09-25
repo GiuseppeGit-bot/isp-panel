@@ -9,6 +9,7 @@ use App\Http\Controllers\Auth\MapController;
 use App\Http\Controllers\ClientsController;
 use App\Http\Controllers\CustomerFolderController;
 use App\Http\Controllers\CustomerSiteDiagnosticsController;
+use App\Http\Controllers\CustomerSiteServiceController;
 use App\Http\Controllers\CustomerSiteUcmController;
 use App\Http\Controllers\DaneaController;
 use App\Http\Controllers\DashboardController;
@@ -182,6 +183,16 @@ Route::middleware(['auth', 'verified'])->group(function () {
     Route::get('/clients/{customer}', [ClientsController::class, 'show'])
         ->middleware('permission:clients.view')
         ->name('clients.show');
+
+    Route::prefix('/clients/{customer}/sites/{site}/services')->name('customer-services.')->scopeBindings()->group(function () {
+        Route::get('/', [CustomerSiteServiceController::class, 'index'])->middleware('permission:services.view')->name('index');
+        Route::post('/', [CustomerSiteServiceController::class, 'store'])->middleware('permission:services.manage')->name('store');
+        Route::patch('/{assignment}', [CustomerSiteServiceController::class, 'update'])->middleware('permission:services.manage')->name('update');
+        Route::post('/{assignment}/transition', [CustomerSiteServiceController::class, 'transition'])->middleware('permission:services.manage')->name('transition');
+        Route::get('/{assignment}/credentials', [CustomerSiteServiceController::class, 'credentials'])->middleware('permission:services.credentials_view')->name('credentials');
+        Route::post('/{assignment}/credentials/rotate', [CustomerSiteServiceController::class, 'rotateCredentials'])->middleware('permission:services.credentials_manage')->name('credentials.rotate');
+        Route::post('/plans', [CustomerSiteServiceController::class, 'storePlan'])->middleware('permission:services.manage')->name('plans.store');
+    });
 
     Route::post('/work-orders', [WorkOrdersController::class, 'store'])
         ->middleware('permission:work_orders.assign')
