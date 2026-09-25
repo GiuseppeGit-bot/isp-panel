@@ -123,9 +123,7 @@ class IpAssignmentService
                 'assigned_at' => now(),
             ]);
 
-            if ($assignment->ip_assignment_id === null) {
-                $assignment->update(['ip_assignment_id' => $ipAssignment->id]);
-            }
+            // Il servizio può avere più subnet: ip_assignment_id resta riservato all'IP principale.
 
             return $ipAssignment;
         });

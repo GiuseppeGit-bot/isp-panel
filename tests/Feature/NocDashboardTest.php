@@ -41,15 +41,18 @@ class NocDashboardTest extends TestCase
     {
         $user = User::factory()->create();
         $user->givePermissionTo('noc.view');
-        $subnet = IpSubnet::factory()->create(['cidr' => '10.9.0.0/29']);
-        IpAddress::factory()->count(9)->create(['ip_subnet_id' => $subnet->id, 'status' => 'assigned']);
-        IpAddress::factory()->create(['ip_subnet_id' => $subnet->id, 'status' => 'free']);
+        // /28 = 14 indirizzi utilizzabili, 13 senza il gateway: 12 assegnati = 92%.
+        $subnet = IpSubnet::factory()->create(['cidr' => '10.9.0.0/28', 'gateway' => '10.9.0.1']);
+        foreach (range(2, 13) as $host) {
+            IpAddress::factory()->create(['ip_subnet_id' => $subnet->id, 'address' => "10.9.0.{$host}", 'status' => 'assigned']);
+        }
+        IpAddress::factory()->create(['ip_subnet_id' => $subnet->id, 'address' => '10.9.0.14', 'status' => 'free']);
 
-        $this->actingAs($user)->get(route('noc.index'))->assertOk()->assertSee('10.9.0.0/29')
+        $this->actingAs($user)->get(route('noc.index'))->assertOk()->assertSee('10.9.0.0/28')
             ->assertViewHas('ipam', function (array $ipam) {
-                $pool = $ipam['pools']->firstWhere('cidr', '10.9.0.0/29');
+                $pool = $ipam['pools']->firstWhere('cidr', '10.9.0.0/28');
 
-                return $pool['percent'] === 90 && $pool['level'] === 'warning' && $ipam['totals']['free'] === 1;
+                return $pool['percent'] === 92 && $pool['level'] === 'warning' && $pool['total'] === 13 && $ipam['totals']['free'] === 1;
             });
     }
 
