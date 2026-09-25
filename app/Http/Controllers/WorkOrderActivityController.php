@@ -5,8 +5,10 @@ namespace App\Http\Controllers;
 use App\Http\Requests\LinkWorkOrderTicketRequest;
 use App\Http\Requests\StoreWorkOrderNoteRequest;
 use App\Http\Requests\StoreWorkOrderTimeEntryRequest;
+use App\Models\DocumentVersion;
 use App\Models\WorkOrder;
 use App\Models\WorkOrderAttachment;
+use App\Services\WorkOrderAuditLog;
 use App\Services\WorkOrderTimeTrackingService;
 use App\Services\WorkOrderVisibilityService;
 use App\Services\ZammadApiService;
@@ -25,7 +27,7 @@ use Symfony\Component\HttpFoundation\StreamedResponse;
  */
 class WorkOrderActivityController extends Controller
 {
-    public function __construct(private readonly WorkOrderVisibilityService $visibility) {}
+    public function __construct(private readonly WorkOrderVisibilityService $visibility, private readonly WorkOrderAuditLog $audit) {}
 
     public function show(WorkOrder $workOrder): View
     {
@@ -36,6 +38,12 @@ class WorkOrderActivityController extends Controller
         return view('work-orders.show', [
             'workOrder' => $workOrder,
             'workedSeconds' => $workOrder->workedSeconds(),
+            'logs' => $workOrder->logs()->with('user:id,name')->limit(100)->get(),
+            'documentVersions' => Auth::user()->can('documents.view')
+                ? DocumentVersion::query()->where('work_order_id', $workOrder->id)->with('document:id,title')->latest('id')->get()
+                : collect(),
+            'canMoveStatus' => Auth::user()->can('work_orders.move_status'),
+            'canComplete' => Auth::user()->can('work_orders.complete'),
             'runningEntry' => $workOrder->timeEntries->first(fn ($entry) => $entry->ended_at === null && $entry->user_id === Auth::id()),
         ]);
     }
@@ -85,6 +93,7 @@ class WorkOrderActivityController extends Controller
                         'size_bytes' => $file->getSize(),
                     ]);
                 }
+                $this->audit->record($workOrder, 'note_added', ['attachments' => count($stored)]);
             });
         } catch (\Throwable $e) {
             Storage::disk('local')->delete($stored);
@@ -116,6 +125,7 @@ class WorkOrderActivityController extends Controller
         }
 
         $workOrder->update(['zammad_ticket_id' => $ticketId, 'zammad_ticket_number' => $ticket['number'] ?? null]);
+        $this->audit->record($workOrder, 'ticket_linked', ['ticket' => $ticket['number'] ?? $ticketId]);
 
         return back()->with('status', 'Ticket collegato.');
     }
@@ -123,7 +133,9 @@ class WorkOrderActivityController extends Controller
     public function unlinkTicket(WorkOrder $workOrder): RedirectResponse
     {
         $this->authorizeVisibility($workOrder);
+        $previous = $workOrder->zammad_ticket_number ?? $workOrder->zammad_ticket_id;
         $workOrder->update(['zammad_ticket_id' => null, 'zammad_ticket_number' => null]);
+        $this->audit->record($workOrder, 'ticket_unlinked', ['ticket' => $previous]);
 
         return back()->with('status', 'Ticket scollegato.');
     }

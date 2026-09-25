@@ -5,9 +5,14 @@ namespace App\Http\Controllers;
 use App\Http\Requests\StoreWorkOrderRequest;
 use App\Http\Requests\UpdateWorkOrderRequest;
 use App\Http\Requests\UpdateWorkOrderStatusRequest;
+use App\Http\Requests\WorkOrderListRequest;
+use App\Models\Customer;
 use App\Models\CustomerSite;
 use App\Models\User;
 use App\Models\WorkOrder;
+use App\Models\WorkOrderTimeEntry;
+use App\Services\WorkOrderAuditLog;
+use App\Services\WorkOrderListService;
 use App\Services\WorkOrderVisibilityService;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\RedirectResponse;
@@ -16,27 +21,30 @@ use Illuminate\View\View;
 
 class WorkOrdersController extends Controller
 {
-    public function index(): View
+    public function __construct(private readonly WorkOrderAuditLog $audit) {}
+
+    public function index(WorkOrderListRequest $request, WorkOrderListService $list): View
     {
         $user = Auth::user();
+        $filters = $request->validated();
 
-        $workOrders = $this->visibleWorkOrders()
-            ->with(['site.customer', 'site.assignments', 'interventionReport', 'technician'])
-            ->orderByRaw("CASE priority WHEN 'urgent' THEN 0 WHEN 'high' THEN 1 WHEN 'medium' THEN 2 WHEN 'low' THEN 3 ELSE 4 END")
-            ->orderBy('scheduled_start')
-            ->paginate(25)
-            ->withQueryString();
+        $workOrders = $list->query($user, $filters)->paginate(25)->withQueryString();
 
         return view('work-orders.index', [
             'workOrders' => $workOrders,
+            'filters' => $filters,
+            'kpis' => $list->kpis($user, $filters),
+            'runningTimerIds' => WorkOrderTimeEntry::query()->where('user_id', $user->id)->whereNull('ended_at')->pluck('work_order_id')->all(),
             'canAssign' => $user->can('work_orders.assign'),
             'canMoveStatus' => $user->can('work_orders.move_status'),
             'canComplete' => $user->can('work_orders.complete'),
+            'canLog' => $user->can('work_orders.log'),
             'customerSites' => CustomerSite::query()
                 ->with('customer:id,name')
                 ->orderBy('customer_id')
                 ->orderBy('name')
                 ->get(),
+            'customers' => Customer::query()->whereHas('sites.workOrders')->orderBy('name')->get(['id', 'name']),
             // Chiunque nel team può essere scelto come tecnico assegnatario -
             // non solo root, e non solo chi ha già un'azione "operativa": un
             // PM potrebbe voler assegnare a se stesso, o a un collega non
@@ -84,7 +92,7 @@ class WorkOrdersController extends Controller
 
     public function store(StoreWorkOrderRequest $request): RedirectResponse
     {
-        WorkOrder::create([
+        $workOrder = WorkOrder::create([
             ...$request->validated(),
             // Chi crea l'ordine è, per definizione, chi lo ha assegnato -
             // vedi visibleWorkOrders(): è quello che lo rende visibile a
@@ -93,6 +101,7 @@ class WorkOrdersController extends Controller
             // coordinatore non vedrebbe nemmeno quello che ha appena fatto).
             'assigned_by_id' => Auth::id(),
         ]);
+        $this->audit->record($workOrder, 'created', ['title' => $workOrder->title, 'priority' => $workOrder->priority]);
 
         return redirect()
             ->route('work-orders.index')
@@ -109,10 +118,12 @@ class WorkOrdersController extends Controller
     {
         $this->abortUnlessVisible($workOrder);
 
+        $before = $workOrder->only(WorkOrderAuditLog::trackedFields());
         $workOrder->update([
             ...$request->validated(),
             'assigned_by_id' => Auth::id(),
         ]);
+        $this->audit->recordChanges($workOrder, $before);
 
         return redirect()
             ->route('work-orders.index')
@@ -137,7 +148,9 @@ class WorkOrdersController extends Controller
 
         abort_unless(Auth::user()->can($requiredPermission), 403);
 
+        $before = $workOrder->only(WorkOrderAuditLog::trackedFields());
         $workOrder->update($request->validated());
+        $this->audit->recordChanges($workOrder, $before);
 
         return back()->with('status', 'Stato aggiornato.');
     }

@@ -71,6 +71,39 @@
         </section>
     </div>
 
+    @php
+        $transitions = ['scheduled' => ['in_progress' => 'Segna in corso', 'cancelled' => 'Annulla ordine'], 'in_progress' => ['scheduled' => 'Rimetti in pianificazione', 'completed' => 'Segna completato', 'cancelled' => 'Annulla ordine']][$workOrder->status] ?? [];
+        $allowed = collect($transitions)->filter(fn ($label, $to) => $to === 'completed' ? $canComplete : $canMoveStatus);
+    @endphp
+    @if ($allowed->isNotEmpty())
+        <section class="mt-6 rounded-2xl border border-ink-100 bg-white p-5 shadow-sm">
+            <h3 class="font-semibold text-ink-900">Stato dell'ordine</h3>
+            <div class="mt-3 flex flex-wrap gap-2">
+                @foreach ($allowed as $to => $label)
+                    <form method="POST" action="{{ route('work-orders.update-status', $workOrder) }}" @if ($to === 'cancelled') onsubmit="return confirm('Annullare l\'ordine?')" @endif>
+                        @csrf @method('PATCH')
+                        <input type="hidden" name="status" value="{{ $to }}">
+                        <button class="rounded-lg border px-3 py-2 text-sm font-medium {{ $to === 'completed' ? 'border-success-200 bg-success-50 text-success-700' : ($to === 'cancelled' ? 'border-critical-200 text-critical-700' : 'border-ink-200 text-ink-700') }}">{{ $label }}</button>
+                    </form>
+                @endforeach
+            </div>
+        </section>
+    @endif
+
+    @if ($documentVersions->isNotEmpty())
+        <section class="mt-6 rounded-2xl border border-ink-100 bg-white p-5 shadow-sm">
+            <h3 class="font-semibold text-ink-900">Documenti collegati</h3>
+            <ul class="mt-3 space-y-1.5 text-sm">
+                @foreach ($documentVersions as $version)
+                    <li class="flex items-center justify-between rounded-xl bg-ink-50 px-4 py-2.5">
+                        <span>{{ $version->document->title }} · v{{ $version->version_number }} · <span class="text-ink-500">{{ $version->status->label() }}</span></span>
+                        <a href="{{ route('documents.versions.download', [$version->document, $version]) }}" class="font-medium text-brand-600 hover:underline">PDF</a>
+                    </li>
+                @endforeach
+            </ul>
+        </section>
+    @endif
+
     <section class="mt-6 rounded-2xl border border-ink-100 bg-white p-5 shadow-sm">
         <h3 class="font-semibold text-ink-900">Registro note tecniche</h3>
         @can('work_orders.log')
@@ -94,5 +127,19 @@
                 <p class="text-sm text-ink-500">Nessuna nota.</p>
             @endforelse
         </div>
+    </section>
+
+    <section class="mt-6 rounded-2xl border border-ink-100 bg-white p-5 shadow-sm" id="cronologia">
+        <h3 class="font-semibold text-ink-900">Cronologia</h3>
+        <ol class="mt-4 space-y-2 border-l-2 border-ink-100 pl-4 text-sm">
+            @forelse ($logs as $log)
+                <li>
+                    <p class="text-ink-800"><span class="font-medium">{{ $log->label() }}</span> @if ($log->describe() !== '')<span class="text-ink-500">· {{ $log->describe() }}</span>@endif</p>
+                    <p class="text-xs text-ink-400">{{ $log->user?->name ?? 'Sistema' }} · {{ $log->created_at->format('d/m/Y H:i') }}</p>
+                </li>
+            @empty
+                <li class="text-ink-500">Nessuna azione registrata.</li>
+            @endforelse
+        </ol>
     </section>
 @endsection

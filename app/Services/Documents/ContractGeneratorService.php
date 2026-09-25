@@ -7,6 +7,7 @@ use App\Events\ContractVersionGenerated;
 use App\Models\Document;
 use App\Models\DocumentVersion;
 use App\Models\User;
+use App\Services\WorkOrderAuditLog;
 use App\Support\Documents\ContractGenerationRequest;
 use Barryvdh\DomPDF\Facade\Pdf;
 use Illuminate\Support\Facades\DB;
@@ -22,6 +23,7 @@ class ContractGeneratorService
     public function __construct(
         private PlaceholderContextBuilder $contextBuilder,
         private PlaceholderRenderer $renderer,
+        private WorkOrderAuditLog $audit,
     ) {}
 
     /**
@@ -109,6 +111,10 @@ class ContractGeneratorService
             }
 
             throw $e;
+        }
+
+        if ($request->workOrder !== null) {
+            $this->audit->record($request->workOrder, 'contract_generated', ['document' => $version->parameters['document_number'] ?? null, 'version' => $version->version_number], $request->operator);
         }
 
         ContractVersionGenerated::dispatch($version);

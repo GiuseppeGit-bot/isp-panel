@@ -48,6 +48,31 @@
             canAssign: @js($canAssign),
         })"
     >
+        @php
+            $baseQuery = request()->except(['page', 'status', 'priority', 'overdue']);
+            $kpiUrl = fn (array $params = []) => route('work-orders.index', [...$baseQuery, ...$params]);
+            $isActive = fn (string $key, mixed $value = true) => ($filters[$key] ?? null) == $value && $value !== null;
+            $noKpiFilter = empty($filters['status']) && empty($filters['priority']) && empty($filters['overdue']);
+            $cards = [
+                ['label' => 'Totali', 'value' => $kpis['total'], 'url' => $kpiUrl(), 'active' => $noKpiFilter, 'gradient' => 'from-violet-600 to-violet-500', 'note' => 'nel tuo perimetro'],
+                ['label' => 'Pianificati', 'value' => $kpis['scheduled'], 'url' => $kpiUrl(['status' => 'scheduled']), 'active' => $isActive('status', 'scheduled'), 'gradient' => 'from-sky-600 to-sky-500', 'note' => 'non ancora avviati'],
+                ['label' => 'In corso', 'value' => $kpis['in_progress'], 'url' => $kpiUrl(['status' => 'in_progress']), 'active' => $isActive('status', 'in_progress'), 'gradient' => 'from-emerald-600 to-emerald-500', 'note' => 'interventi avviati'],
+                ['label' => 'In ritardo', 'value' => $kpis['overdue'], 'url' => $kpiUrl(['overdue' => 1]), 'active' => $isActive('overdue', '1'), 'gradient' => 'from-rose-600 to-rose-500', 'note' => 'fine pianificata superata'],
+                ['label' => 'Urgenti', 'value' => $kpis['urgent'], 'url' => $kpiUrl(['priority' => 'urgent']), 'active' => $isActive('priority', 'urgent'), 'gradient' => 'from-orange-600 to-amber-500', 'note' => 'ancora aperti'],
+                ['label' => 'Completati', 'value' => $kpis['completed'], 'url' => $kpiUrl(['status' => 'completed']), 'active' => $isActive('status', 'completed'), 'gradient' => 'from-teal-600 to-teal-500', 'note' => 'chiusi'],
+            ];
+            $sortUrl = function (string $column) use ($filters) {
+                $current = ($filters['sort'] ?? null) === $column;
+                $next = $current && ($filters['dir'] ?? 'asc') === 'asc' ? 'desc' : 'asc';
+
+                return request()->fullUrlWithQuery(['sort' => $column, 'dir' => $next, 'page' => null]);
+            };
+            $sortMark = fn (string $column) => ($filters['sort'] ?? null) === $column ? (($filters['dir'] ?? 'asc') === 'asc' ? '↑' : '↓') : '↕';
+            $iconButton = 'inline-flex h-8 w-8 items-center justify-center rounded-lg text-white shadow-sm transition hover:brightness-110';
+            $formatSeconds = fn (?int $seconds) => $seconds ? intdiv($seconds, 3600).'h '.str_pad((string) intdiv($seconds % 3600, 60), 2, '0', STR_PAD_LEFT).'m' : '—';
+            $control = 'rounded-xl border border-ink-200 bg-white px-3 py-2 text-sm text-ink-700 focus:border-brand-400 focus:outline-none focus:ring-4 focus:ring-brand-100';
+        @endphp
+
         <div class="mb-6 flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
             <div>
                 <p class="text-xs font-semibold uppercase tracking-[0.16em] text-brand-600">Assistenza</p>
@@ -76,150 +101,151 @@
             </div>
         </div>
 
-        <div data-tour="workorders-filters" class="mb-4 flex flex-col gap-2 sm:flex-row">
-            <label class="relative min-w-0 flex-1">
-                <span class="sr-only">Cerca ordine di lavoro</span>
-                <x-icon name="search" class="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-ink-400" />
-                <input
-                    type="search" x-model="search"
-                    placeholder="Cerca per titolo, cliente, sede o tecnico"
-                    class="w-full rounded-xl border border-ink-200 bg-white py-2.5 pl-9 pr-3 text-sm text-ink-800 placeholder:text-ink-400 transition focus:border-brand-400 focus:outline-none focus:ring-4 focus:ring-brand-100"
-                />
-            </label>
-            <select x-model="statusFilter" class="rounded-xl border border-ink-200 bg-white px-3 py-2.5 text-sm font-medium text-ink-700 focus:border-brand-400 focus:outline-none focus:ring-4 focus:ring-brand-100 sm:w-48">
-                <option value="">Tutti gli stati</option>
-                @foreach ($statusMeta as $value => $meta)
-                    <option value="{{ $value }}">{{ $meta['label'] }}</option>
-                @endforeach
-            </select>
+        <div data-tour="workorders-kpi" class="mb-5 grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6">
+            @foreach ($cards as $card)
+                <a href="{{ $card['url'] }}" @class(['rounded-2xl bg-gradient-to-br p-4 text-white shadow-sm transition hover:-translate-y-px', $card['gradient'], 'ring-4 ring-ink-900/70' => $card['active']])>
+                    <p class="text-xs font-semibold text-white/90">{{ $card['label'] }}</p>
+                    <p class="mt-2 text-3xl font-black leading-none">{{ $card['value'] }}</p>
+                    <p class="mt-1 text-xs text-white/85">{{ $card['note'] }}</p>
+                </a>
+            @endforeach
         </div>
 
-        <div data-tour="workorders-list" class="space-y-3">
-            @forelse ($workOrders as $workOrder)
-                @php
-                    $isOverdue = in_array($workOrder->status, ['scheduled', 'in_progress'], true)
-                        && $workOrder->scheduled_end->isPast();
-                    $services = $workOrder->site?->assignments ?? collect();
-                @endphp
-                <article
-                    x-show="matches(@js($workOrder->status), @js(mb_strtolower($workOrder->title.' '.($workOrder->site?->customer?->name ?? '').' '.($workOrder->site?->name ?? '').' '.($workOrder->technicianDisplayName() ?? ''))))"
-                    @class([
-                        'rounded-2xl border bg-white p-4 shadow-sm shadow-ink-900/5 sm:p-5',
-                        'border-critical-200 ring-1 ring-critical-100' => $isOverdue,
-                        'border-ink-100' => ! $isOverdue,
-                    ])
-                >
-                    <div class="flex flex-wrap items-start justify-between gap-3">
-                        <div class="min-w-0">
-                            <div class="flex flex-wrap items-center gap-2">
-                                <a href="{{ route('work-orders.show', $workOrder) }}" class="font-mono text-xs font-semibold text-brand-600 hover:underline">{{ $workOrder->code }}</a>
-                                <h3 class="text-sm font-semibold text-ink-900">{{ $workOrder->title }}</h3>
-                                @if ($workOrder->priority !== 'medium')
-                                    <span class="wf-badge {{ $priorityMeta[$workOrder->priority]['class'] ?? 'bg-ink-100 text-ink-500' }}">
-                                        {{ $priorityMeta[$workOrder->priority]['label'] ?? ucfirst($workOrder->priority) }}
-                                    </span>
-                                @endif
-                                @if ($isOverdue)
-                                    <span class="wf-badge bg-critical-50 text-critical-700">
-                                        <x-icon name="bolt" class="h-3 w-3" />
-                                        In ritardo
-                                    </span>
-                                @endif
-                            </div>
-                            <p class="mt-1 text-xs text-ink-500">
-                                {{ $workOrder->site?->customer?->name ?? 'Cliente non disponibile' }} · {{ $workOrder->site?->name ?? 'Sede non disponibile' }}
-                            </p>
+        <form method="GET" action="{{ route('work-orders.index') }}" data-tour="workorders-filters" class="mb-4 grid gap-2 md:grid-cols-6">
+            <input type="hidden" name="status" value="{{ $filters['status'] ?? '' }}">
+            <input type="hidden" name="priority" value="{{ $filters['priority'] ?? '' }}">
+            <input type="hidden" name="overdue" value="{{ $filters['overdue'] ?? '' }}">
+            <label class="relative md:col-span-2">
+                <span class="sr-only">Cerca ordine di lavoro</span>
+                <x-icon name="search" class="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-ink-400" />
+                <input type="search" name="q" value="{{ $filters['q'] ?? '' }}" placeholder="Codice, titolo, cliente, sede o tecnico" class="w-full {{ $control }} pl-9">
+            </label>
+            <select name="technician_id" class="{{ $control }}">
+                <option value="">Tutti i tecnici</option>
+                @foreach ($assignableUsers as $assignable)
+                    <option value="{{ $assignable->id }}" @selected((int) ($filters['technician_id'] ?? 0) === $assignable->id)>{{ $assignable->name }}</option>
+                @endforeach
+            </select>
+            <select name="customer_id" class="{{ $control }}">
+                <option value="">Tutti i clienti</option>
+                @foreach ($customers as $customerOption)
+                    <option value="{{ $customerOption->id }}" @selected((int) ($filters['customer_id'] ?? 0) === $customerOption->id)>{{ $customerOption->name }}</option>
+                @endforeach
+            </select>
+            <input type="date" name="from" value="{{ $filters['from'] ?? '' }}" title="Dal" aria-label="Dal" class="{{ $control }}">
+            <div class="flex gap-2">
+                <input type="date" name="to" value="{{ $filters['to'] ?? '' }}" title="Al" aria-label="Al" class="min-w-0 flex-1 {{ $control }}">
+                <button class="rounded-xl bg-ink-800 px-3 text-sm font-semibold text-white">Filtra</button>
+                <a href="{{ route('work-orders.index') }}" title="Azzera i filtri" aria-label="Azzera i filtri" class="inline-flex items-center rounded-xl border border-ink-200 px-3 text-sm text-ink-600 hover:bg-ink-50">✕</a>
+            </div>
+        </form>
+        @if ($errors->has('to') || $errors->has('from'))
+            <p class="mb-3 text-sm text-critical-700">{{ $errors->first('to') ?: $errors->first('from') }}</p>
+        @endif
 
-                            @if ($services->isNotEmpty())
-                                <div class="mt-2.5 flex flex-wrap gap-1.5">
-                                    @foreach ($services->take(5) as $service)
-                                        <span class="wf-badge bg-ink-100 text-ink-600">
-                                            {{ $service->label ?? $service->service_type }}
-                                        </span>
-                                    @endforeach
-                                    @if ($services->count() > 5)
-                                        <span class="wf-badge bg-ink-50 text-ink-400">+{{ $services->count() - 5 }}</span>
+        <div data-tour="workorders-list" class="overflow-hidden rounded-2xl border border-ink-100 bg-white shadow-sm shadow-ink-900/5">
+            <div class="overflow-x-auto">
+                <table class="w-full min-w-[1080px] text-left text-sm">
+                    <thead>
+                        <tr class="border-b border-ink-100 bg-ink-50/60 text-xs font-semibold uppercase tracking-wide text-ink-500">
+                            <th class="px-4 py-3"><a href="{{ $sortUrl('code') }}" class="hover:text-ink-800">Codice <span class="text-ink-400">{{ $sortMark('code') }}</span></a></th>
+                            <th class="px-4 py-3"><a href="{{ $sortUrl('title') }}" class="hover:text-ink-800">Intervento <span class="text-ink-400">{{ $sortMark('title') }}</span></a></th>
+                            <th class="px-4 py-3"><a href="{{ $sortUrl('customer') }}" class="hover:text-ink-800">Cliente / Sede <span class="text-ink-400">{{ $sortMark('customer') }}</span></a></th>
+                            <th class="px-4 py-3"><a href="{{ $sortUrl('priority') }}" class="hover:text-ink-800">Priorità <span class="text-ink-400">{{ $sortMark('priority') }}</span></a></th>
+                            <th class="px-4 py-3"><a href="{{ $sortUrl('status') }}" class="hover:text-ink-800">Stato <span class="text-ink-400">{{ $sortMark('status') }}</span></a></th>
+                            <th class="px-4 py-3"><a href="{{ $sortUrl('technician') }}" class="hover:text-ink-800">Tecnico <span class="text-ink-400">{{ $sortMark('technician') }}</span></a></th>
+                            <th class="px-4 py-3"><a href="{{ $sortUrl('scheduled_start') }}" class="hover:text-ink-800">Pianificato <span class="text-ink-400">{{ $sortMark('scheduled_start') }}</span></a></th>
+                            <th class="px-4 py-3">Tempo</th>
+                            <th class="px-4 py-3 text-right">Azioni</th>
+                        </tr>
+                    </thead>
+                    <tbody class="divide-y divide-ink-100">
+                        @forelse ($workOrders as $workOrder)
+                            @php
+                                $isOverdue = in_array($workOrder->status, ['scheduled', 'in_progress'], true) && $workOrder->scheduled_end->isPast();
+                                $services = $workOrder->site?->assignments ?? collect();
+                                $isOpen = in_array($workOrder->status, ['scheduled', 'in_progress'], true);
+                                $timerRunning = in_array($workOrder->id, $runningTimerIds, true);
+                            @endphp
+                            <tr @class(['align-top hover:bg-ink-50/60', 'bg-critical-50/40' => $isOverdue])>
+                                <td class="px-4 py-3"><a href="{{ route('work-orders.show', $workOrder) }}" class="font-mono text-xs font-semibold text-brand-600 hover:underline">{{ $workOrder->code }}</a></td>
+                                <td class="px-4 py-3">
+                                    <a href="{{ route('work-orders.show', $workOrder) }}" class="font-medium text-ink-900 hover:text-brand-600 hover:underline">{{ $workOrder->title }}</a>
+                                    @if ($isOverdue)
+                                        <span class="wf-badge ml-1 border border-critical-200 bg-critical-50 text-critical-700"><x-icon name="bolt" class="h-3 w-3" /> In ritardo</span>
                                     @endif
-                                </div>
-                            @endif
-                        </div>
+                                </td>
+                                <td class="px-4 py-3">
+                                    <p class="text-ink-700">{{ $workOrder->site?->customer?->name ?? 'Cliente non disponibile' }}</p>
+                                    <p class="text-xs text-ink-500">{{ $workOrder->site?->name ?? 'Sede non disponibile' }}</p>
+                                    @if ($services->isNotEmpty())
+                                        <div class="mt-1.5 flex flex-wrap gap-1">
+                                            @foreach ($services->take(3) as $service)
+                                                <span class="wf-badge bg-ink-100 text-ink-600">{{ $service->label ?? $service->service_type }}</span>
+                                            @endforeach
+                                            @if ($services->count() > 3)<span class="wf-badge bg-ink-50 text-ink-400">+{{ $services->count() - 3 }}</span>@endif
+                                        </div>
+                                    @endif
+                                </td>
+                                <td class="px-4 py-3">
+                                    @if ($workOrder->priority !== 'medium')
+                                        <span class="wf-badge {{ $priorityMeta[$workOrder->priority]['class'] ?? 'bg-ink-100 text-ink-500' }}">{{ $priorityMeta[$workOrder->priority]['label'] ?? ucfirst($workOrder->priority) }}</span>
+                                    @else
+                                        <span class="text-xs text-ink-400">Media</span>
+                                    @endif
+                                </td>
+                                <td class="px-4 py-3">
+                                    <span class="wf-badge {{ $statusMeta[$workOrder->status]['class'] ?? 'bg-ink-100 text-ink-500' }}">
+                                        <span class="h-1.5 w-1.5 rounded-full {{ $statusMeta[$workOrder->status]['dot'] ?? 'bg-ink-400' }}"></span>
+                                        {{ $statusMeta[$workOrder->status]['label'] ?? ucfirst($workOrder->status) }}
+                                    </span>
+                                </td>
+                                <td class="px-4 py-3 text-ink-600">{{ $workOrder->technicianDisplayName() ?? 'Da assegnare' }}</td>
+                                <td class="px-4 py-3 text-ink-600">{{ $workOrder->scheduled_start->translatedFormat('d M, H:i') }}</td>
+                                <td class="px-4 py-3 text-xs text-ink-600">{{ $formatSeconds((int) $workOrder->worked_seconds) }} @if ($timerRunning)<span class="wf-badge bg-success-50 text-success-700">timer attivo</span>@endif</td>
+                                <td class="px-4 py-3">
+                                    <div class="flex flex-wrap items-center justify-end gap-1.5">
+                                        <a href="{{ route('work-orders.show', $workOrder) }}" title="Dettaglio, note e cronologia" aria-label="Dettaglio, note e cronologia" class="{{ $iconButton }} bg-sky-500"><x-icon name="info" class="h-4 w-4" /></a>
 
-                        <span class="wf-badge shrink-0 {{ $statusMeta[$workOrder->status]['class'] ?? 'bg-ink-100 text-ink-500' }}">
-                            <span class="h-1.5 w-1.5 rounded-full {{ $statusMeta[$workOrder->status]['dot'] ?? 'bg-ink-400' }}"></span>
-                            {{ $statusMeta[$workOrder->status]['label'] ?? ucfirst($workOrder->status) }}
-                        </span>
-                    </div>
+                                        @if ($canMoveStatus && $isOpen)
+                                            <form method="POST" action="{{ route('work-orders.update-status', $workOrder) }}">
+                                                @csrf @method('PATCH')
+                                                <input type="hidden" name="status" value="{{ $workOrder->status === 'scheduled' ? 'in_progress' : 'scheduled' }}">
+                                                <button title="{{ $workOrder->status === 'scheduled' ? 'Segna in corso' : 'Rimetti in pianificazione' }}" aria-label="{{ $workOrder->status === 'scheduled' ? 'Segna in corso' : 'Rimetti in pianificazione' }}" class="{{ $iconButton }} bg-amber-500"><x-icon name="play" class="h-4 w-4" /></button>
+                                            </form>
+                                        @endif
 
-                    <div class="mt-4 flex flex-wrap items-center justify-between gap-3 border-t border-ink-100 pt-3">
-                        <div class="flex flex-wrap items-center gap-4 text-xs text-ink-500">
-                            <span class="inline-flex items-center gap-1.5">
-                                <x-icon name="users" class="h-3.5 w-3.5" />
-                                {{ $workOrder->technicianDisplayName() ?? 'Da assegnare' }}
-                            </span>
-                            <span class="inline-flex items-center gap-1.5">
-                                <x-icon name="signal" class="h-3.5 w-3.5" />
-                                {{ $workOrder->scheduled_start->translatedFormat('d M, H:i') }}
-                            </span>
-                        </div>
+                                        @if ($canLog && $isOpen)
+                                            <form method="POST" action="{{ route($timerRunning ? 'work-orders.timer.stop' : 'work-orders.timer.start', $workOrder) }}">
+                                                @csrf
+                                                <button title="{{ $timerRunning ? 'Ferma timer' : 'Avvia timer' }}" aria-label="{{ $timerRunning ? 'Ferma timer' : 'Avvia timer' }}" class="{{ $iconButton }} {{ $timerRunning ? 'bg-critical-500' : 'bg-teal-500' }}"><x-icon :name="$timerRunning ? 'stop' : 'clock'" class="h-4 w-4" /></button>
+                                            </form>
+                                        @endif
 
-                        <div class="flex flex-wrap items-center gap-2">
-                            @can('intervention_reports.create')
-                                <a
-                                    href="{{ route('intervention-reports.create', $workOrder) }}"
-                                    class="rounded-lg border border-ink-200 px-2.5 py-1.5 text-xs font-medium text-ink-600 transition hover:bg-ink-50"
-                                >
-                                    {{ $workOrder->interventionReport ? 'Vedi rapporto' : 'Compila rapporto' }}
-                                </a>
-                            @endcan
+                                        @if ($canComplete && $workOrder->status === 'in_progress')
+                                            <form method="POST" action="{{ route('work-orders.update-status', $workOrder) }}">
+                                                @csrf @method('PATCH')
+                                                <input type="hidden" name="status" value="completed">
+                                                <button title="Segna completato" aria-label="Segna completato" class="{{ $iconButton }} bg-green-600"><x-icon name="check" class="h-4 w-4" /></button>
+                                            </form>
+                                        @endif
 
-                            @if ($canMoveStatus && in_array($workOrder->status, ['scheduled', 'in_progress'], true))
-                                <form method="POST" action="{{ route('work-orders.update-status', $workOrder) }}">
-                                    @csrf
-                                    @method('PATCH')
-                                    <input type="hidden" name="status" value="{{ $workOrder->status === 'scheduled' ? 'in_progress' : 'scheduled' }}">
-                                    <button type="submit" class="rounded-lg border border-ink-200 px-2.5 py-1.5 text-xs font-medium text-ink-600 transition hover:bg-ink-50">
-                                        {{ $workOrder->status === 'scheduled' ? 'Segna in corso' : 'Rimetti in pianificazione' }}
-                                    </button>
-                                </form>
-                                <form method="POST" action="{{ route('work-orders.update-status', $workOrder) }}">
-                                    @csrf
-                                    @method('PATCH')
-                                    <input type="hidden" name="status" value="cancelled">
-                                    <button type="submit" class="rounded-lg border border-ink-200 px-2.5 py-1.5 text-xs font-medium text-ink-500 transition hover:bg-ink-50">
-                                        Annulla
-                                    </button>
-                                </form>
-                            @endif
+                                        @can('intervention_reports.create')
+                                            <a href="{{ route('intervention-reports.create', $workOrder) }}" title="{{ $workOrder->interventionReport ? 'Vedi rapporto' : 'Compila rapporto' }}" aria-label="{{ $workOrder->interventionReport ? 'Vedi rapporto' : 'Compila rapporto' }}" class="{{ $iconButton }} bg-neutral-900"><x-icon name="document" class="h-4 w-4" /></a>
+                                        @endcan
 
-                            @if ($canComplete && $workOrder->status === 'in_progress')
-                                <form method="POST" action="{{ route('work-orders.update-status', $workOrder) }}">
-                                    @csrf
-                                    @method('PATCH')
-                                    <input type="hidden" name="status" value="completed">
-                                    <button type="submit" class="rounded-lg border border-success-200 bg-success-50 px-2.5 py-1.5 text-xs font-semibold text-success-700 transition hover:bg-success-100">
-                                        Segna completato
-                                    </button>
-                                </form>
-                            @endif
-
-                            @if ($canAssign)
-                                <button
-                                    type="button"
-                                    @click="openEdit({{ $workOrder->id }})"
-                                    class="inline-flex items-center gap-1.5 rounded-lg bg-brand-600 px-2.5 py-1.5 text-xs font-semibold text-white shadow-sm shadow-brand-500/25 transition hover:bg-brand-500"
-                                >
-                                    <x-icon name="cog" class="h-3.5 w-3.5" />
-                                    Assegna / Modifica
-                                </button>
-                            @endif
-                        </div>
-                    </div>
-                </article>
-            @empty
-                <div class="rounded-2xl border border-dashed border-ink-200 p-10 text-center text-sm text-ink-400">
-                    Nessun ordine di lavoro visibile a te al momento.
-                </div>
-            @endforelse
+                                        @if ($canAssign)
+                                            <button type="button" @click="openEdit({{ $workOrder->id }})" title="Assegna / Modifica" aria-label="Assegna / Modifica" class="{{ $iconButton }} bg-blue-500"><x-icon name="edit" class="h-4 w-4" /></button>
+                                        @endif
+                                    </div>
+                                </td>
+                            </tr>
+                        @empty
+                            <tr><td colspan="9" class="px-4 py-10 text-center text-ink-400">Nessun ordine di lavoro visibile a te con questi filtri.</td></tr>
+                        @endforelse
+                    </tbody>
+                </table>
+            </div>
         </div>
 
         @if ($workOrders->hasPages())

@@ -100,6 +100,11 @@ class WorkOrder extends Model
         return $this->hasMany(WorkOrderTimeEntry::class);
     }
 
+    public function logs(): HasMany
+    {
+        return $this->hasMany(WorkOrderLog::class)->latest('id');
+    }
+
     public function notes(): HasMany
     {
         return $this->hasMany(WorkOrderNote::class)->latest();

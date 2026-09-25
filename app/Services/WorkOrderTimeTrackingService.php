@@ -10,6 +10,8 @@ use Illuminate\Validation\ValidationException;
 
 class WorkOrderTimeTrackingService
 {
+    public function __construct(private readonly WorkOrderAuditLog $audit) {}
+
     /**
      * Avvia il timer dell'utente sull'ordine. Un utente può avere un solo
      * timer attivo alla volta (su qualunque ordine); un ordine "pianificato"
@@ -31,14 +33,18 @@ class WorkOrderTimeTrackingService
 
             if ($workOrder->status === 'scheduled') {
                 $workOrder->update(['status' => 'in_progress']);
+                $this->audit->record($workOrder, 'status_changed', ['from' => 'scheduled', 'to' => 'in_progress', 'reason' => 'timer'], $user);
             }
 
-            return WorkOrderTimeEntry::create([
+            $entry = WorkOrderTimeEntry::create([
                 'work_order_id' => $workOrder->id,
                 'user_id' => $user->id,
                 'started_at' => now(),
                 'source' => 'timer',
             ]);
+            $this->audit->record($workOrder, 'timer_started', [], $user);
+
+            return $entry;
         });
     }
 
@@ -57,6 +63,7 @@ class WorkOrderTimeTrackingService
                 'ended_at' => now(),
                 'seconds' => max(0, (int) $entry->started_at->diffInSeconds(now())),
             ]);
+            $this->audit->record($workOrder, 'timer_stopped', ['minutes' => intdiv($entry->seconds, 60)], $user);
 
             return $entry;
         });
@@ -69,7 +76,7 @@ class WorkOrderTimeTrackingService
             throw ValidationException::withMessages(['minutes' => 'Indica tra 1 e 1440 minuti.']);
         }
 
-        return WorkOrderTimeEntry::create([
+        $entry = WorkOrderTimeEntry::create([
             'work_order_id' => $workOrder->id,
             'user_id' => $user->id,
             'started_at' => now()->subMinutes($minutes),
@@ -78,5 +85,8 @@ class WorkOrderTimeTrackingService
             'source' => 'manual',
             'note' => $note,
         ]);
+        $this->audit->record($workOrder, 'time_logged', ['minutes' => $minutes, 'note' => $note], $user);
+
+        return $entry;
     }
 }
