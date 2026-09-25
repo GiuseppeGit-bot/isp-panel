@@ -22,6 +22,8 @@ Route::middleware('voice.token')->prefix('voice')->group(function (): void {
         ->name('api.voice.find-customer');
     Route::post('/find-customer-by-phone', [VoiceAssistantController::class, 'findCustomerByPhone'])
         ->name('api.voice.find-customer-by-phone');
+    Route::post('/connection-status', [VoiceAssistantController::class, 'connectionStatus'])
+        ->name('api.voice.connection-status');
     Route::post('/tickets', [VoiceAssistantController::class, 'storeTicket'])
         ->name('api.voice.tickets');
 });

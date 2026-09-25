@@ -3,6 +3,7 @@
 namespace App\Services;
 
 use App\Models\CustomerSite;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Throwable;
 
@@ -94,6 +95,90 @@ class FreeRadiusService
                 'message' => 'Impossibile leggere il database FreeRADIUS.',
             ];
         }
+    }
+
+    /**
+     * Stato della connessione PPPoE di una sede in una forma semplice, pensata
+     * per l'assistente vocale: collegata (da quanti minuti), scollegata (da
+     * quando e con quale causa di chiusura) oppure sconosciuta.
+     *
+     * "Sconosciuta" quando non si può dire la verità: nessuna username RADIUS,
+     * integrazione spenta, database non raggiungibile, username mai vista, o
+     * una sessione aperta che non si aggiorna da ore (residuo di un riavvio
+     * del NAS). Meglio non dire niente che dire una cosa sbagliata al cliente.
+     *
+     * @return array{status: 'online'|'offline'|'unknown', online_minutes: int|null, offline_minutes: int|null, offline_since: string|null, terminate_cause: string|null}
+     */
+    public function getConnectionReport(?CustomerSite $site): array
+    {
+        $report = [
+            'status' => 'unknown',
+            'online_minutes' => null,
+            'offline_minutes' => null,
+            'offline_since' => null,
+            'terminate_cause' => null,
+        ];
+
+        if (! $site?->radius_username || ! config('freeradius.enabled', false)) {
+            return $report;
+        }
+
+        try {
+            $sessions = fn () => DB::connection(config('freeradius.connection', 'freeradius'))
+                ->table('radacct')
+                ->where('username', $site->radius_username);
+
+            $open = $sessions()
+                ->select(['acctstarttime', 'acctupdatetime'])
+                ->whereNull('acctstoptime')
+                ->orderByDesc('acctstarttime')
+                ->first();
+
+            if ($open) {
+                $stale = $open->acctupdatetime !== null
+                    && $this->minutesSince($open->acctupdatetime) > (int) config('freeradius.stale_after_minutes', 120);
+
+                if ($stale) {
+                    return $report;
+                }
+
+                return [...$report, 'status' => 'online', 'online_minutes' => $this->minutesSince($open->acctstarttime)];
+            }
+
+            $last = $sessions()
+                ->select(['acctstoptime', 'acctterminatecause'])
+                ->whereNotNull('acctstoptime')
+                ->orderByDesc('acctstoptime')
+                ->first();
+
+            if (! $last) {
+                return $report;
+            }
+
+            return [
+                ...$report,
+                'status' => 'offline',
+                'offline_minutes' => $this->minutesSince($last->acctstoptime),
+                'offline_since' => Carbon::parse($last->acctstoptime, config('freeradius.timezone', 'Europe/Rome'))->toIso8601String(),
+                'terminate_cause' => filled($last->acctterminatecause) ? (string) $last->acctterminatecause : null,
+            ];
+        } catch (Throwable $e) {
+            report($e);
+
+            return $report;
+        }
+    }
+
+    /** Minuti trascorsi da una data di radacct (senza fuso: ora locale del server RADIUS). */
+    private function minutesSince(?string $datetime): ?int
+    {
+        if (blank($datetime)) {
+            return null;
+        }
+
+        return max(0, (int) floor(
+            Carbon::parse($datetime, config('freeradius.timezone', 'Europe/Rome'))->diffInMinutes(now(), false)
+        ));
     }
 
     private function formatDuration(int $seconds): string

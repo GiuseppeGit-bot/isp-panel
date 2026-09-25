@@ -6,11 +6,13 @@ use App\Actions\FindCustomerByPhone;
 use App\Actions\FindCustomerBySpokenName;
 use App\Actions\OpenVoiceTicket;
 use App\Http\Controllers\Controller;
+use App\Http\Requests\ConnectionStatusRequest;
 use App\Http\Requests\FindVoiceCustomerByPhoneRequest;
 use App\Http\Requests\FindVoiceCustomerRequest;
 use App\Http\Requests\StoreVoiceTicketRequest;
 use App\Models\Customer;
 use App\Models\CustomerSite;
+use App\Services\FreeRadiusService;
 use Illuminate\Http\JsonResponse;
 
 /**
@@ -36,6 +38,18 @@ class VoiceAssistantController extends Controller
         $result = $find($request->string('phone')->toString());
 
         return $this->matchesResponse($result['status'], $result['customers']);
+    }
+
+    /**
+     * Stato della connessione di una sede letto da FreeRADIUS (collegata da
+     * quanto, oppure scollegata da quando e perché). "unknown" quando non si
+     * può dire con certezza: l'assistente in quel caso non ne parla.
+     */
+    public function connectionStatus(ConnectionStatusRequest $request, FreeRadiusService $radius): JsonResponse
+    {
+        $site = CustomerSite::query()->findOrFail($request->integer('customer_site_id'));
+
+        return response()->json($radius->getConnectionReport($site));
     }
 
     /** @param  list<Customer>  $customers */
