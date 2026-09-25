@@ -17,7 +17,7 @@
             'low' => ['label' => 'Bassa', 'class' => 'bg-ink-50 text-ink-400'],
         ];
 
-        $workOrdersById = $workOrders->keyBy('id')->map(fn ($wo) => [
+        $workOrdersById = $workOrders->getCollection()->keyBy('id')->map(fn ($wo) => [
             'id' => $wo->id,
             'customer_site_id' => $wo->customer_site_id,
             'title' => $wo->title,
@@ -52,7 +52,7 @@
             <div>
                 <p class="text-xs font-semibold uppercase tracking-[0.16em] text-brand-600">Assistenza</p>
                 <h1 class="mt-1 text-2xl font-semibold tracking-tight text-ink-900">Ordini di lavoro</h1>
-                <p class="mt-1 text-sm text-ink-500">{{ $workOrders->count() }} interventi visibili a te.</p>
+                <p class="mt-1 text-sm text-ink-500">{{ $workOrders->total() }} interventi visibili a te.</p>
             </div>
             <div class="flex flex-wrap items-center gap-2">
                 <a
@@ -190,13 +190,13 @@
                                 </form>
                             @endif
 
-                            @if ($canComplete)
+                            @if ($canComplete && $workOrder->status === 'in_progress')
                                 <form method="POST" action="{{ route('work-orders.update-status', $workOrder) }}">
                                     @csrf
                                     @method('PATCH')
-                                    <input type="hidden" name="status" value="{{ $workOrder->status === 'completed' ? 'in_progress' : 'completed' }}">
+                                    <input type="hidden" name="status" value="completed">
                                     <button type="submit" class="rounded-lg border border-success-200 bg-success-50 px-2.5 py-1.5 text-xs font-semibold text-success-700 transition hover:bg-success-100">
-                                        {{ $workOrder->status === 'completed' ? 'Riapri' : 'Segna completato' }}
+                                        Segna completato
                                     </button>
                                 </form>
                             @endif
@@ -220,6 +220,12 @@
                 </div>
             @endforelse
         </div>
+
+        @if ($workOrders->hasPages())
+            <div class="mt-6">
+                {{ $workOrders->links() }}
+            </div>
+        @endif
 
         @if ($canAssign)
             <x-modal name="new-work-order" max-width="2xl">

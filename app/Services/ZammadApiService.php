@@ -6,6 +6,7 @@ use App\Models\Customer;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Str;
 use Throwable;
 
 /**
@@ -80,7 +81,7 @@ class ZammadApiService
         } catch (Throwable $exception) {
             Log::warning('Sincronizzazione organizzazione Zammad fallita.', [
                 'customer_id' => $customer->id,
-                'error' => $exception->getMessage(),
+                'exception' => $exception::class,
             ]);
         }
     }
@@ -343,32 +344,39 @@ class ZammadApiService
         }
 
         $url = rtrim((string) config('services.zammad.url'), '/').'/api/v1/'.$path;
+        $requestId = (string) Str::uuid();
+        $verifyCertificate = config('services.zammad.verify_ssl', true);
+        $certificateAuthorityPath = config('services.zammad.ca_path');
+        $verifyOption = $verifyCertificate && filled($certificateAuthorityPath)
+            ? $certificateAuthorityPath
+            : $verifyCertificate;
 
         // Zammad vuole l'header "Authorization: Token token=XXXX" (senza
         // spazio dopo "token="): withToken() di Laravel scriverebbe invece
         // "{$type} {$token}", con uno spazio di troppo.
         //
-        // withoutVerifying(): Zammad qui è su un IP privato della rete
-        // interna (non internet pubblico) con un certificato firmato da una
-        // CA interna ("Wi-Fire Internal CA") che il container non ha nel
-        // proprio truststore - senza questo, ogni chiamata falliva con un
-        // errore SSL ("unable to get local issuer certificate", verificato
-        // con curl), mostrato all'utente come "Zammad non è raggiungibile".
-        // Scelta consapevole: se in futuro si preferisce non disattivare la
-        // verifica, l'alternativa è installare il certificato della CA
-        // interna nel truststore del container.
-        $response = Http::withHeaders(['Authorization' => 'Token token='.config('services.zammad.token')])
-            ->acceptJson()
-            ->withoutVerifying()
-            ->connectTimeout(5)
-            ->timeout(15)
-            ->{$method}($url, $payload);
+        try {
+            $response = Http::withHeaders(['Authorization' => 'Token token='.config('services.zammad.token')])
+                ->acceptJson()
+                ->withOptions(['verify' => $verifyOption])
+                ->connectTimeout(5)
+                ->timeout(15)
+                ->{$method}($url, $payload);
+        } catch (Throwable $exception) {
+            Log::warning('Chiamata Zammad non riuscita.', [
+                'request_id' => $requestId,
+                'action' => strtoupper($method).' '.$path,
+                'exception' => $exception::class,
+            ]);
+
+            return null;
+        }
 
         if ($response->failed()) {
             Log::warning('Zammad ha risposto con un errore.', [
-                'url' => $url,
+                'request_id' => $requestId,
+                'action' => strtoupper($method).' '.$path,
                 'status' => $response->status(),
-                'body' => $response->body(),
             ]);
 
             return null;

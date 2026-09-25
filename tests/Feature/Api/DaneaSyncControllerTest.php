@@ -30,7 +30,7 @@ class DaneaSyncControllerTest extends TestCase
             ->assertUnauthorized();
     }
 
-    public function test_daemon_can_read_a_pending_manual_sync_command(): void
+    public function test_daemon_atomically_claims_a_pending_manual_sync_command(): void
     {
         $command = DaneaSyncCommand::factory()->create(['requested_by' => null]);
 
@@ -45,11 +45,18 @@ class DaneaSyncControllerTest extends TestCase
                 'force_sync' => true,
                 'sync_command_id' => $command->id,
             ]);
+
+        $this->assertSame('processing', $command->fresh()->status);
+        $this->withHeaders($this->authHeaders())
+            ->getJson(route('api.danea.sync-command'))
+            ->assertJson(['force_sync' => false]);
     }
 
     public function test_successful_sync_completes_the_manual_command(): void
     {
         $command = DaneaSyncCommand::factory()->create(['requested_by' => null]);
+
+        $this->withHeaders($this->authHeaders())->getJson(route('api.danea.sync-command'))->assertOk();
 
         $this->withHeaders($this->authHeaders())
             ->postJson(route('api.danea.sync'), [
@@ -80,6 +87,24 @@ class DaneaSyncControllerTest extends TestCase
             ->postJson(route('api.danea.sync'), $this->payload([$this->customerRow()]))
             ->assertStatus(500)
             ->assertJson(['status' => 'error']);
+    }
+
+    public function test_a_failed_claimed_command_is_returned_to_the_pending_queue(): void
+    {
+        $command = DaneaSyncCommand::factory()->create(['requested_by' => null]);
+        $this->mock(SyncDaneaCustomers::class, function ($mock): void {
+            $mock->shouldReceive('execute')->andThrow(new \RuntimeException('Connessione al database persa'));
+        });
+
+        $this->withHeaders($this->authHeaders())->getJson(route('api.danea.sync-command'))->assertOk();
+        $this->withHeaders($this->authHeaders())
+            ->postJson(route('api.danea.sync'), [
+                ...$this->payload([$this->customerRow()]),
+                'sync_command_id' => $command->id,
+            ])
+            ->assertStatus(500);
+
+        $this->assertSame('pending', $command->fresh()->status);
     }
 
     public function test_wifire_customer_is_imported_with_complete_profile_and_connectivity(): void

@@ -2,7 +2,9 @@
 
 namespace App\Http\Requests;
 
+use App\Models\IpBlock;
 use Illuminate\Foundation\Http\FormRequest;
+use Illuminate\Validation\Validator;
 
 class StoreIpSubnetRequest extends FormRequest
 {
@@ -33,5 +35,35 @@ class StoreIpSubnetRequest extends FormRequest
             'vlan_id' => ['nullable', 'integer', 'between:1,4094'],
             'description' => ['nullable', 'string', 'max:5000'],
         ];
+    }
+
+    public function after(): array
+    {
+        return [function (Validator $validator): void {
+            if ($validator->errors()->hasAny(['ip_block_id', 'cidr'])) {
+                return;
+            }
+
+            $block = IpBlock::query()->find($this->integer('ip_block_id'));
+            if ($block === null || ! $this->isSubnetOf((string) $this->input('cidr'), $block->cidr)) {
+                $validator->errors()->add('cidr', 'La subnet deve essere contenuta nel blocco IP selezionato.');
+            }
+        }];
+    }
+
+    private function isSubnetOf(string $subnet, string $block): bool
+    {
+        [$subnetAddress, $subnetPrefix] = explode('/', $subnet, 2);
+        [$blockAddress, $blockPrefix] = explode('/', $block, 2);
+        $prefix = (int) $blockPrefix;
+        $mask = $prefix === 0 ? 0 : ((-1 << (32 - $prefix)) & 0xFFFFFFFF);
+
+        return (int) $subnetPrefix >= $prefix
+            && (($this->ipv4ToInteger($subnetAddress) & $mask) === ($this->ipv4ToInteger($blockAddress) & $mask));
+    }
+
+    private function ipv4ToInteger(string $address): int
+    {
+        return unpack('N', inet_pton($address))[1];
     }
 }

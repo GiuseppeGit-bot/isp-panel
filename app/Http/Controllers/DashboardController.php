@@ -57,6 +57,7 @@ class DashboardController extends Controller
         $canSeeWorkOrders = $user->can('work_orders.view');
 
         $myWorkOrders = collect();
+        $myWorkOrdersCount = 0;
         $myOverdueCount = 0;
         $otherOpenCount = 0;
 
@@ -67,7 +68,7 @@ class DashboardController extends Controller
             // fallback per nome SOLO per gli ordini più vecchi, creati
             // prima di questa funzionalità, che hanno ancora solo
             // "technician_name" come testo libero.
-            $myWorkOrders = WorkOrder::query()
+            $myOpenWorkOrders = WorkOrder::query()
                 ->whereIn('status', ['scheduled', 'in_progress'])
                 ->where(function ($query) use ($user) {
                     $query->where('technician_id', $user->id)
@@ -75,23 +76,27 @@ class DashboardController extends Controller
                             $legacy->whereNull('technician_id')
                                 ->whereRaw('LOWER(technician_name) = ?', [mb_strtolower($user->name)]);
                         });
-                })
+                });
+
+            $myWorkOrdersCount = (clone $myOpenWorkOrders)->count();
+            $myOverdueCount = (clone $myOpenWorkOrders)
+                ->where('scheduled_end', '<', now())
+                ->count();
+            $myWorkOrders = $myOpenWorkOrders
                 ->with(['site.customer', 'interventionReport'])
                 ->orderBy('scheduled_start')
+                ->limit(10)
                 ->get();
-
-            $myOverdueCount = $myWorkOrders
-                ->filter(fn (WorkOrder $wo) => $wo->scheduled_end->isPast())
-                ->count();
 
             $otherOpenCount = WorkOrder::query()
                 ->whereIn('status', ['scheduled', 'in_progress'])
-                ->count() - $myWorkOrders->count();
+                ->count() - $myWorkOrdersCount;
         }
 
         return view('dashboard-technician', [
             'canSeeWorkOrders' => $canSeeWorkOrders,
             'myWorkOrders' => $myWorkOrders,
+            'myWorkOrdersCount' => $myWorkOrdersCount,
             'myOverdueCount' => $myOverdueCount,
             'otherOpenCount' => max($otherOpenCount, 0),
             'openAlerts' => $user->can('alerts.view') ? $this->openAlerts() : collect(),

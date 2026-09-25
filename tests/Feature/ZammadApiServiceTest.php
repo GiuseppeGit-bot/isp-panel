@@ -8,6 +8,7 @@ use App\Services\ZammadApiService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Log;
 use Tests\TestCase;
 
 class ZammadApiServiceTest extends TestCase
@@ -142,5 +143,24 @@ class ZammadApiServiceTest extends TestCase
         $this->service()->syncOrganization($customer);
 
         $this->assertNull($customer->fresh()->zammad_organization_id);
+    }
+
+    public function test_logs_failed_responses_without_the_customer_response_body(): void
+    {
+        config(['services.zammad.url' => 'https://wifire.zammad.example', 'services.zammad.token' => 'secret-token']);
+        Log::spy();
+        Http::fake(['https://wifire.zammad.example/api/v1/tickets/search*' => Http::response([
+            'error' => 'customer@example.com',
+        ], 422)]);
+
+        $this->assertSame([], $this->service()->tickets());
+
+        Log::shouldHaveReceived('warning')->once()->withArgs(function (string $message, array $context): bool {
+            return $message === 'Zammad ha risposto con un errore.'
+                && filled($context['request_id'] ?? null)
+                && $context['action'] === 'GET tickets/search'
+                && $context['status'] === 422
+                && ! array_key_exists('body', $context);
+        });
     }
 }

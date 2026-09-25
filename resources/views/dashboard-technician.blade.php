@@ -32,7 +32,7 @@
                 <div>
                     <h2 class="text-sm font-semibold text-ink-900">I tuoi interventi</h2>
                     <p class="text-xs text-ink-500">
-                        {{ $myWorkOrders->count() }} {{ $myWorkOrders->count() === 1 ? 'aperto' : 'aperti' }}
+                        {{ $myWorkOrdersCount }} {{ $myWorkOrdersCount === 1 ? 'aperto' : 'aperti' }}
                         @if ($myOverdueCount > 0)
                             · <span class="font-medium text-critical-600">{{ $myOverdueCount }} in ritardo</span>
                         @endif

@@ -38,7 +38,7 @@ class DaneaSyncRequest extends FormRequest
             'sync_command_id' => [
                 'nullable',
                 'integer',
-                Rule::exists('danea_sync_commands', 'id')->where('status', 'pending'),
+                Rule::exists('danea_sync_commands', 'id')->where('status', 'processing'),
             ],
             'customers' => ['present', 'array', 'max:1000'],
             'customers.*' => ['array:danea_code,danea_internal_id,profile,sites,contacts'],

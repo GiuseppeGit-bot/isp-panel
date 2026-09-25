@@ -151,7 +151,7 @@ class SyncDaneaCustomers
         if ($syncCommandId !== null) {
             DaneaSyncCommand::query()
                 ->whereKey($syncCommandId)
-                ->where('status', 'pending')
+                ->where('status', 'processing')
                 ->update([
                     'danea_sync_run_id' => $syncRun->id,
                     'status' => 'completed',

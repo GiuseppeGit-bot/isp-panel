@@ -12,7 +12,7 @@ class StoreAlertWorkOrderRequest extends FormRequest
      */
     public function authorize(): bool
     {
-        return $this->user()?->can('alerts.create_work_order') ?? false;
+        return $this->user()?->can('work_orders.assign') ?? false;
     }
 
     /**

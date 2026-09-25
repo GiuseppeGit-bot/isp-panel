@@ -15,11 +15,26 @@ class IpInventoryController extends Controller
 {
     public function index(): View
     {
-        $blocks = IpBlock::query()->withCount('subnets')->orderBy('name')->get();
-        $subnets = IpSubnet::query()->with('block:id,name')->withCount('addresses')->orderBy('cidr')->get();
-        $addresses = IpAddress::query()->with('subnet.block:id,name')->latest()->limit(100)->get();
+        $blocks = IpBlock::query()
+            ->withCount('subnets')
+            ->orderBy('name')
+            ->paginate(25, ['*'], 'blocks_page')
+            ->withQueryString();
+        $subnets = IpSubnet::query()
+            ->with('block:id,name')
+            ->withCount('addresses')
+            ->orderBy('cidr')
+            ->paginate(25, ['*'], 'subnets_page')
+            ->withQueryString();
+        $addresses = IpAddress::query()
+            ->with('subnet.block:id,name')
+            ->latest()
+            ->paginate(25, ['*'], 'addresses_page')
+            ->withQueryString();
+        $blockOptions = IpBlock::query()->orderBy('cidr')->cursor();
+        $subnetOptions = IpSubnet::query()->orderBy('cidr')->cursor();
 
-        return view('ip-inventory.index', compact('blocks', 'subnets', 'addresses'));
+        return view('ip-inventory.index', compact('blocks', 'subnets', 'addresses', 'blockOptions', 'subnetOptions'));
     }
 
     public function storeBlock(StoreIpBlockRequest $request): RedirectResponse

@@ -6,6 +6,7 @@ use App\Models\CustomerSite;
 use App\Models\User;
 use App\Models\WorkOrder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Pagination\LengthAwarePaginator;
 use Spatie\Permission\Models\Role;
 use Tests\TestCase;
 
@@ -25,6 +26,25 @@ class WorkOrdersControllerTest extends TestCase
             ->assertOk()
             ->assertSee('Ordini di lavoro')
             ->assertSee('Installazione FTTH');
+    }
+
+    public function test_the_list_is_paginated_and_prioritized_by_the_database(): void
+    {
+        $root = User::factory()->create(['role' => 'root']);
+        $site = CustomerSite::factory()->create();
+        WorkOrder::factory()->count(25)->for($site, 'site')->create(['priority' => 'low']);
+        WorkOrder::factory()->for($site, 'site')->create([
+            'title' => 'Guasto urgente',
+            'priority' => 'urgent',
+        ]);
+
+        $this->actingAs($root)->get(route('work-orders.index'))
+            ->assertOk()
+            ->assertViewHas('workOrders', function (LengthAwarePaginator $workOrders): bool {
+                return $workOrders->total() === 26
+                    && $workOrders->count() === 25
+                    && $workOrders->first()?->title === 'Guasto urgente';
+            });
     }
 
     public function test_admin_can_create_a_work_order(): void
@@ -295,10 +315,10 @@ class WorkOrdersControllerTest extends TestCase
         $this->assertDatabaseHas('work_orders', ['id' => $workOrder->id, 'status' => 'completed']);
     }
 
-    public function test_reopening_a_completed_order_also_requires_complete_permission(): void
+    public function test_a_completed_work_order_cannot_be_reopened_without_an_explicit_reopen_workflow(): void
     {
         $user = User::factory()->create();
-        $user->givePermissionTo('work_orders.move_status');
+        $user->givePermissionTo('work_orders.complete');
         $workOrder = WorkOrder::factory()->for(CustomerSite::factory(), 'site')->create([
             'status' => 'completed',
             'technician_id' => $user->id,
@@ -308,7 +328,25 @@ class WorkOrdersControllerTest extends TestCase
             'status' => 'in_progress',
         ]);
 
-        $response->assertForbidden();
+        $response->assertSessionHasErrors('status');
+        $this->assertDatabaseHas('work_orders', ['id' => $workOrder->id, 'status' => 'completed']);
+    }
+
+    public function test_a_scheduled_work_order_must_start_before_it_can_be_completed(): void
+    {
+        $user = User::factory()->create();
+        $user->givePermissionTo('work_orders.complete');
+        $workOrder = WorkOrder::factory()->for(CustomerSite::factory(), 'site')->create([
+            'status' => 'scheduled',
+            'technician_id' => $user->id,
+        ]);
+
+        $response = $this->actingAs($user)->patch(route('work-orders.update-status', $workOrder), [
+            'status' => 'completed',
+        ]);
+
+        $response->assertSessionHasErrors('status');
+        $this->assertDatabaseHas('work_orders', ['id' => $workOrder->id, 'status' => 'scheduled']);
     }
 
     public function test_an_invalid_status_is_rejected(): void
@@ -522,15 +560,17 @@ class WorkOrdersControllerTest extends TestCase
             ->assertSee('Lavoro del junior')
             ->assertDontSee('Segna completato');
 
-        // Senior: vede anche il lavoro del junior E può completarlo.
+        // Senior: vede anche il lavoro del junior, ma non può completarlo
+        // prima che qualcuno lo abbia avviato.
         $this->actingAs($userSenior)->get(route('work-orders.index'))
             ->assertSee('Lavoro del junior')
-            ->assertSee('Segna completato');
+            ->assertDontSee('Segna completato');
 
-        // Coordinatore: vede tutto, ha tutti i pulsanti.
+        // Coordinatore: vede tutto e può avviare/modificare l'ordine, ma
+        // la chiusura resta disponibile solo quando è in corso.
         $this->actingAs($userCoordinatore)->get(route('work-orders.index'))
             ->assertSee('Lavoro del junior')
-            ->assertSee('Segna completato')
+            ->assertDontSee('Segna completato')
             ->assertSee('Assegna / Modifica');
     }
 

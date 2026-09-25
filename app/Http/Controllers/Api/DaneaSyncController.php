@@ -7,6 +7,7 @@ use App\Http\Controllers\Controller;
 use App\Http\Requests\DaneaSyncRequest;
 use App\Models\DaneaSyncCommand;
 use Illuminate\Http\JsonResponse;
+use Illuminate\Support\Facades\DB;
 use Throwable;
 
 class DaneaSyncController extends Controller
@@ -39,6 +40,7 @@ class DaneaSyncController extends Controller
             );
         } catch (Throwable $exception) {
             report($exception);
+            $this->releaseFailedCommand($data['sync_command_id'] ?? null);
 
             return response()->json([
                 'status' => 'error',
@@ -54,10 +56,21 @@ class DaneaSyncController extends Controller
 
     public function pendingCommand(): JsonResponse
     {
-        $command = DaneaSyncCommand::query()
-            ->where('status', 'pending')
-            ->oldest()
-            ->first();
+        $command = DB::transaction(function (): ?DaneaSyncCommand {
+            $pendingCommand = DaneaSyncCommand::query()
+                ->where('status', 'pending')
+                ->oldest('requested_at')
+                ->lockForUpdate()
+                ->first();
+
+            if ($pendingCommand === null) {
+                return null;
+            }
+
+            $pendingCommand->update(['status' => 'processing']);
+
+            return $pendingCommand;
+        });
 
         return response()->json([
             'status' => 'ok',
@@ -65,5 +78,17 @@ class DaneaSyncController extends Controller
             'sync_command_id' => $command?->id,
             'requested_at' => $command?->requested_at?->toIso8601String(),
         ]);
+    }
+
+    private function releaseFailedCommand(?int $syncCommandId): void
+    {
+        if ($syncCommandId === null) {
+            return;
+        }
+
+        DaneaSyncCommand::query()
+            ->whereKey($syncCommandId)
+            ->where('status', 'processing')
+            ->update(['status' => 'pending']);
     }
 }

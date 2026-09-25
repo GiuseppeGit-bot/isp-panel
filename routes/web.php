@@ -242,6 +242,7 @@ Route::middleware(['auth', 'verified'])->group(function () {
         ->name('diagnostics.show');
 
     Route::post('/system-alerts/{systemAlert}/work-order', [SystemAlertWorkOrderController::class, 'store'])
+        ->middleware('permission:work_orders.assign')
         ->name('system-alerts.work-order');
 
     Route::get('/assets', [AssetsController::class, 'index'])

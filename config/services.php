@@ -56,6 +56,8 @@ return [
     'zammad' => [
         'url' => env('ZAMMAD_URL'),
         'token' => env('ZAMMAD_API_TOKEN'),
+        'verify_ssl' => env('ZAMMAD_VERIFY_SSL', true),
+        'ca_path' => env('ZAMMAD_CA_PATH'),
     ],
 
     // Assistente vocale AI (GUI-CHIAMATE): token bearer statico per gli

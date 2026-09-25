@@ -6,6 +6,7 @@ use App\Models\CustomerSite;
 use App\Support\NetworkSpeedFormatter;
 use Carbon\Carbon;
 use Carbon\CarbonInterface;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
 use Throwable;
@@ -39,6 +40,15 @@ class ZabbixApiService
             return $this->notConfigured();
         }
 
+        return Cache::remember(
+            'zabbix.host_status.'.$site->id.'.'.$site->updated_at?->timestamp,
+            now()->addMinute(),
+            fn (): array => $this->fetchHostStatus($site),
+        );
+    }
+
+    private function fetchHostStatus(CustomerSite $site): array
+    {
         try {
             $groupId = $this->findGroupId($site, $site->zabbix_host_group);
             if ($groupId === null) {
@@ -1699,12 +1709,18 @@ class ZabbixApiService
 
     private function findGroupId(CustomerSite $site, string $groupName): ?string
     {
-        $groups = $this->call($site, 'hostgroup.get', [
-            'output' => ['groupid', 'name'],
-            'filter' => ['name' => [$groupName]],
-        ]);
+        return Cache::remember(
+            'zabbix.group_id.'.$site->id.'.'.$site->updated_at?->timestamp.'.'.sha1($groupName),
+            now()->addMinute(),
+            function () use ($site, $groupName): ?string {
+                $groups = $this->call($site, 'hostgroup.get', [
+                    'output' => ['groupid', 'name'],
+                    'filter' => ['name' => [$groupName]],
+                ]);
 
-        return $groups[0]['groupid'] ?? null;
+                return $groups[0]['groupid'] ?? null;
+            },
+        );
     }
 
     /** @param  array<string, mixed>  $params */

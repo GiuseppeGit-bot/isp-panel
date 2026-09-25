@@ -27,6 +27,30 @@ class ZabbixApiServiceTest extends TestCase
         Http::assertNothingSent();
     }
 
+    public function test_host_status_is_cached_to_avoid_repeated_zabbix_requests(): void
+    {
+        $site = CustomerSite::factory()->create([
+            'zabbix_url' => 'http://zabbix.internal/api_jsonrpc.php',
+            'zabbix_host_group' => 'Gruppo test',
+        ]);
+        $requests = 0;
+        Http::fake(function ($request) use (&$requests) {
+            $requests++;
+
+            return match (true) {
+                str_contains($request->body(), '"hostgroup.get"') => Http::response(['jsonrpc' => '2.0', 'result' => [['groupid' => '1']], 'id' => 1]),
+                str_contains($request->body(), '"host.get"') => Http::response(['jsonrpc' => '2.0', 'result' => [['hostid' => '10', 'status' => '0']], 'id' => 1]),
+                default => Http::response(['jsonrpc' => '2.0', 'result' => [], 'id' => 1]),
+            };
+        });
+
+        $firstStatus = $this->service()->getHostStatus($site);
+        $secondStatus = $this->service()->getHostStatus($site);
+
+        $this->assertSame($firstStatus, $secondStatus);
+        $this->assertSame(3, $requests);
+    }
+
     public function test_find_host_for_machine_returns_the_host_and_its_metrics(): void
     {
         $site = CustomerSite::factory()->create([

@@ -130,6 +130,24 @@ class DashboardTest extends TestCase
             ->assertDontSee('Intervento di un altro tecnico');
     }
 
+    public function test_technician_dashboard_limits_the_visible_work_order_collection(): void
+    {
+        $azione = Role::create(['name' => 'Tecnico', 'guard_name' => 'web']);
+        $azione->syncPermissions(['work_orders.view']);
+        $user = User::factory()->create(['role' => 'user']);
+        $user->assignRole($azione);
+        $site = CustomerSite::factory()->create();
+        WorkOrder::factory()->count(12)->for($site, 'site')->create([
+            'technician_id' => $user->id,
+            'status' => 'scheduled',
+        ]);
+
+        $this->actingAs($user)->get(route('dashboard'))
+            ->assertOk()
+            ->assertViewHas('myWorkOrdersCount', 12)
+            ->assertViewHas('myWorkOrders', fn ($workOrders): bool => $workOrders->count() === 10);
+    }
+
     public function test_technician_home_hides_work_orders_section_without_the_permission(): void
     {
         $user = User::factory()->create(['role' => 'user']);

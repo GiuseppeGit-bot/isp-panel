@@ -16,25 +16,16 @@ use Illuminate\View\View;
 
 class WorkOrdersController extends Controller
 {
-    /**
-     * Ordine di importanza delle priorità, dalla più urgente alla meno
-     * urgente - usato per far salire in cima all'elenco gli interventi
-     * più urgenti, invece di mostrarli solo in ordine di data.
-     */
-    private const PRIORITY_RANK = ['urgent' => 0, 'high' => 1, 'medium' => 2, 'low' => 3];
-
     public function index(): View
     {
         $user = Auth::user();
 
         $workOrders = $this->visibleWorkOrders()
             ->with(['site.customer', 'site.assignments', 'interventionReport', 'technician'])
-            ->get()
-            ->sortBy([
-                fn (WorkOrder $a, WorkOrder $b) => (self::PRIORITY_RANK[$a->priority] ?? 2) <=> (self::PRIORITY_RANK[$b->priority] ?? 2),
-                fn (WorkOrder $a, WorkOrder $b) => $a->scheduled_start <=> $b->scheduled_start,
-            ])
-            ->values();
+            ->orderByRaw("CASE priority WHEN 'urgent' THEN 0 WHEN 'high' THEN 1 WHEN 'medium' THEN 2 WHEN 'low' THEN 3 ELSE 4 END")
+            ->orderBy('scheduled_start')
+            ->paginate(25)
+            ->withQueryString();
 
         return view('work-orders.index', [
             'workOrders' => $workOrders,
