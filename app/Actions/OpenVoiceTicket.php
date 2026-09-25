@@ -19,12 +19,6 @@ use Throwable;
  */
 class OpenVoiceTicket
 {
-    /** Chiamata gestita dall'assistente vocale (default). */
-    public const ORIGIN_ASSISTANT = 'assistente';
-
-    /** Chiamata tra un cliente e un operatore, registrata e trascritta. */
-    public const ORIGIN_OPERATOR = 'operatore';
-
     public function __construct(private readonly ZammadApiService $zammad) {}
 
     /**
@@ -36,7 +30,6 @@ class OpenVoiceTicket
         string $summary,
         string $transcript,
         bool $isGeneralInternetOutage,
-        string $origin = self::ORIGIN_ASSISTANT,
     ): array {
         if (! $this->zammad->isConfigured()) {
             return ['error' => 'zammad_not_configured'];
@@ -58,15 +51,15 @@ class OpenVoiceTicket
         $config = config('services.voice_ai');
 
         $payload = [
-            'title' => $this->title($customer, $site, $isGeneralInternetOutage, $origin),
+            'title' => $this->title($customer, $site, $isGeneralInternetOutage),
             'group' => $config['zammad_group'],
             'customer_id' => $contactId,
             'organization_id' => $organizationId,
             'priority' => $config['zammad_priority'],
             'state' => 'open',
             'article' => [
-                'subject' => $origin === self::ORIGIN_OPERATOR ? 'Chiamata registrata' : 'Chiamata assistente vocale',
-                'body' => $this->body($customer, $site, $summary, $origin),
+                'subject' => 'Chiamata assistente vocale',
+                'body' => $this->body($customer, $site, $summary),
                 'content_type' => 'text/plain',
                 'type' => 'note',
                 'sender' => 'Customer',
@@ -150,30 +143,21 @@ class OpenVoiceTicket
         return null;
     }
 
-    private function title(Customer $customer, ?CustomerSite $site, bool $isGeneralInternetOutage, string $origin): string
+    private function title(Customer $customer, ?CustomerSite $site, bool $isGeneralInternetOutage): string
     {
-        $place = $site?->name ?: $site?->city;
-        $suffix = $place ? " - {$place}" : '';
-
-        if ($origin === self::ORIGIN_OPERATOR) {
-            return trim("Chiamata registrata - {$customer->name}{$suffix}");
-        }
-
         $subject = $isGeneralInternetOutage ? 'Problema internet' : 'Richiesta assistenza';
+        $place = $site?->name ?: $site?->city;
 
-        return trim("{$subject} (chiamata AI) - {$customer->name}{$suffix}");
+        return trim("{$subject} (chiamata AI) - {$customer->name}".($place ? " - {$place}" : ''));
     }
 
-    private function body(Customer $customer, ?CustomerSite $site, string $summary, string $origin): string
+    private function body(Customer $customer, ?CustomerSite $site, string $summary): string
     {
         $lines = [$summary, '', 'Cliente: '.$customer->name];
         if ($site !== null) {
             $lines[] = 'Sede: '.($site->name ?: '').' '.($site->fullAddress() ?? '');
         }
-        $lines[] = ($origin === self::ORIGIN_OPERATOR
-            ? 'Ticket aperto automaticamente dalla registrazione della chiamata il '
-            : 'Ticket aperto automaticamente dall\'assistente vocale il ')
-            .now()->format('d/m/Y H:i').'.';
+        $lines[] = 'Ticket aperto automaticamente dall\'assistente vocale il '.now()->format('d/m/Y H:i').'.';
 
         return trim(implode("\n", $lines));
     }

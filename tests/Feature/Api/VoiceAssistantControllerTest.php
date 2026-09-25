@@ -204,48 +204,6 @@ class VoiceAssistantControllerTest extends TestCase
             && base64_decode($request['article']['attachments'][0]['data']) === "CLIENTE: ciao\nASSISTENTE: buongiorno");
     }
 
-    public function test_the_ticket_of_the_assistant_keeps_its_wording_by_default(): void
-    {
-        [$customer, $site] = $this->customerWithSite();
-        $this->fakeZammad();
-
-        $this->withToken('voice-token')->postJson(route('api.voice.tickets'), $this->ticketPayload($customer, $site))
-            ->assertCreated();
-
-        Http::assertSent(fn ($request): bool => $request->url() === 'https://zammad.example/api/v1/tickets'
-            && str_contains($request['title'], '(chiamata AI)')
-            && $request['article']['subject'] === 'Chiamata assistente vocale'
-            && str_contains($request['article']['body'], 'dall\'assistente vocale'));
-    }
-
-    public function test_a_ticket_from_a_recorded_call_with_an_operator_says_so(): void
-    {
-        [$customer, $site] = $this->customerWithSite();
-        $this->fakeZammad();
-
-        $this->withToken('voice-token')->postJson(route('api.voice.tickets'), $this->ticketPayload($customer, $site, [
-            'origin' => 'operatore',
-        ]))->assertCreated();
-
-        Http::assertSent(fn ($request): bool => $request->url() === 'https://zammad.example/api/v1/tickets'
-            && str_starts_with($request['title'], 'Chiamata registrata - 2P Distribution s.r.l.')
-            && ! str_contains($request['title'], 'AI')
-            && $request['article']['subject'] === 'Chiamata registrata'
-            && str_contains($request['article']['body'], 'dalla registrazione della chiamata')
-            // Stessi valori fissi degli altri ticket.
-            && $request['wi_tipo_ticket'] === 'Internet'
-            && $request['wi_modalita_intervento'] === 'Remoto');
-    }
-
-    public function test_an_unknown_origin_is_rejected(): void
-    {
-        [$customer, $site] = $this->customerWithSite();
-
-        $this->withToken('voice-token')->postJson(route('api.voice.tickets'), $this->ticketPayload($customer, $site, [
-            'origin' => 'altro',
-        ]))->assertUnprocessable()->assertJsonValidationErrors('origin');
-    }
-
     public function test_never_creates_a_contact_or_an_organization_when_they_already_exist(): void
     {
         [$customer, $site] = $this->customerWithSite();
