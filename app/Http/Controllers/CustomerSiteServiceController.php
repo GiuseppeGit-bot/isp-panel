@@ -10,10 +10,11 @@ use App\Http\Requests\UpdateSiteAssignmentRequest;
 use App\Models\AssetAssignment;
 use App\Models\Customer;
 use App\Models\CustomerSite;
-use App\Models\IpAddress;
 use App\Models\IpAssignment;
+use App\Models\IpSubnet;
 use App\Models\ServicePlan;
 use App\Models\SiteAssignment;
+use App\Services\IpamUsageService;
 use App\Services\IpAssignmentService;
 use App\Services\PppoeCredentialService;
 use App\Services\ProvisioningLifecycleService;
@@ -32,7 +33,8 @@ class CustomerSiteServiceController extends Controller
             'customer' => $customer,
             'site' => $site->load(['assignments.servicePlan', 'assignments.ipAssignment', 'assignments.assetAssignment.asset.profile', 'assignments.statusHistories.changedBy']),
             'servicePlans' => ServicePlan::query()->where('is_active', true)->orderBy('service_type')->orderBy('name')->get(),
-            'ipAddresses' => IpAddress::query()->where('status', 'free')->orderBy('address')->get(),
+            'ipSubnets' => IpSubnet::query()->operational()->orderBy('cidr')->get(),
+            'ipUsage' => app(IpamUsageService::class)->operationalUsage(),
             'assetAssignments' => AssetAssignment::query()->with('asset.profile')->where('customer_site_id', $site->id)->whereNull('unassigned_at')->get(),
         ]);
     }
@@ -57,7 +59,9 @@ class CustomerSiteServiceController extends Controller
                 'created_by_id' => $request->user()->id,
                 'updated_by_id' => $request->user()->id,
             ]);
-            $ipAssignment = $ipService->assign($assignment, $data['connection_type'], $data['ip_address_id'] ?? null);
+            $ipAssignment = ! empty($data['ip_subnet_id'])
+                ? $ipService->assignAddress($assignment, IpSubnet::query()->findOrFail($data['ip_subnet_id']), $data['ip'] ?? null, $data['connection_type'])
+                : $ipService->assign($assignment, $data['connection_type'], $data['ip_address_id'] ?? null);
             $credentialPayload = $data['connection_type'] === 'pppoe' ? $credentials->assign($ipAssignment) : null;
             $lifecycle->recordCreation($assignment, $request->user());
 

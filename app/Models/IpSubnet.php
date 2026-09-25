@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Support\Network\Cidr;
 use Database\Factories\IpSubnetFactory;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
@@ -13,11 +14,48 @@ class IpSubnet extends Model
     /** @use HasFactory<IpSubnetFactory> */
     use HasFactory;
 
-    protected $fillable = ['ip_block_id', 'network_kit_id', 'network_access_server_id', 'cidr', 'gateway', 'vlan_id', 'description'];
+    public const OPERATIONAL = 'operational';
+
+    public const CUSTOMER = 'customer';
+
+    protected $fillable = [
+        'ip_block_id', 'subnet_kind', 'parent_subnet_id', 'network_kit_id', 'network_access_server_id',
+        'cidr', 'gateway', 'vlan_id', 'description', 'announcer', 'status',
+    ];
 
     public function block(): BelongsTo
     {
         return $this->belongsTo(IpBlock::class, 'ip_block_id');
+    }
+
+    public function parent(): BelongsTo
+    {
+        return $this->belongsTo(self::class, 'parent_subnet_id');
+    }
+
+    public function children(): HasMany
+    {
+        return $this->hasMany(self::class, 'parent_subnet_id');
+    }
+
+    public function assignments(): HasMany
+    {
+        return $this->hasMany(IpAssignment::class);
+    }
+
+    public function scopeOperational($query)
+    {
+        return $query->where('subnet_kind', self::OPERATIONAL);
+    }
+
+    public function scopeCustomer($query)
+    {
+        return $query->where('subnet_kind', self::CUSTOMER);
+    }
+
+    public function cidrInfo(): Cidr
+    {
+        return Cidr::parse($this->cidr);
     }
 
     public function kit(): BelongsTo

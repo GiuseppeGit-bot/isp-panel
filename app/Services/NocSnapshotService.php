@@ -3,7 +3,6 @@
 namespace App\Services;
 
 use App\Jobs\SyncZabbixAlertsJob;
-use App\Models\IpAddress;
 use App\Models\IpSubnet;
 use App\Models\SystemAlert;
 use Carbon\Carbon;
@@ -109,34 +108,29 @@ class NocSnapshotService
     }
 
     /**
-     * Uso per subnet: assegnati + riservati sul totale degli indirizzi censiti.
+     * Uso per subnet operativa: IP assegnati (singoli e blocchi ceduti ai clienti) sulla
+     * capacità utilizzabile della rete, non sul numero di righe inserite.
      *
      * @return array{pools: Collection<int, array<string, mixed>>, totals: array<string, int>}
      */
     public function ipam(): array
     {
-        $counts = IpAddress::query()->selectRaw('ip_subnet_id, status, count(*) as total')->groupBy('ip_subnet_id', 'status')->get()
-            ->groupBy('ip_subnet_id');
+        $usage = app(IpamUsageService::class)->operationalUsage();
 
-        $pools = IpSubnet::query()->with(['kit:id,code', 'networkAccessServer:id,name'])->orderBy('cidr')->get()->map(function (IpSubnet $subnet) use ($counts): array {
-            $byStatus = ($counts[$subnet->id] ?? collect())->pluck('total', 'status');
-            $assigned = (int) ($byStatus['assigned'] ?? 0);
-            $reserved = (int) ($byStatus['reserved'] ?? 0);
-            $free = (int) ($byStatus['free'] ?? 0);
-            $total = $assigned + $reserved + $free;
-            $percent = $total > 0 ? (int) round((($assigned + $reserved) / $total) * 100) : 0;
+        $pools = IpSubnet::query()->operational()->with(['kit:id,code', 'networkAccessServer:id,name'])->orderBy('cidr')->get()->map(function (IpSubnet $subnet) use ($usage): array {
+            $u = $usage[$subnet->id] ?? ['capacity' => 0, 'used' => 0, 'free' => 0, 'percent' => 0];
 
             return [
                 'cidr' => $subnet->cidr,
                 'pool' => $subnet->networkAccessServer?->name ?? $subnet->kit?->code ?? 'Generale',
-                'assigned' => $assigned, 'reserved' => $reserved, 'free' => $free, 'total' => $total, 'percent' => $percent,
-                'level' => $percent >= self::IPAM_CRITICAL_PERCENT ? 'critical' : ($percent >= self::IPAM_WARNING_PERCENT ? 'warning' : 'ok'),
+                'assigned' => $u['used'], 'reserved' => 0, 'free' => $u['free'], 'total' => $u['capacity'], 'percent' => $u['percent'],
+                'level' => $u['percent'] >= self::IPAM_CRITICAL_PERCENT ? 'critical' : ($u['percent'] >= self::IPAM_WARNING_PERCENT ? 'warning' : 'ok'),
             ];
         });
 
         return [
             'pools' => $pools,
-            'totals' => ['assigned' => (int) $pools->sum('assigned'), 'reserved' => (int) $pools->sum('reserved'), 'free' => (int) $pools->sum('free'), 'total' => (int) $pools->sum('total')],
+            'totals' => ['assigned' => (int) $pools->sum('assigned'), 'reserved' => 0, 'free' => (int) $pools->sum('free'), 'total' => (int) $pools->sum('total')],
         ];
     }
 }

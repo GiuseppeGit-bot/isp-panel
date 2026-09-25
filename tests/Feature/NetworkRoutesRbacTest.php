@@ -106,25 +106,23 @@ class NetworkRoutesRbacTest extends TestCase
 
     public function test_ipam_assignment_routes_require_ipam_assign(): void
     {
-        $address = IpAddress::factory()->create(['status' => 'free']);
+        $subnet = \App\Models\IpSubnet::factory()->create(['cidr' => '79.16.100.0/29', 'gateway' => '79.16.100.1']);
         $assignment = SiteAssignment::factory()->create(['ip_assignment_id' => null]);
-        $payload = ['site_assignment_id' => $assignment->id, 'connection_type' => 'static_ip'];
+        $payload = ['site_assignment_id' => $assignment->id, 'ip_subnet_id' => $subnet->id, 'kind' => 'ip', 'connection_type' => 'static_ip'];
 
-        $this->actingAs($this->userWith('network.manage', 'ip_inventory.edit'))
-            ->post(route('ip-inventory.addresses.assign', $address), $payload)->assertForbidden();
-        $this->assertSame('free', $address->fresh()->status);
+        $this->actingAs($this->userWith('network.manage', 'ip_inventory.edit'))->post(route('ip-inventory.assign'), $payload)->assertForbidden();
+        $this->actingAs($this->userWith('ip_inventory.view'))->get(route('ip-inventory.assign.form'))->assertForbidden();
+        $this->assertSame(0, IpAssignment::query()->count());
 
         $operator = $this->userWith('ipam.assign');
-        $this->actingAs($operator)->post(route('ip-inventory.addresses.assign', $address), $payload)
-            ->assertRedirect(route('ip-inventory.index'));
-        $this->assertSame('assigned', $address->fresh()->status);
+        $this->actingAs($operator)->post(route('ip-inventory.assign'), $payload)->assertRedirect(route('ip-inventory.index'));
+        $ip = IpAssignment::query()->firstOrFail();
+        $this->assertSame('assigned', $ip->ipAddress->status);
 
-        $ip = IpAssignment::query()->where('ip_address_id', $address->id)->firstOrFail();
         $this->actingAs($this->userWith('network.manage'))->post(route('ip-inventory.assignments.release', $ip))->assertForbidden();
         $this->actingAs($operator)->post(route('ip-inventory.assignments.release', $ip))->assertRedirect();
-        $this->assertSame('free', $address->fresh()->status);
+        $this->assertSame('free', $ip->ipAddress->fresh()->status);
     }
-
     public function test_management_ips_keep_exactly_one_primary(): void
     {
         $user = $this->userWith('network.manage');

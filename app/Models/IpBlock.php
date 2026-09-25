@@ -12,7 +12,9 @@ class IpBlock extends Model
     /** @use HasFactory<IpBlockFactory> */
     use HasFactory;
 
-    protected $fillable = ['name', 'cidr', 'type', 'description'];
+    public const SOURCE_TYPES = ['provider' => 'Fornitore', 'ripe' => 'RIPE / proprio', 'cgnat' => 'CGNAT', 'private' => 'Privato', 'other' => 'Altro'];
+
+    protected $fillable = ['name', 'cidr', 'type', 'description', 'source_type', 'source_name', 'announcer', 'access_kit', 'status'];
 
     public function subnets(): HasMany
     {

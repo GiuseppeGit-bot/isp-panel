@@ -3,22 +3,24 @@
 namespace App\Http\Requests;
 
 use App\Models\IpBlock;
+use App\Models\IpSubnet;
+use App\Support\Network\Cidr;
 use Illuminate\Foundation\Http\FormRequest;
+use Illuminate\Validation\Rule;
 use Illuminate\Validation\Validator;
 
+/**
+ * Subnet operativa: una rete ricavata da un blocco, annunciata da un BRAS, da cui si
+ * assegnano IP e subnet ai clienti. Le subnet cliente nascono solo dall'assegnazione.
+ */
 class StoreIpSubnetRequest extends FormRequest
 {
-    /**
-     * Determine if the user is authorized to make this request.
-     */
     public function authorize(): bool
     {
         return true;
     }
 
     /**
-     * Get the validation rules that apply to the request.
-     *
      * @return array<string, array<int, mixed>>
      */
     public function rules(): array
@@ -26,44 +28,49 @@ class StoreIpSubnetRequest extends FormRequest
         return [
             'ip_block_id' => ['required', 'integer', 'exists:ip_blocks,id'],
             'cidr' => ['required', 'string', 'max:43', function (string $attribute, mixed $value, \Closure $fail): void {
-                [$address, $prefix] = array_pad(explode('/', (string) $value, 2), 2, null);
-                if (filter_var($address, FILTER_VALIDATE_IP, FILTER_FLAG_IPV4) === false || filter_var($prefix, FILTER_VALIDATE_INT, ['options' => ['min_range' => 0, 'max_range' => 32]]) === false) {
+                if (! Cidr::isValid((string) $value)) {
                     $fail('Inserisci una subnet IPv4 in formato CIDR valido.');
                 }
             }],
             'gateway' => ['nullable', 'ipv4'],
             'vlan_id' => ['nullable', 'integer', 'between:1,4094'],
+            'network_access_server_id' => ['nullable', 'integer', 'exists:network_access_servers,id'],
+            'network_kit_id' => ['nullable', 'integer', 'exists:network_kits,id'],
+            'announcer' => ['nullable', 'string', 'max:255'],
+            'status' => ['nullable', Rule::in(['free', 'reserved'])],
             'description' => ['nullable', 'string', 'max:5000'],
         ];
     }
 
+    /**
+     * @return array<int, callable(Validator): void>
+     */
     public function after(): array
     {
         return [function (Validator $validator): void {
-            if ($validator->errors()->hasAny(['ip_block_id', 'cidr'])) {
+            if ($validator->errors()->hasAny(['ip_block_id', 'cidr', 'gateway'])) {
                 return;
             }
 
+            $subnet = Cidr::parse((string) $this->input('cidr'));
             $block = IpBlock::query()->find($this->integer('ip_block_id'));
-            if ($block === null || ! $this->isSubnetOf((string) $this->input('cidr'), $block->cidr)) {
+            if ($block === null || ! Cidr::parse($block->cidr)->contains($subnet)) {
                 $validator->errors()->add('cidr', 'La subnet deve essere contenuta nel blocco IP selezionato.');
+
+                return;
+            }
+
+            $gateway = $this->input('gateway');
+            if (filled($gateway) && ! $subnet->containsAddress($gateway)) {
+                $validator->errors()->add('gateway', 'Il gateway deve stare dentro la subnet.');
+            }
+
+            $overlapping = IpSubnet::query()->operational()->where('ip_block_id', $block->id)
+                ->when($this->route('subnet'), fn ($q, $current) => $q->whereKeyNot($current->id))
+                ->pluck('cidr')->first(fn (string $other) => Cidr::isValid($other) && Cidr::parse($other)->overlaps($subnet));
+            if ($overlapping !== null) {
+                $validator->errors()->add('cidr', "La subnet si sovrappone alla subnet operativa {$overlapping}.");
             }
         }];
-    }
-
-    private function isSubnetOf(string $subnet, string $block): bool
-    {
-        [$subnetAddress, $subnetPrefix] = explode('/', $subnet, 2);
-        [$blockAddress, $blockPrefix] = explode('/', $block, 2);
-        $prefix = (int) $blockPrefix;
-        $mask = $prefix === 0 ? 0 : ((-1 << (32 - $prefix)) & 0xFFFFFFFF);
-
-        return (int) $subnetPrefix >= $prefix
-            && (($this->ipv4ToInteger($subnetAddress) & $mask) === ($this->ipv4ToInteger($blockAddress) & $mask));
-    }
-
-    private function ipv4ToInteger(string $address): int
-    {
-        return unpack('N', inet_pton($address))[1];
     }
 }

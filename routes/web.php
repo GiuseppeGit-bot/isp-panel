@@ -427,21 +427,30 @@ Route::middleware(['auth', 'verified'])->group(function () {
         });
     });
 
-    Route::patch('/settings/ip-inventory/subnets/{subnet}/pool', [NetworkKitController::class, 'updateSubnetPool'])->middleware('permission:network.manage')->name('ip-inventory.subnets.pool');
-    Route::post('/settings/ip-inventory/addresses/{address}/assign', [IpInventoryController::class, 'assignAddress'])->middleware('permission:ipam.assign')->name('ip-inventory.addresses.assign');
-    Route::post('/settings/ip-inventory/assignments/{ipAssignment}/release', [IpInventoryController::class, 'releaseAssignment'])->middleware('permission:ipam.assign')->name('ip-inventory.assignments.release');
+    Route::prefix('/settings/ip-inventory')->name('ip-inventory.')->group(function () {
+        Route::get('/', [IpInventoryController::class, 'index'])->middleware('permission:ip_inventory.view')->name('index');
 
-    Route::get('/settings/ip-inventory', [IpInventoryController::class, 'index'])
-        ->middleware('permission:ip_inventory.view')
-        ->name('ip-inventory.index');
-    Route::put('/settings/ip-inventory/blocks/{block}', [IpInventoryController::class, 'updateBlock'])->middleware('permission:ip_inventory.edit')->name('ip-inventory.blocks.update');
-    Route::delete('/settings/ip-inventory/blocks/{block}', [IpInventoryController::class, 'destroyBlock'])->middleware('permission:ip_inventory.edit')->name('ip-inventory.blocks.destroy');
-    Route::put('/settings/ip-inventory/subnets/{subnet}', [IpInventoryController::class, 'updateSubnet'])->middleware('permission:ip_inventory.edit')->name('ip-inventory.subnets.update');
-    Route::delete('/settings/ip-inventory/subnets/{subnet}', [IpInventoryController::class, 'destroySubnet'])->middleware('permission:ip_inventory.edit')->name('ip-inventory.subnets.destroy');
-    Route::delete('/settings/ip-inventory/addresses/{address}', [IpInventoryController::class, 'destroyAddress'])->middleware('permission:ip_inventory.edit')->name('ip-inventory.addresses.destroy');
-    Route::post('/settings/ip-inventory/blocks', [IpInventoryController::class, 'storeBlock'])->middleware('permission:ip_inventory.edit')->name('ip-inventory.blocks.store');
-    Route::post('/settings/ip-inventory/subnets', [IpInventoryController::class, 'storeSubnet'])->middleware('permission:ip_inventory.edit')->name('ip-inventory.subnets.store');
-    Route::post('/settings/ip-inventory/addresses', [IpInventoryController::class, 'storeAddress'])->middleware('permission:ip_inventory.edit')->name('ip-inventory.addresses.store');
+        Route::middleware('permission:ip_inventory.edit')->group(function () {
+            Route::get('/blocks/create', [IpInventoryController::class, 'createBlock'])->name('blocks.create');
+            Route::post('/blocks', [IpInventoryController::class, 'storeBlock'])->name('blocks.store');
+            Route::get('/blocks/{block}/edit', [IpInventoryController::class, 'editBlock'])->name('blocks.edit');
+            Route::put('/blocks/{block}', [IpInventoryController::class, 'updateBlock'])->name('blocks.update');
+            Route::delete('/blocks/{block}', [IpInventoryController::class, 'destroyBlock'])->name('blocks.destroy');
+
+            Route::get('/subnets/create', [IpInventoryController::class, 'createSubnet'])->name('subnets.create');
+            Route::post('/subnets', [IpInventoryController::class, 'storeSubnet'])->name('subnets.store');
+            Route::get('/subnets/{subnet}/edit', [IpInventoryController::class, 'editSubnet'])->name('subnets.edit');
+            Route::put('/subnets/{subnet}', [IpInventoryController::class, 'updateSubnet'])->name('subnets.update');
+            Route::delete('/subnets/{subnet}', [IpInventoryController::class, 'destroySubnet'])->name('subnets.destroy');
+        });
+
+        Route::middleware('permission:ipam.assign')->group(function () {
+            Route::get('/assign', [IpInventoryController::class, 'assignForm'])->name('assign.form');
+            Route::post('/assign', [IpInventoryController::class, 'assign'])->name('assign');
+            Route::post('/assignments/{ipAssignment}/release', [IpInventoryController::class, 'releaseAssignment'])->name('assignments.release');
+        });
+    });
+    Route::patch('/settings/ip-inventory/subnets/{subnet}/pool', [NetworkKitController::class, 'updateSubnetPool'])->middleware('permission:network.manage')->name('ip-inventory.subnets.pool');
 
     /*
     |--------------------------------------------------------------------------

@@ -20,6 +20,8 @@ class StoreSiteAssignmentRequest extends FormRequest
             'vlan_id' => ['nullable', 'integer', 'between:1,4094'],
             'connection_type' => ['required', Rule::in(['pppoe', 'static_ip', 'dhcp'])],
             'ip_address_id' => ['nullable', 'integer', 'exists:ip_addresses,id'],
+            'ip_subnet_id' => ['nullable', 'integer', Rule::exists('ip_subnets', 'id')->where('subnet_kind', 'operational')],
+            'ip' => ['nullable', 'ipv4'],
             'asset_assignment_id' => ['nullable', 'integer', 'exists:asset_assignments,id'],
             'notes' => ['nullable', 'string', 'max:5000'],
         ];
