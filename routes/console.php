@@ -19,11 +19,6 @@ Artisan::command('inspire', function () {
 // cron di sistema.
 Schedule::command('customers:geocode-sites')->daily();
 
-// Invia esclusivamente i report già approvati per i quali un approvatore
-// ha autorizzato esplicitamente una data di invio automatico. Una modifica
-// successiva del documento annulla la programmazione.
-Schedule::command('monitoring-reports:send-scheduled')->everyFiveMinutes()->withoutOverlapping(10);
-
 // I documenti cliente rimangono recuperabili per 30 giorni; trascorso il
 // periodo, vengono rimossi anche i file fisici privati associati.
 Schedule::command('customer-folders:purge-trash --days=30')->daily()->withoutOverlapping();
