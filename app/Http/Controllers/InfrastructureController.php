@@ -28,6 +28,26 @@ class InfrastructureController extends Controller
 
     public function index(): View
     {
+        return $this->renderInfrastructure('all');
+    }
+
+    public function nodesIndex(): View
+    {
+        return $this->renderInfrastructure('nodes');
+    }
+
+    public function popsIndex(): View
+    {
+        return $this->renderInfrastructure('pops');
+    }
+
+    public function racksIndex(): View
+    {
+        return $this->renderInfrastructure('racks');
+    }
+
+    private function renderInfrastructure(string $section): View
+    {
         $nodes = InfrastructureNode::query()
             ->withCount('pops')
             ->orderBy('code')
@@ -44,35 +64,35 @@ class InfrastructureController extends Controller
             ->orderBy('name')
             ->get();
 
-        return view('infrastructure.index', compact('nodes', 'pops', 'racks'));
+        return view('infrastructure.index', compact('section', 'nodes', 'pops', 'racks'));
     }
 
     public function storeNode(StoreInfrastructureNodeRequest $request): RedirectResponse
     {
         InfrastructureNode::query()->create($request->validated());
 
-        return to_route('infrastructure.index')->with('success', 'Nodo infrastruttura creato.');
+        return to_route('infrastructure.nodes.index')->with('success', 'Nodo infrastruttura creato.');
     }
 
     public function updateNode(StoreInfrastructureNodeRequest $request, InfrastructureNode $node): RedirectResponse
     {
         $node->update($request->validated());
 
-        return to_route('infrastructure.index')->with('success', 'Nodo aggiornato.');
+        return to_route('infrastructure.nodes.index')->with('success', 'Nodo aggiornato.');
     }
 
     public function destroyNode(InfrastructureNode $node): RedirectResponse
     {
         $this->topology->delete($node);
 
-        return to_route('infrastructure.index')->with('success', 'Nodo eliminato.');
+        return to_route('infrastructure.nodes.index')->with('success', 'Nodo eliminato.');
     }
 
     public function storePop(StoreInfrastructurePopRequest $request): RedirectResponse
     {
         InfrastructurePop::query()->create($request->validated());
 
-        return to_route('infrastructure.index')->with('success', 'POP creato.');
+        return to_route('infrastructure.pops.index')->with('success', 'POP creato.');
     }
 
     public function updatePop(StoreInfrastructurePopRequest $request, InfrastructurePop $pop): RedirectResponse
@@ -80,35 +100,35 @@ class InfrastructureController extends Controller
         $this->topology->assertPopMoveAllowed($pop, (int) $request->validated('infrastructure_node_id'));
         $pop->update($request->validated());
 
-        return to_route('infrastructure.index')->with('success', 'POP aggiornato.');
+        return to_route('infrastructure.pops.index')->with('success', 'POP aggiornato.');
     }
 
     public function destroyPop(InfrastructurePop $pop): RedirectResponse
     {
         $this->topology->delete($pop);
 
-        return to_route('infrastructure.index')->with('success', 'POP eliminato.');
+        return to_route('infrastructure.pops.index')->with('success', 'POP eliminato.');
     }
 
     public function storeRack(StoreInfrastructureRackRequest $request): RedirectResponse
     {
         InfrastructureRack::query()->create($request->validated());
 
-        return to_route('infrastructure.index')->with('success', 'Rack creato.');
+        return to_route('infrastructure.racks.index')->with('success', 'Rack creato.');
     }
 
     public function updateRack(StoreInfrastructureRackRequest $request, InfrastructureRack $rack): RedirectResponse
     {
         $rack->update($request->validated());
 
-        return to_route('infrastructure.index')->with('success', 'Rack aggiornato.');
+        return to_route('infrastructure.racks.index')->with('success', 'Rack aggiornato.');
     }
 
     public function destroyRack(InfrastructureRack $rack): RedirectResponse
     {
         $this->topology->delete($rack);
 
-        return to_route('infrastructure.index')->with('success', 'Rack eliminato.');
+        return to_route('infrastructure.racks.index')->with('success', 'Rack eliminato.');
     }
 
     public function networkIndex(): View

@@ -38,7 +38,7 @@ class InfrastructureControllerTest extends TestCase
                 'city' => 'Roma',
                 'status' => 'active',
             ])
-            ->assertRedirect(route('infrastructure.index'));
+            ->assertRedirect(route('infrastructure.nodes.index'));
 
         $node = InfrastructureNode::query()->where('code', 'NODO-ROMA')->firstOrFail();
 
@@ -50,7 +50,7 @@ class InfrastructureControllerTest extends TestCase
                 'status' => 'active',
                 'power_capacity_kw' => 12.5,
             ])
-            ->assertRedirect(route('infrastructure.index'));
+            ->assertRedirect(route('infrastructure.pops.index'));
 
         $pop = InfrastructurePop::query()->where('code', 'POP-ROMA-01')->firstOrFail();
 
@@ -62,7 +62,7 @@ class InfrastructureControllerTest extends TestCase
                 'units_used' => 20,
                 'status' => 'active',
             ])
-            ->assertRedirect(route('infrastructure.index'));
+            ->assertRedirect(route('infrastructure.racks.index'));
 
         $this->assertDatabaseHas('infrastructure_racks', [
             'infrastructure_pop_id' => $pop->id,

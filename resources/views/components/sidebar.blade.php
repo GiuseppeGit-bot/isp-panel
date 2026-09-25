@@ -83,7 +83,9 @@
         [
             'label' => 'Infrastruttura WiFire',
             'items' => [
-                ['label' => 'Nodi / POP / Rack', 'icon' => 'signal', 'href' => route('infrastructure.index'), 'active' => request()->routeIs('infrastructure.index'), 'permission' => 'network.view'],
+                ['label' => 'Nodi infrastruttura', 'icon' => 'signal', 'href' => route('infrastructure.nodes.index'), 'active' => request()->routeIs('infrastructure.nodes.*'), 'permission' => 'network.view'],
+                ['label' => 'POP', 'icon' => 'signal', 'href' => route('infrastructure.pops.index'), 'active' => request()->routeIs('infrastructure.pops.*'), 'permission' => 'network.view'],
+                ['label' => 'Rack', 'icon' => 'signal', 'href' => route('infrastructure.racks.index'), 'active' => request()->routeIs('infrastructure.racks.*'), 'permission' => 'network.view'],
                 ['label' => 'Uplink', 'icon' => 'bolt', 'href' => route('infrastructure.uplinks.index'), 'active' => request()->routeIs('infrastructure.uplinks.*'), 'permission' => 'network.view'],
                 ['label' => 'Link topologia', 'icon' => 'signal', 'href' => route('infrastructure.links.index'), 'active' => request()->routeIs('infrastructure.links.*', 'infrastructure.ports.*'), 'permission' => 'network.view'],
                 ['label' => 'BRAS / NAS', 'icon' => 'signal', 'href' => route('infrastructure.network-access-servers.index'), 'active' => request()->routeIs('infrastructure.network-access-servers.*', 'infrastructure.kits.*', 'infrastructure.management-ips.*'), 'permission' => 'network.view'],

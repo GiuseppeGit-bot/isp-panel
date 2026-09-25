@@ -135,4 +135,17 @@ class NetworkRoutesRbacTest extends TestCase
 
         $this->actingAs($this->userWith())->get(route('infrastructure.links.index'))->assertForbidden();
     }
+
+    public function test_nodes_pops_and_racks_have_separate_pages(): void
+    {
+        $user = $this->userWith('network.view');
+
+        $this->actingAs($user)->get(route('infrastructure.nodes.index'))->assertOk()
+            ->assertSee('id="node"', false)->assertDontSee('id="pop"', false)->assertDontSee('id="rack"', false);
+        $this->actingAs($user)->get(route('infrastructure.pops.index'))->assertOk()
+            ->assertSee('id="pop"', false)->assertDontSee('id="node"', false)->assertDontSee('id="rack"', false);
+        $this->actingAs($user)->get(route('infrastructure.racks.index'))->assertOk()
+            ->assertSee('id="rack"', false)->assertDontSee('id="node"', false)->assertDontSee('id="pop"', false);
+        $this->actingAs($this->userWith())->get(route('infrastructure.pops.index'))->assertForbidden();
+    }
 }

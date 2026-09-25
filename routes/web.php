@@ -372,6 +372,18 @@ Route::middleware(['auth', 'verified'])->group(function () {
         ->middleware('permission:network.manage')
         ->name('infrastructure.racks.store');
 
+    Route::get('/settings/infrastructure/nodes', [InfrastructureController::class, 'nodesIndex'])
+        ->middleware('permission:network.view')
+        ->name('infrastructure.nodes.index');
+
+    Route::get('/settings/infrastructure/pops', [InfrastructureController::class, 'popsIndex'])
+        ->middleware('permission:network.view')
+        ->name('infrastructure.pops.index');
+
+    Route::get('/settings/infrastructure/racks', [InfrastructureController::class, 'racksIndex'])
+        ->middleware('permission:network.view')
+        ->name('infrastructure.racks.index');
+
     Route::get('/settings/infrastructure/network', [InfrastructureController::class, 'networkIndex'])
         ->middleware('permission:network.view')
         ->name('infrastructure.network.index');
