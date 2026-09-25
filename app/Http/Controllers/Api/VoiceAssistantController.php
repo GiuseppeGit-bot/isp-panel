@@ -2,9 +2,11 @@
 
 namespace App\Http\Controllers\Api;
 
+use App\Actions\FindCustomerByPhone;
 use App\Actions\FindCustomerBySpokenName;
 use App\Actions\OpenVoiceTicket;
 use App\Http\Controllers\Controller;
+use App\Http\Requests\FindVoiceCustomerByPhoneRequest;
 use App\Http\Requests\FindVoiceCustomerRequest;
 use App\Http\Requests\StoreVoiceTicketRequest;
 use App\Models\Customer;
@@ -22,19 +24,36 @@ class VoiceAssistantController extends Controller
     {
         $result = $find($request->string('name')->toString());
 
+        return $this->matchesResponse(
+            $result['status'],
+            array_map(fn (array $match): Customer => $match['customer'], $result['matches']),
+        );
+    }
+
+    /** Riconosce l'azienda dal numero di chi chiama (numero della scheda cliente, Danea o contatti). */
+    public function findCustomerByPhone(FindVoiceCustomerByPhoneRequest $request, FindCustomerByPhone $find): JsonResponse
+    {
+        $result = $find($request->string('phone')->toString());
+
+        return $this->matchesResponse($result['status'], $result['customers']);
+    }
+
+    /** @param  list<Customer>  $customers */
+    private function matchesResponse(string $status, array $customers): JsonResponse
+    {
         return response()->json([
-            'status' => $result['status'],
-            'matches' => array_map(fn (array $match): array => [
-                'customer_id' => $match['customer']->id,
-                'name' => $match['customer']->name,
-                'sites' => $match['customer']->sites
+            'status' => $status,
+            'matches' => array_map(fn (Customer $customer): array => [
+                'customer_id' => $customer->id,
+                'name' => $customer->name,
+                'sites' => $customer->sites
                     ->whereNull('danea_excluded_at')
                     ->map(fn (CustomerSite $site): array => [
                         'id' => $site->id,
                         'label' => $site->name ?: ($site->fullAddress() ?? "Sede {$site->id}"),
                         'city' => $site->city,
                     ])->values()->all(),
-            ], $result['matches']),
+            ], $customers),
         ]);
     }
 

@@ -5,6 +5,7 @@ namespace Tests\Feature\Api;
 use App\Models\Customer;
 use App\Models\CustomerSite;
 use App\Models\DaneaCustomerContact;
+use App\Models\DaneaCustomerProfile;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Http;
@@ -29,6 +30,7 @@ class VoiceAssistantControllerTest extends TestCase
     public function test_endpoints_require_the_bearer_token(): void
     {
         $this->postJson(route('api.voice.find-customer'), ['name' => 'Rossi'])->assertUnauthorized();
+        $this->postJson(route('api.voice.find-customer-by-phone'), ['phone' => '0811234567'])->assertUnauthorized();
         $this->postJson(route('api.voice.tickets'), [])->assertUnauthorized();
     }
 
@@ -58,6 +60,76 @@ class VoiceAssistantControllerTest extends TestCase
                 ->assertJsonPath('status', 'found')
                 ->assertJsonPath('matches.0.customer_id', $customer->id);
         }
+    }
+
+    public function test_finds_the_customer_from_the_caller_number_in_any_format(): void
+    {
+        $customer = Customer::factory()->create(['name' => 'De Vivo S.R.L.', 'phone' => '081 123 4567']);
+        CustomerSite::factory()->create(['customer_id' => $customer->id, 'name' => 'Sede Aversa', 'city' => 'Aversa']);
+        Customer::factory()->create(['name' => 'Altro Cliente', 'phone' => '081 999 9999']);
+
+        foreach (['0811234567', '+39 081 1234567', '0039 081-1234567', '081/1234567'] as $number) {
+            $this->withToken('voice-token')
+                ->postJson(route('api.voice.find-customer-by-phone'), ['phone' => $number])
+                ->assertOk()
+                ->assertJsonPath('status', 'found')
+                ->assertJsonPath('matches.0.customer_id', $customer->id)
+                ->assertJsonPath('matches.0.name', 'De Vivo S.R.L.')
+                ->assertJsonPath('matches.0.sites.0.label', 'Sede Aversa');
+        }
+    }
+
+    public function test_finds_the_customer_from_a_mobile_of_the_danea_profile_or_a_contact(): void
+    {
+        $byProfile = Customer::factory()->create(['phone' => null]);
+        DaneaCustomerProfile::factory()->create(['customer_id' => $byProfile->id, 'phone' => null, 'mobile' => '333 111 2222']);
+        $byContact = Customer::factory()->create(['phone' => null]);
+        DaneaCustomerContact::factory()->create(['customer_id' => $byContact->id, 'phone' => '081 555 0000 / 340 777 8888', 'mobile' => null]);
+
+        $this->withToken('voice-token')
+            ->postJson(route('api.voice.find-customer-by-phone'), ['phone' => '+393331112222'])
+            ->assertOk()
+            ->assertJsonPath('matches.0.customer_id', $byProfile->id);
+
+        $this->withToken('voice-token')
+            ->postJson(route('api.voice.find-customer-by-phone'), ['phone' => '3407778888'])
+            ->assertOk()
+            ->assertJsonPath('matches.0.customer_id', $byContact->id);
+    }
+
+    public function test_a_number_shared_by_two_customers_is_ambiguous(): void
+    {
+        Customer::factory()->create(['phone' => '081 123 4567']);
+        Customer::factory()->create(['phone' => '0811234567']);
+
+        $this->withToken('voice-token')
+            ->postJson(route('api.voice.find-customer-by-phone'), ['phone' => '0811234567'])
+            ->assertOk()
+            ->assertJsonPath('status', 'ambiguous')
+            ->assertJsonCount(2, 'matches');
+    }
+
+    public function test_unknown_hidden_or_too_short_numbers_match_nobody(): void
+    {
+        Customer::factory()->create(['phone' => '081 123 4567']);
+
+        foreach (['0819999999', 'anonymous', '', '402', '+39'] as $number) {
+            $this->withToken('voice-token')
+                ->postJson(route('api.voice.find-customer-by-phone'), ['phone' => $number])
+                ->assertOk()
+                ->assertJsonPath('status', 'none')
+                ->assertJsonCount(0, 'matches');
+        }
+    }
+
+    public function test_customers_excluded_from_danea_are_not_matched_by_phone(): void
+    {
+        Customer::factory()->create(['phone' => '081 123 4567', 'danea_excluded_at' => now()]);
+
+        $this->withToken('voice-token')
+            ->postJson(route('api.voice.find-customer-by-phone'), ['phone' => '0811234567'])
+            ->assertOk()
+            ->assertJsonPath('status', 'none');
     }
 
     public function test_finds_a_customer_from_the_name_of_a_contact(): void

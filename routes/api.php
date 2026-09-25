@@ -20,6 +20,8 @@ Route::get('/danea/sync-command', [DaneaSyncController::class, 'pendingCommand']
 Route::middleware('voice.token')->prefix('voice')->group(function (): void {
     Route::post('/find-customer', [VoiceAssistantController::class, 'findCustomer'])
         ->name('api.voice.find-customer');
+    Route::post('/find-customer-by-phone', [VoiceAssistantController::class, 'findCustomerByPhone'])
+        ->name('api.voice.find-customer-by-phone');
     Route::post('/tickets', [VoiceAssistantController::class, 'storeTicket'])
         ->name('api.voice.tickets');
 });
