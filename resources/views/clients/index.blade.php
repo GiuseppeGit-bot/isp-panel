@@ -46,14 +46,15 @@
         class="overflow-hidden rounded-2xl border border-ink-100 bg-white/70 shadow-sm shadow-ink-900/5 backdrop-blur-sm"
     >
         <div class="overflow-x-auto">
-            <table class="w-full min-w-[720px] text-left text-sm">
+            <table class="w-full min-w-[1000px] text-left text-sm">
                 <thead>
                     <tr class="border-b border-ink-100 bg-ink-50/60 text-xs font-semibold uppercase tracking-wide text-ink-500">
                         <th class="w-8 px-4 py-3"></th>
                         <th class="px-4 py-3">Cliente</th>
                         <th class="px-4 py-3">Contatti</th>
-                        <th class="px-4 py-3">Sedi</th>
-                        <th class="px-4 py-3">Cod. Danea</th>
+                        <th class="px-4 py-3">Sede principale</th>
+                        <th class="px-4 py-3">Servizio / IP</th>
+                        <th class="px-4 py-3">Danea</th>
                         <th class="px-4 py-3">Stato</th>
                         <th class="px-4 py-3 text-right">Azioni</th>
                     </tr>
@@ -113,14 +114,40 @@
                                 <p class="truncate text-xs text-ink-500">{{ $customer->phone ?? '-' }}</p>
                             </td>
 
+                            @php
+                                $primarySite = $customer->listPrimarySite();
+                                $activeService = $customer->listActiveService();
+                                $sync = $customer->daneaSyncSummary();
+                            @endphp
                             <td class="px-4 py-3.5">
-                                <span class="wf-badge bg-ink-100 text-ink-600">
-                                    <x-icon name="map-pin" class="h-3.5 w-3.5" />
-                                    {{ $customer->sites_count }} {{ $customer->sites_count === 1 ? 'sede' : 'sedi' }}
-                                </span>
+                                @if ($primarySite)
+                                    <p class="max-w-[16rem] truncate text-ink-700">{{ $primarySite->fullAddress() ?? $primarySite->name }}</p>
+                                    <p class="text-xs text-ink-500">
+                                        @if ($primarySite->lat !== null && $primarySite->lng !== null)
+                                            {{ number_format((float) $primarySite->lat, 5) }}, {{ number_format((float) $primarySite->lng, 5) }}
+                                        @else
+                                            <span class="text-warning-700">senza coordinate</span>
+                                        @endif
+                                        · {{ $customer->sites_count }} {{ $customer->sites_count === 1 ? 'sede' : 'sedi' }}
+                                    </p>
+                                @else
+                                    <span class="text-ink-400">-</span>
+                                @endif
                             </td>
 
-                            <td class="px-4 py-3.5 text-ink-500">{{ $customer->danea_code ?? '-' }}</td>
+                            <td class="px-4 py-3.5">
+                                @if ($activeService)
+                                    <p class="text-ink-700">{{ $activeService->servicePlan?->name ?? $activeService->label }}</p>
+                                    <p class="font-mono text-xs text-ink-500">{{ $activeService->ipAssignment?->ipAddress?->address ?? $activeService->ipAssignment?->pppoe_username ?? 'IP non assegnato' }}</p>
+                                @else
+                                    <span class="wf-badge bg-ink-100 text-ink-500">Nessun servizio attivo</span>
+                                @endif
+                            </td>
+
+                            <td class="px-4 py-3.5">
+                                <p class="text-ink-700">{{ $customer->danea_code ?? '-' }}</p>
+                                <span class="wf-badge {{ $sync['class'] }}" @if ($sync['at']) title="{{ $sync['at']->format('d/m/Y H:i') }}" @endif>{{ $sync['label'] }}</span>
+                            </td>
 
                             <td class="px-4 py-3.5">
                                 @php
@@ -165,6 +192,17 @@
                                         class="absolute right-0 z-20 mt-1 w-40 origin-top-right rounded-xl border border-ink-100 bg-white p-1.5 text-left shadow-xl shadow-ink-900/10"
                                     >
                                         <a href="{{ route('clients.show', $customer) }}" class="block rounded-lg px-3 py-1.5 text-sm text-ink-600 transition hover:bg-ink-50">Visualizza</a>
+                                        @if ($primarySite)
+                                            @can('services.view')
+                                                <a href="{{ route('customer-services.index', [$customer, $primarySite]) }}" class="block rounded-lg px-3 py-1.5 text-sm text-ink-600 transition hover:bg-ink-50">Servizi</a>
+                                            @endcan
+                                            @can('work_orders.assign')
+                                                <a href="{{ route('work-orders.index', ['site_id' => $primarySite->id]) }}" class="block rounded-lg px-3 py-1.5 text-sm text-ink-600 transition hover:bg-ink-50">Crea workorder</a>
+                                            @endcan
+                                        @endif
+                                        @can('map.view')
+                                            <a href="{{ route('map') }}" class="block rounded-lg px-3 py-1.5 text-sm text-ink-600 transition hover:bg-ink-50">Mappa</a>
+                                        @endcan
                                         @can('clients.edit')
                                             <a href="{{ route('clients.edit', $customer) }}" class="block rounded-lg px-3 py-1.5 text-sm text-ink-600 transition hover:bg-ink-50">Modifica</a>
                                             <a href="#" class="block rounded-lg px-3 py-1.5 text-sm text-critical-600 transition hover:bg-critical-50">Elimina</a>
@@ -177,7 +215,7 @@
                         {{-- Riga espandibile: elenco sedi collegate (dimostra la gerarchia parent_id) --}}
                         @if ($customer->sites_count > 0)
                             <tr x-show="open" x-cloak>
-                                <td colspan="7" class="p-0">
+                                <td colspan="8" class="p-0">
                                     <div
                                         x-show="open"
                                         x-transition:enter="transition ease-spring duration-250"
@@ -225,7 +263,7 @@
                         @endif
                     @empty
                         <tr>
-                            <td colspan="7" class="px-4 py-10 text-center text-sm text-ink-400">
+                            <td colspan="8" class="px-4 py-10 text-center text-sm text-ink-400">
                                 @if ($search !== '')
                                     Nessun cliente o sede corrisponde a “{{ $search }}”.
                                 @else

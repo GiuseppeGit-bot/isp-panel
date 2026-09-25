@@ -8,7 +8,7 @@ use App\Http\Requests\UpdateWorkOrderStatusRequest;
 use App\Models\CustomerSite;
 use App\Models\User;
 use App\Models\WorkOrder;
-use Illuminate\Contracts\Auth\Authenticatable;
+use App\Services\WorkOrderVisibilityService;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Support\Facades\Auth;
@@ -163,52 +163,7 @@ class WorkOrdersController extends Controller
      */
     private function visibleWorkOrders(): Builder
     {
-        /** @var User&Authenticatable $user */
-        $user = Auth::user();
-        $query = WorkOrder::query();
-
-        if ($user->isRoot()) {
-            return $query;
-        }
-
-        $canAssign = $user->can('work_orders.assign');
-        $teamIds = [$user->id, ...$this->subordinateIdsFor($user)];
-
-        return $query->where(function (Builder $scope) use ($teamIds, $canAssign) {
-            $scope->orWhereIn('assigned_by_id', $teamIds)
-                ->orWhereIn('technician_id', $teamIds);
-
-            if ($canAssign) {
-                $scope->orWhereNull('assigned_by_id');
-            }
-        });
-    }
-
-    /**
-     * Gli id di tutti gli utenti con un'azione di rango più basso di
-     * $user (vedi User::highestRolePosition()) - calcolato in PHP su
-     * tutti gli utenti (di solito poche decine in un gestionale come
-     * questo), non con una query ricorsiva lato database: più semplice da
-     * leggere/mantenere e funziona identico su SQLite e MySQL.
-     *
-     * @return array<int, int>
-     */
-    private function subordinateIdsFor(User $user): array
-    {
-        $myRank = $user->highestRolePosition();
-
-        if ($myRank === null) {
-            return [];
-        }
-
-        return User::query()
-            ->where('id', '!=', $user->id)
-            ->where('role', '!=', 'root')
-            ->with('roles')
-            ->get()
-            ->filter(fn (User $candidate) => ($candidate->highestRolePosition() ?? 0) < $myRank)
-            ->pluck('id')
-            ->all();
+        return app(WorkOrderVisibilityService::class)->queryFor(Auth::user());
     }
 
     private function abortUnlessVisible(WorkOrder $workOrder): void

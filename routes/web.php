@@ -24,11 +24,13 @@ use App\Http\Controllers\MonitoringReportsController;
 use App\Http\Controllers\NetworkKitController;
 use App\Http\Controllers\NetworkPortController;
 use App\Http\Controllers\NetworkStatusController;
+use App\Http\Controllers\NocController;
 use App\Http\Controllers\NotificationsController;
 use App\Http\Controllers\ProfileController;
 use App\Http\Controllers\Settings\CustomerSitePositionsController;
 use App\Http\Controllers\SystemAlertWorkOrderController;
 use App\Http\Controllers\TicketsController;
+use App\Http\Controllers\WorkOrderActivityController;
 use App\Http\Controllers\WorkOrdersController;
 use Illuminate\Support\Facades\Route;
 
@@ -230,6 +232,30 @@ Route::middleware(['auth', 'verified'])->group(function () {
     Route::get('/work-orders/calendar', [WorkOrdersController::class, 'calendar'])
         ->middleware('permission:work_orders.view')
         ->name('work-orders.calendar');
+
+    Route::get('/work-orders/{workOrder}', [WorkOrderActivityController::class, 'show'])
+        ->whereNumber('workOrder')
+        ->middleware('permission:work_orders.view')
+        ->name('work-orders.show');
+
+    Route::prefix('/work-orders/{workOrder}')->whereNumber('workOrder')->name('work-orders.')->middleware('permission:work_orders.log')->scopeBindings()->group(function () {
+        Route::post('/timer/start', [WorkOrderActivityController::class, 'startTimer'])->name('timer.start');
+        Route::post('/timer/stop', [WorkOrderActivityController::class, 'stopTimer'])->name('timer.stop');
+        Route::post('/time-entries', [WorkOrderActivityController::class, 'storeTimeEntry'])->name('time-entries.store');
+        Route::post('/notes', [WorkOrderActivityController::class, 'storeNote'])->name('notes.store');
+        Route::post('/ticket', [WorkOrderActivityController::class, 'linkTicket'])->name('ticket.link');
+        Route::delete('/ticket', [WorkOrderActivityController::class, 'unlinkTicket'])->name('ticket.unlink');
+    });
+
+    Route::get('/work-orders/{workOrder}/attachments/{attachment}', [WorkOrderActivityController::class, 'downloadAttachment'])
+        ->whereNumber('workOrder')
+        ->scopeBindings()
+        ->middleware('permission:work_orders.view')
+        ->name('work-orders.attachments.download');
+
+    Route::get('/noc', [NocController::class, 'index'])
+        ->middleware('permission:noc.view')
+        ->name('noc.index');
 
     Route::get('/tickets', [TicketsController::class, 'index'])
         ->middleware('permission:tickets.view')

@@ -3,30 +3,14 @@
 @section('title', 'Mappa clienti')
 
 @php
-    $statusLabels = [
-        'active' => 'Attiva',
-        'provisioning' => 'In attivazione',
-        'pending' => 'In attesa',
-        'suspended' => 'Sospesa',
-        'error' => 'Errore',
+    $stateLabels = ['alarm' => 'In allarme', 'workorder' => 'Intervento in corso', 'active' => 'Servizio attivo', 'inactive' => 'Nessun servizio attivo'];
+    $layerDefinitions = [
+        ['key' => 'customers', 'label' => 'Clienti', 'color' => '#16a34a'],
+        ['key' => 'alarms', 'label' => 'Allarmi', 'color' => '#dc2626'],
+        ['key' => 'workorders', 'label' => 'Workorder in corso', 'color' => '#eab308'],
+        ['key' => 'pops', 'label' => 'POP / Nodi', 'color' => '#7c3aed'],
+        ['key' => 'bras', 'label' => 'BRAS / NAS', 'color' => '#2563eb'],
     ];
-
-    $sitesPayload = $sites->map(function ($site) use ($canManage, $statusLabels): array {
-        return [
-            'id' => (int) $site->id,
-            'customer_id' => (int) $site->customer_id,
-            'customer_name' => $site->customer?->name ?? 'Cliente',
-            'site_name' => $site->name ?: 'Sede',
-            'address' => $site->fullAddress() ?? 'Indirizzo non disponibile',
-            'status' => $site->status ?? 'pending',
-            'status_label' => $statusLabels[$site->status] ?? ucfirst((string) $site->status),
-            'lat' => $site->lat !== null ? (float) $site->lat : null,
-            'lng' => $site->lng !== null ? (float) $site->lng : null,
-            'position_source' => $site->position_source,
-            'client_url' => $site->customer ? route('clients.show', $site->customer) : route('clients.index'),
-            'diagnostics_url' => $canManage && $site->customer ? route('diagnostics.show', $site->customer) : null,
-        ];
-    })->values();
 @endphp
 
 @push('head')
@@ -34,58 +18,24 @@
     <link rel="stylesheet" href="https://unpkg.com/leaflet.markercluster@1.5.3/dist/MarkerCluster.css" crossorigin="">
     <link rel="stylesheet" href="https://unpkg.com/leaflet.markercluster@1.5.3/dist/MarkerCluster.Default.css" crossorigin="">
     <style>
-        .customer-map-pin {
-            position: relative;
-            width: 26px;
-            height: 26px;
-            transform: rotate(45deg);
-            border: 3px solid #fff;
-            border-radius: 50% 50% 50% 0;
-            box-shadow: 0 3px 10px rgb(15 23 42 / 35%);
-        }
-
-        .customer-map-pin::after {
-            position: absolute;
-            inset: 6px;
-            content: '';
-            border-radius: 9999px;
-            background: #fff;
-        }
-
-        .customer-map-cluster {
-            display: grid;
-            width: 42px;
-            height: 42px;
-            place-items: center;
-            border: 4px solid rgb(255 255 255 / 78%);
-            border-radius: 9999px;
-            background: rgb(101 181 47 / 86%);
-            color: #12370a;
-            font-size: 13px;
-            font-weight: 800;
-            box-shadow: 0 3px 12px rgb(15 23 42 / 25%);
-            backdrop-filter: blur(2px);
-        }
-
-        .leaflet-popup-content-wrapper {
-            border-radius: 14px;
-        }
-
-        .leaflet-popup-content {
-            margin: 15px 16px;
-        }
-
-        .leaflet-control-attribution {
-            font-size: 9px;
-        }
+        .customer-map-pin { position: relative; width: 26px; height: 26px; transform: rotate(45deg); border: 3px solid #fff; border-radius: 50% 50% 50% 0; box-shadow: 0 3px 10px rgb(15 23 42 / 35%); }
+        .customer-map-pin::after { position: absolute; inset: 6px; content: ''; border-radius: 9999px; background: #fff; }
+        .customer-map-square { width: 24px; height: 24px; border: 3px solid #fff; border-radius: 6px; box-shadow: 0 3px 10px rgb(15 23 42 / 35%); }
+        .customer-map-diamond { width: 22px; height: 22px; transform: rotate(45deg); border: 3px solid #fff; border-radius: 4px; box-shadow: 0 3px 10px rgb(15 23 42 / 35%); }
+        .customer-map-alarm { animation: map-pulse 1.6s ease-out infinite; }
+        @keyframes map-pulse { 0% { box-shadow: 0 0 0 0 rgb(220 38 38 / 55%); } 100% { box-shadow: 0 0 0 14px rgb(220 38 38 / 0%); } }
+        .customer-map-cluster { display: grid; width: 42px; height: 42px; place-items: center; border: 4px solid rgb(255 255 255 / 78%); border-radius: 9999px; background: rgb(101 181 47 / 86%); color: #12370a; font-size: 13px; font-weight: 800; box-shadow: 0 3px 12px rgb(15 23 42 / 25%); backdrop-filter: blur(2px); }
+        .leaflet-popup-content-wrapper { border-radius: 14px; }
+        .leaflet-popup-content { margin: 15px 16px; }
+        .leaflet-control-attribution { font-size: 9px; }
     </style>
 @endpush
 
 @section('content')
     @php
         $tourSteps = [
-            ['selector' => '#customerSitesMap', 'title' => 'Tutte le sedi sulla mappa', 'text' => 'Ogni pallino è una sede cliente, colorata per cliente. Clicca un pallino per aprirne i dettagli e i link rapidi (cliente, diagnostica, indicazioni stradali).'],
-            ['selector' => '[data-tour="map-search"]', 'title' => 'Cercare e filtrare', 'text' => 'Cerca per nome cliente, sede o indirizzo, oppure filtra per stato della sede (attiva, in attivazione, sospesa...).'],
+            ['selector' => '#customerSitesMap', 'title' => 'Tutte le sedi sulla mappa', 'text' => 'Ogni marker è un punto della rete: verde cliente attivo, rosso allarme, giallo intervento in corso, viola POP/nodo, blu BRAS. Clicca un marker per i dettagli e le azioni rapide.'],
+            ['selector' => '[data-tour="map-search"]', 'title' => 'Cercare e filtrare', 'text' => 'Cerca per nome cliente, codice, sede o indirizzo e usa il pannello livelli per mostrare o nascondere POP, clienti e allarmi.'],
         ];
     @endphp
     <x-tour-steps :steps="$tourSteps" />
@@ -127,20 +77,32 @@
 
             <div data-tour="map-search" class="absolute left-3 right-3 top-3 z-[500] flex flex-col gap-2 sm:right-auto sm:w-[23rem] sm:flex-row">
                 <label class="relative min-w-0 flex-1 rounded-xl bg-white shadow-lg shadow-ink-900/10">
-                    <span class="sr-only">Cerca cliente, sede o indirizzo</span>
+                    <span class="sr-only">Cerca cliente, codice, sede o indirizzo</span>
                     <x-icon name="search" class="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-ink-400" />
-                    <input id="mapSearch" type="search" placeholder="Cerca cliente, sede o indirizzo" class="w-full rounded-xl border-0 bg-transparent py-2.5 pl-9 pr-3 text-sm text-ink-800 outline-none ring-1 ring-ink-200 placeholder:text-ink-400 focus:ring-2 focus:ring-brand-400">
+                    <input id="mapSearch" type="search" placeholder="Cerca cliente, codice, sede o indirizzo" class="w-full rounded-xl border-0 bg-transparent py-2.5 pl-9 pr-3 text-sm text-ink-800 outline-none ring-1 ring-ink-200 placeholder:text-ink-400 focus:ring-2 focus:ring-brand-400">
                 </label>
 
                 <label class="rounded-xl bg-white shadow-lg shadow-ink-900/10">
                     <span class="sr-only">Filtra per stato</span>
-                    <select id="mapStatus" class="w-full rounded-xl border-0 bg-transparent px-3 py-2.5 text-sm font-medium text-ink-700 outline-none ring-1 ring-ink-200 focus:ring-2 focus:ring-brand-400 sm:w-32">
+                    <select id="mapStatus" class="w-full rounded-xl border-0 bg-transparent px-3 py-2.5 text-sm font-medium text-ink-700 outline-none ring-1 ring-ink-200 focus:ring-2 focus:ring-brand-400 sm:w-40">
                         <option value="">Tutti gli stati</option>
-                        @foreach ($statusLabels as $value => $label)
+                        @foreach ($stateLabels as $value => $label)
                             <option value="{{ $value }}">{{ $label }}</option>
                         @endforeach
                     </select>
                 </label>
+            </div>
+
+            <div id="layerPanel" class="absolute right-3 top-3 z-[500] w-52 rounded-xl bg-white p-3 text-sm shadow-lg shadow-ink-900/10 ring-1 ring-ink-200">
+                <p class="mb-2 text-xs font-semibold uppercase tracking-wide text-ink-500">Livelli</p>
+                @foreach ($layerDefinitions as $layer)
+                    <label class="flex cursor-pointer items-center gap-2 py-1">
+                        <input type="checkbox" data-layer-toggle="{{ $layer['key'] }}" checked class="rounded border-ink-300">
+                        <span class="h-3 w-3 rounded-full" style="background: {{ $layer['color'] }}"></span>
+                        <span class="flex-1 text-ink-700">{{ $layer['label'] }}</span>
+                        <span class="text-xs text-ink-400">{{ count($layers[$layer['key']] ?? []) }}</span>
+                    </label>
+                @endforeach
             </div>
 
             <div class="absolute bottom-7 left-3 z-[500] flex gap-2">
@@ -199,7 +161,8 @@
     <script src="https://unpkg.com/leaflet.markercluster@1.5.3/dist/leaflet.markercluster.js" crossorigin=""></script>
     <script>
         (() => {
-            const sites = @json($sitesPayload);
+            const layers = @json($layers);
+            const stateLabels = @json($stateLabels);
             const loadingState = document.getElementById('mapLoadingState');
             const errorState = document.getElementById('mapErrorState');
             const visibleCount = document.getElementById('visibleMarkerCount');
@@ -213,165 +176,126 @@
                 return;
             }
 
-            const map = L.map('customerSitesMap', {
-                center: [@json($centerLat), @json($centerLng)],
-                zoom: 9,
-                zoomControl: false,
-                scrollWheelZoom: true,
-            });
-
+            const map = L.map('customerSitesMap', { center: [@json($centerLat), @json($centerLng)], zoom: 9, zoomControl: false, scrollWheelZoom: true });
             L.control.zoom({ position: 'bottomright' }).addTo(map);
 
-            const standardLayer = L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
-                maxZoom: 19,
-                attribution: '&copy; OpenStreetMap contributors',
-            }).addTo(map);
+            const standardLayer = L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19, attribution: '&copy; OpenStreetMap contributors' }).addTo(map);
+            const satelliteLayer = L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', { maxZoom: 19, attribution: 'Tiles &copy; Esri' });
+            L.control.layers({ 'Mappa': standardLayer, 'Satellite': satelliteLayer }, {}, { position: 'bottomright' }).addTo(map);
 
-            const satelliteLayer = L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', {
-                maxZoom: 19,
-                attribution: 'Tiles &copy; Esri',
-            });
-
-            L.control.layers({
-                'Mappa': standardLayer,
-                'Satellite': satelliteLayer,
-            }, {}, { position: 'bottomright' }).addTo(map);
-
-            const markerLayer = typeof L.markerClusterGroup === 'function'
+            const makeGroup = (color) => (typeof L.markerClusterGroup === 'function'
                 ? L.markerClusterGroup({
-                    showCoverageOnHover: false,
-                    maxClusterRadius: 48,
-                    spiderfyOnMaxZoom: true,
+                    showCoverageOnHover: false, maxClusterRadius: 48, spiderfyOnMaxZoom: true,
                     iconCreateFunction: (cluster) => L.divIcon({
-                        html: `<div class="customer-map-cluster">${cluster.getChildCount()}</div>`,
-                        className: '',
-                        iconSize: [42, 42],
+                        html: `<div class="customer-map-cluster" style="background:${color}">${cluster.getChildCount()}</div>`,
+                        className: '', iconSize: [42, 42],
                     }),
                 })
-                : L.layerGroup();
+                : L.layerGroup());
 
-            markerLayer.addTo(map);
+            const STATE_COLORS = { alarm: '#dc2626', workorder: '#eab308', active: '#16a34a', inactive: '#94a3b8' };
+            const LAYER_COLORS = { customers: '#16a34a', alarms: '#dc2626', workorders: '#eab308', pops: '#7c3aed', bras: '#2563eb' };
 
-            const records = sites
-                .filter((site) => site.lat !== null && site.lng !== null)
-                .map((site) => {
-                    const hue = Math.round((site.customer_id * 137.508) % 360);
-                    const color = `hsl(${hue} 70% 46%)`;
-                    const icon = L.divIcon({
-                        html: `<div class="customer-map-pin" style="background:${color}"></div>`,
-                        className: '',
-                        iconSize: [26, 34],
-                        iconAnchor: [13, 32],
-                        popupAnchor: [0, -30],
-                    });
-                    const marker = L.marker([site.lat, site.lng], { icon, title: site.customer_name });
-                    const diagnosticsLink = site.diagnostics_url
-                        ? `<a href="${site.diagnostics_url}" class="font-semibold text-success-700">Diagnostica</a>`
-                        : '';
-                    const navigationUrl = `https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(`${site.lat},${site.lng}`)}`;
+            const escapeHtml = (value) => String(value ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#039;' })[c]);
+            const link = (url, label, primary = false) => url
+                ? `<a href="${escapeHtml(url)}" class="rounded-lg px-2.5 py-1 text-xs font-semibold ${primary ? 'bg-sky-600 text-white' : 'border border-slate-200 text-slate-700'}">${label}</a>`
+                : '';
+            const row = (label, value) => value ? `<p class="text-xs text-slate-500"><span class="font-semibold text-slate-600">${label}:</span> ${escapeHtml(value)}</p>` : '';
+            const navUrl = (p) => `https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(`${p.lat},${p.lng}`)}`;
 
-                    marker.bindPopup(`
-                        <div class="min-w-56">
-                            <div class="flex items-start gap-2">
-                                <span class="mt-1 h-3 w-3 shrink-0 rounded-full" style="background:${color}"></span>
-                                <div>
-                                    <p class="font-semibold text-slate-900">${escapeHtml(site.customer_name)}</p>
-                                    <p class="text-sm font-medium text-slate-700">${escapeHtml(site.site_name)}</p>
-                                </div>
-                            </div>
-                            <p class="mt-2 text-xs leading-5 text-slate-500">${escapeHtml(site.address)}</p>
-                            <p class="mt-2 text-xs font-semibold text-slate-600">${escapeHtml(site.status_label)}</p>
-                            <div class="mt-3 flex flex-wrap gap-x-3 gap-y-1 text-sm">
-                                <a href="${site.client_url}" class="font-semibold text-info-700">Apri cliente</a>
-                                ${diagnosticsLink}
-                                <a href="${navigationUrl}" target="_blank" rel="noopener" class="font-semibold text-slate-600">Indicazioni</a>
-                            </div>
-                        </div>
-                    `);
+            const icons = {
+                pin: (color, extra = '') => L.divIcon({ html: `<div class="customer-map-pin ${extra}" style="background:${color}"></div>`, className: '', iconSize: [26, 34], iconAnchor: [13, 32], popupAnchor: [0, -30] }),
+                square: (color) => L.divIcon({ html: `<div class="customer-map-square" style="background:${color}"></div>`, className: '', iconSize: [24, 24], iconAnchor: [12, 12], popupAnchor: [0, -14] }),
+                diamond: (color) => L.divIcon({ html: `<div class="customer-map-diamond" style="background:${color}"></div>`, className: '', iconSize: [22, 22], iconAnchor: [11, 11], popupAnchor: [0, -14] }),
+            };
 
-                    return {
-                        site,
-                        marker,
-                        searchText: `${site.customer_name} ${site.site_name} ${site.address}`.toLocaleLowerCase('it'),
-                    };
+            const popups = {
+                customers: (p) => `<div class="min-w-64">
+                    <p class="font-semibold text-slate-900">${escapeHtml(p.customer_name)}</p>
+                    <p class="text-sm font-medium text-slate-700">${escapeHtml(p.site_name)}</p>
+                    <p class="mt-1 text-xs text-slate-500">${escapeHtml(p.address)}</p>
+                    <div class="mt-2 space-y-0.5">${row('Codice', p.customer_code)}${row('Stato', stateLabels[p.state])}${row('Servizio', p.service_status)}${row('Piano', p.plan)}${row('IP', p.ip)}</div>
+                    <div class="mt-3 flex flex-wrap gap-2">${link(p.client_url, 'Apri scheda', true)}${link(p.create_work_order_url, 'Crea Workorder')}${link(navUrl(p), 'Indicazioni')}</div></div>`,
+                alarms: (p) => `<div class="min-w-56"><p class="font-semibold text-red-700">Allarme ${escapeHtml(p.severity)}${p.count > 1 ? ` (+${p.count - 1})` : ''}</p>
+                    <p class="text-sm text-slate-800">${escapeHtml(p.title)}</p><p class="mt-1 text-xs text-slate-500">${escapeHtml(p.customer_name)} · ${escapeHtml(p.site_name)}</p>
+                    <div class="mt-3 flex flex-wrap gap-2">${link(p.client_url, 'Apri scheda', true)}${link(p.create_work_order_url, 'Crea Workorder')}</div></div>`,
+                workorders: (p) => `<div class="min-w-56"><p class="font-mono text-xs font-semibold text-amber-700">${escapeHtml(p.code)}</p><p class="font-semibold text-slate-900">${escapeHtml(p.title)}</p>
+                    <p class="mt-1 text-xs text-slate-500">${escapeHtml(p.customer_name)} · ${escapeHtml(p.site_name)}</p>${row('Tecnico', p.technician)}
+                    <div class="mt-3 flex flex-wrap gap-2">${link(p.work_order_url, 'Apri workorder', true)}${link(p.client_url, 'Apri scheda')}</div></div>`,
+                pops: (p) => `<div class="min-w-52"><p class="font-semibold text-violet-800">${escapeHtml(p.code)} · ${escapeHtml(p.name)}</p><p class="text-xs text-slate-500">${escapeHtml(p.address)}</p>${row('Stato', p.status)}${row('POP', p.pops)}</div>`,
+                bras: (p) => `<div class="min-w-52"><p class="font-semibold text-blue-800">${escapeHtml(p.name)}</p>${row('POP', p.pop)}${row('Stato', p.status)}${row('IP gestione', p.management_ip)}</div>`,
+            };
+
+            const iconFor = {
+                customers: (p) => icons.pin(STATE_COLORS[p.state] ?? STATE_COLORS.inactive),
+                alarms: () => icons.pin(LAYER_COLORS.alarms, 'customer-map-alarm'),
+                workorders: () => icons.diamond(LAYER_COLORS.workorders),
+                pops: () => icons.square(LAYER_COLORS.pops),
+                bras: () => icons.square(LAYER_COLORS.bras),
+            };
+
+            const searchable = (p) => [p.customer_name, p.customer_code, p.site_name, p.address, p.code, p.name, p.title].filter(Boolean).join(' ').toLocaleLowerCase('it');
+            const records = [];
+            const groups = {};
+
+            Object.keys(LAYER_COLORS).forEach((key) => {
+                groups[key] = makeGroup(LAYER_COLORS[key]);
+                (layers[key] ?? []).forEach((point) => {
+                    const marker = L.marker([point.lat, point.lng], { icon: iconFor[key](point), title: point.customer_name ?? point.name ?? point.code });
+                    marker.bindPopup(popups[key](point));
+                    records.push({ key, point, marker, text: searchable(point) });
                 });
-
-            const matchesFilters = (record) => {
-                const search = searchInput?.value.trim().toLocaleLowerCase('it') ?? '';
-                const status = statusSelect?.value ?? '';
-
-                return (search === '' || record.searchText.includes(search))
-                    && (status === '' || record.site.status === status);
-            };
-
-            const visibleMarkers = () => records.filter(matchesFilters).map((record) => record.marker);
-
-            const fitMarkers = (markers = visibleMarkers()) => {
-                if (markers.length === 0) {
-                    map.setView([40.851799, 14.268120], 9);
-                    return;
-                }
-
-                if (markers.length === 1) {
-                    map.setView(markers[0].getLatLng(), 15);
-                    return;
-                }
-
-                map.fitBounds(L.featureGroup(markers).getBounds(), {
-                    paddingTopLeft: [40, 100],
-                    paddingBottomRight: [40, 40],
-                    maxZoom: 14,
-                });
-            };
-
-            const refreshMarkers = () => {
-                markerLayer.clearLayers();
-                const markers = visibleMarkers();
-                markers.forEach((marker) => markerLayer.addLayer(marker));
-                visibleCount.textContent = `${markers.length} ${markers.length === 1 ? 'sede' : 'sedi'}`;
-                fitMarkers(markers);
-            };
-
-            let filterTimer;
-            searchInput?.addEventListener('input', () => {
-                window.clearTimeout(filterTimer);
-                filterTimer = window.setTimeout(refreshMarkers, 180);
+                groups[key].addTo(map);
             });
-            statusSelect?.addEventListener('change', refreshMarkers);
-            document.getElementById('fitAllMarkers')?.addEventListener('click', () => fitMarkers());
+
+            const enabled = () => new Set([...document.querySelectorAll('[data-layer-toggle]')].filter((box) => box.checked).map((box) => box.dataset.layerToggle));
+
+            const matches = (record, on) => {
+                if (!on.has(record.key)) return false;
+                const search = searchInput?.value.trim().toLocaleLowerCase('it') ?? '';
+                const state = statusSelect?.value ?? '';
+                if (search !== '' && !record.text.includes(search)) return false;
+                if (state !== '' && record.key === 'customers' && record.point.state !== state) return false;
+                if (state !== '' && record.key !== 'customers') return false;
+                return true;
+            };
+
+            const fit = (markers) => {
+                if (markers.length === 0) { map.setView([@json($centerLat), @json($centerLng)], 9); return; }
+                if (markers.length === 1) { map.setView(markers[0].getLatLng(), 15); return; }
+                map.fitBounds(L.featureGroup(markers).getBounds(), { paddingTopLeft: [40, 100], paddingBottomRight: [40, 40], maxZoom: 14 });
+            };
+
+            const refresh = (refit = true) => {
+                const on = enabled();
+                Object.values(groups).forEach((group) => group.clearLayers());
+                const visible = records.filter((record) => matches(record, on));
+                visible.forEach((record) => groups[record.key].addLayer(record.marker));
+                visibleCount.textContent = `${visible.length} punti`;
+                if (refit) fit(visible.map((record) => record.marker));
+            };
+
+            let timer;
+            searchInput?.addEventListener('input', () => { window.clearTimeout(timer); timer = window.setTimeout(refresh, 180); });
+            statusSelect?.addEventListener('change', () => refresh());
+            document.querySelectorAll('[data-layer-toggle]').forEach((box) => box.addEventListener('change', () => refresh(false)));
+            document.getElementById('fitAllMarkers')?.addEventListener('click', () => fit(records.filter((record) => matches(record, enabled())).map((record) => record.marker)));
 
             const unmappedPanel = document.getElementById('unmappedPanel');
-            const showUnmappedPanel = (show) => {
+            const showUnmapped = (show) => {
                 if (!unmappedPanel) return;
-
-                if (show) {
-                    unmappedPanel.classList.remove('hidden');
-                    window.requestAnimationFrame(() => unmappedPanel.classList.remove('translate-x-full'));
-                    return;
-                }
-
+                if (show) { unmappedPanel.classList.remove('hidden'); window.requestAnimationFrame(() => unmappedPanel.classList.remove('translate-x-full')); return; }
                 unmappedPanel.classList.add('translate-x-full');
                 window.setTimeout(() => unmappedPanel.classList.add('hidden'), 300);
             };
-
-            document.getElementById('toggleUnmapped')?.addEventListener('click', () => showUnmappedPanel(true));
-            document.getElementById('closeUnmapped')?.addEventListener('click', () => showUnmappedPanel(false));
+            document.getElementById('toggleUnmapped')?.addEventListener('click', () => showUnmapped(true));
+            document.getElementById('closeUnmapped')?.addEventListener('click', () => showUnmapped(false));
 
             map.whenReady(() => {
-                refreshMarkers();
+                refresh();
                 loadingState?.classList.add('hidden');
                 window.setTimeout(() => map.invalidateSize(), 0);
             });
-
-            function escapeHtml(value) {
-                return String(value ?? '').replace(/[&<>"']/g, (character) => ({
-                    '&': '&amp;',
-                    '<': '&lt;',
-                    '>': '&gt;',
-                    '"': '&quot;',
-                    "'": '&#039;',
-                })[character]);
-            }
         })();
     </script>
 @endpush

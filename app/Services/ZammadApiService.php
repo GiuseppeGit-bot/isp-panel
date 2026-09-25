@@ -124,13 +124,24 @@ class ZammadApiService
      */
     public function tickets(int $page = 1): array
     {
+        return $this->ticketsOrNull($page) ?? [];
+    }
+
+    /**
+     * Come tickets() ma distingue il fallimento della chiamata (null) da un
+     * elenco realmente vuoto: serve alla cache per non sovrascrivere dati buoni.
+     *
+     * @return list<array<string, mixed>>|null
+     */
+    public function ticketsOrNull(int $page = 1): ?array
+    {
         return $this->call('get', 'tickets/search', [
             'query' => '*',
             'sort_by' => 'updated_at',
             'order_by' => 'desc',
             'limit' => 100,
             'offset' => (max(1, $page) - 1) * 100,
-        ]) ?? [];
+        ]);
     }
 
     /** @return array<string, mixed>|null */
@@ -163,6 +174,21 @@ class ZammadApiService
     public function articles(int $ticketId): array
     {
         return $this->call('get', "ticket_articles/by_ticket/{$ticketId}", []) ?? [];
+    }
+
+    /**
+     * @return array{groups: list<array<string, mixed>>, states: list<array<string, mixed>>, priorities: list<array<string, mixed>>, users: list<array<string, mixed>>}|null
+     */
+    public function metadataOrNull(): ?array
+    {
+        $parts = [
+            'groups' => $this->call('get', 'groups', []),
+            'states' => $this->call('get', 'ticket_states', []),
+            'priorities' => $this->call('get', 'ticket_priorities', []),
+            'users' => $this->call('get', 'users', ['per_page' => 100]),
+        ];
+
+        return in_array(null, $parts, true) ? null : $parts;
     }
 
     /** @return array{groups: list<array<string, mixed>>, states: list<array<string, mixed>>, priorities: list<array<string, mixed>>, users: list<array<string, mixed>>} */

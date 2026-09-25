@@ -7,6 +7,7 @@ use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\HasOne;
+use Illuminate\Support\Carbon;
 
 class Customer extends Model
 {
@@ -113,6 +114,33 @@ class Customer extends Model
     public function operationalSite(): ?CustomerSite
     {
         return $this->sites()->where('site_type', 'operational')->first() ?? $this->legalSite();
+    }
+
+    /**
+     * Le tre funzioni seguenti lavorano SOLO sulle relazioni già caricate
+     * (sites.assignments...): sono pensate per l'elenco clienti e non fanno
+     * mai query aggiuntive per riga.
+     */
+    public function listPrimarySite(): ?CustomerSite
+    {
+        return $this->sites->firstWhere('site_type', 'operational') ?? $this->sites->first();
+    }
+
+    public function listActiveService(): ?SiteAssignment
+    {
+        return $this->sites->flatMap->assignments->first(fn (SiteAssignment $assignment) => $assignment->status === 'active');
+    }
+
+    /**
+     * @return array{label: string, class: string, at: ?Carbon}
+     */
+    public function daneaSyncSummary(): array
+    {
+        return match (true) {
+            $this->danea_excluded_at !== null => ['label' => 'Escluso', 'class' => 'bg-ink-100 text-ink-500', 'at' => $this->danea_excluded_at],
+            $this->danea_synced_at !== null => ['label' => 'Sincronizzato', 'class' => 'bg-success-50 text-success-700', 'at' => $this->danea_synced_at],
+            default => ['label' => 'Mai sincronizzato', 'class' => 'bg-warning-50 text-warning-700', 'at' => null],
+        };
     }
 
     public function documents(): HasMany

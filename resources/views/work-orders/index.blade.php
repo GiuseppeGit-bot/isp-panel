@@ -29,7 +29,7 @@
         ]);
     @endphp
 
-    @if ($errors->any())
+    @if ($errors->any() || request()->filled('site_id'))
         <div x-data x-init="$nextTick(() => $dispatch('open-modal', 'new-work-order'))"></div>
     @endif
 
@@ -112,6 +112,7 @@
                     <div class="flex flex-wrap items-start justify-between gap-3">
                         <div class="min-w-0">
                             <div class="flex flex-wrap items-center gap-2">
+                                <a href="{{ route('work-orders.show', $workOrder) }}" class="font-mono text-xs font-semibold text-brand-600 hover:underline">{{ $workOrder->code }}</a>
                                 <h3 class="text-sm font-semibold text-ink-900">{{ $workOrder->title }}</h3>
                                 @if ($workOrder->priority !== 'medium')
                                     <span class="wf-badge {{ $priorityMeta[$workOrder->priority]['class'] ?? 'bg-ink-100 text-ink-500' }}">
@@ -256,7 +257,7 @@
                                 <select id="customer_site_id" name="customer_site_id" required class="w-full rounded-xl border border-ink-200 bg-white px-3 py-2.5 text-sm text-ink-800 focus:border-brand-400 focus:outline-none focus:ring-4 focus:ring-brand-100">
                                     <option value="">Seleziona una sede</option>
                                     @foreach ($customerSites as $site)
-                                        <option value="{{ $site->id }}" @selected((string) old('customer_site_id') === (string) $site->id)>
+                                        <option value="{{ $site->id }}" @selected((string) old('customer_site_id', request('site_id')) === (string) $site->id)>
                                             {{ $site->customer?->name }} · {{ $site->name }}
                                         </option>
                                     @endforeach

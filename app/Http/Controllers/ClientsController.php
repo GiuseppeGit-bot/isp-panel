@@ -27,7 +27,11 @@ class ClientsController extends Controller
 
         $customers = Customer::query()
             ->withCount('sites')
-            ->with(['sites' => fn ($query) => $query->orderBy('site_type')->orderBy('name')])
+            ->with([
+                'sites' => fn ($query) => $query->orderBy('site_type')->orderBy('name'),
+                'sites.assignments.servicePlan:id,name',
+                'sites.assignments.ipAssignment.ipAddress:id,address',
+            ])
             ->when($search !== '', function (Builder $query) use ($search): void {
                 $like = '%'.addcslashes($search, '%_\\').'%';
 

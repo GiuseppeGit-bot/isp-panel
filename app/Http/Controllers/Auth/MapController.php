@@ -4,11 +4,12 @@ namespace App\Http\Controllers\Auth;
 
 use App\Http\Controllers\Controller;
 use App\Models\CustomerSite;
+use App\Services\MapPointsService;
 use Illuminate\View\View;
 
 class MapController extends Controller
 {
-    public function map(): View
+    public function map(MapPointsService $points): View
     {
         $sites = CustomerSite::query()
             ->select([
@@ -25,7 +26,7 @@ class MapController extends Controller
                 'lng',
                 'position_source',
             ])
-            ->with('customer:id,name,status')
+            ->with('customer:id,name,status,danea_code')
             ->orderBy('customer_id')
             ->orderBy('name')
             ->orderBy('id')
@@ -44,6 +45,7 @@ class MapController extends Controller
 
         return view('customers.map', [
             'sites' => $sites,
+            'layers' => $points->build($sites, auth()->user()),
             'mappedCount' => $mappedSites->count(),
             'mappedCustomerCount' => $mappedSites->pluck('customer_id')->unique()->count(),
             'unmappedCount' => $sites->count() - $mappedSites->count(),

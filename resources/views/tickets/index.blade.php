@@ -18,6 +18,9 @@
     @if ($connectionError)
         <div class="rounded-2xl border border-warning-200 bg-warning-50 px-5 py-4 text-sm text-warning-800">{{ $connectionError }}</div>
     @endif
+    @if ($staleSince)
+        <div class="rounded-2xl border border-warning-200 bg-warning-50 px-5 py-4 text-sm text-warning-800">Zammad non risponde: dati aggiornati al {{ $staleSince->timezone(config('app.timezone'))->format('d/m/Y H:i') }}.</div>
+    @endif
     @if ($errors->any())
         <div class="rounded-2xl border border-critical-200 bg-critical-50 px-5 py-4 text-sm text-critical-700">
             <ul class="list-disc pl-5">@foreach ($errors->all() as $error)<li>{{ $error }}</li>@endforeach</ul>

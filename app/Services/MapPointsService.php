@@ -1,0 +1,144 @@
+<?php
+
+namespace App\Services;
+
+use App\Models\CustomerSite;
+use App\Models\InfrastructureNode;
+use App\Models\NetworkAccessServer;
+use App\Models\SiteAssignment;
+use App\Models\SystemAlert;
+use App\Models\User;
+use App\Models\WorkOrder;
+use Illuminate\Support\Collection;
+
+/**
+ * Costruisce i punti della mappa per livello (clienti, POP/nodi, BRAS/NAS,
+ * allarmi, ordini di lavoro in corso). Tutte le relazioni sono caricate in
+ * blocco: il numero di query non dipende dal numero di sedi.
+ */
+class MapPointsService
+{
+    /** Priorità dello stato servizio mostrato in mappa (il migliore vince). */
+    private const SERVICE_RANK = ['active' => 0, 'provisioning' => 1, 'validating' => 2, 'pending' => 3, 'suspended' => 4, 'error' => 5, 'released' => 6];
+
+    /**
+     * @param  Collection<int, CustomerSite>  $sites
+     * @return array<string, list<array<string, mixed>>>
+     */
+    public function build(Collection $sites, User $user): array
+    {
+        $sites->loadMissing([
+            'customer:id,name,danea_code,status',
+            'assignments:id,customer_site_id,service_plan_id,ip_assignment_id,service_type,label,status',
+            'assignments.servicePlan:id,name',
+            'assignments.ipAssignment:id,ip_address_id,connection_type,pppoe_username,status',
+            'assignments.ipAssignment.ipAddress:id,address',
+        ]);
+
+        $alertsByCustomer = SystemAlert::query()->where('status', 'open')->whereIn('severity', ['warning', 'critical'])
+            ->whereNotNull('customer_id')->latest('detected_at')->get(['customer_id', 'severity', 'title'])
+            ->groupBy('customer_id');
+        $activeWorkOrders = WorkOrder::query()->where('status', 'in_progress')->with('technician:id,name')->get()->groupBy('customer_site_id');
+
+        $canOpenCustomer = $user->can('clients.view');
+        $canCreateWorkOrder = $user->can('work_orders.assign');
+        $canSeeWorkOrder = $user->can('work_orders.view');
+
+        $customerPoints = [];
+        $alarmPoints = [];
+        $workOrderPoints = [];
+
+        foreach ($sites as $site) {
+            if ($site->lat === null || $site->lng === null) {
+                continue;
+            }
+
+            $service = $this->bestAssignment($site);
+            $alerts = $alertsByCustomer->get($site->customer_id);
+            $siteWorkOrders = $activeWorkOrders->get($site->id);
+            $state = match (true) {
+                $alerts !== null => 'alarm',
+                $siteWorkOrders !== null => 'workorder',
+                $service?->status === 'active' => 'active',
+                default => 'inactive',
+            };
+
+            $base = [
+                'id' => $site->id,
+                'lat' => (float) $site->lat,
+                'lng' => (float) $site->lng,
+                'customer_name' => $site->customer?->name ?? 'Cliente',
+                'customer_code' => $site->customer?->danea_code,
+                'site_name' => $site->name ?: 'Sede',
+                'address' => $site->fullAddress() ?? 'Indirizzo non disponibile',
+                'client_url' => $canOpenCustomer && $site->customer ? route('clients.show', $site->customer) : null,
+                'create_work_order_url' => $canCreateWorkOrder ? route('work-orders.index', ['site_id' => $site->id]) : null,
+            ];
+
+            $customerPoints[] = [
+                ...$base,
+                'customer_id' => (int) $site->customer_id,
+                'state' => $state,
+                'status' => $site->status ?? 'pending',
+                'service_status' => $service?->status,
+                'plan' => $service?->servicePlan?->name ?? $service?->label,
+                'ip' => $service?->ipAssignment?->ipAddress?->address ?? $service?->ipAssignment?->pppoe_username,
+            ];
+
+            if ($alerts !== null) {
+                $alarmPoints[] = [...$base, 'severity' => $alerts->first()->severity, 'title' => $alerts->first()->title, 'count' => $alerts->count()];
+            }
+
+            foreach ($siteWorkOrders ?? [] as $workOrder) {
+                $workOrderPoints[] = [
+                    ...$base,
+                    'code' => $workOrder->code,
+                    'title' => $workOrder->title,
+                    'technician' => $workOrder->technicianDisplayName(),
+                    'work_order_url' => $canSeeWorkOrder ? route('work-orders.show', $workOrder) : null,
+                ];
+            }
+        }
+
+        return [
+            'customers' => $customerPoints,
+            'alarms' => $alarmPoints,
+            'workorders' => $workOrderPoints,
+            'pops' => $this->nodePoints(),
+            'bras' => $this->brasPoints(),
+        ];
+    }
+
+    private function bestAssignment(CustomerSite $site): ?SiteAssignment
+    {
+        return $site->assignments->sortBy(fn (SiteAssignment $assignment) => self::SERVICE_RANK[$assignment->status] ?? 9)->first();
+    }
+
+    /**
+     * @return list<array<string, mixed>>
+     */
+    private function nodePoints(): array
+    {
+        return InfrastructureNode::query()->whereNotNull('latitude')->whereNotNull('longitude')
+            ->withCount('pops')->orderBy('code')->get()
+            ->map(fn (InfrastructureNode $node) => [
+                'id' => $node->id, 'lat' => (float) $node->latitude, 'lng' => (float) $node->longitude,
+                'code' => $node->code, 'name' => $node->name, 'status' => $node->status, 'pops' => $node->pops_count,
+                'address' => collect([$node->address, $node->city])->filter()->implode(', '),
+            ])->all();
+    }
+
+    /**
+     * @return list<array<string, mixed>>
+     */
+    private function brasPoints(): array
+    {
+        return NetworkAccessServer::query()->with(['pop.node:id,latitude,longitude', 'managementIps'])->get()
+            ->filter(fn (NetworkAccessServer $nas) => $nas->pop?->node?->latitude !== null && $nas->pop->node->longitude !== null)
+            ->map(fn (NetworkAccessServer $nas) => [
+                'id' => $nas->id, 'lat' => (float) $nas->pop->node->latitude, 'lng' => (float) $nas->pop->node->longitude,
+                'name' => $nas->name, 'status' => $nas->status, 'pop' => $nas->pop->code,
+                'management_ip' => $nas->managementIps->firstWhere('is_primary', true)?->management_ip ?? $nas->management_ip,
+            ])->values()->all();
+    }
+}

@@ -6,6 +6,7 @@ use Database\Factories\WorkOrderFactory;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\HasOne;
 use Illuminate\Database\Eloquent\Relations\HasOneThrough;
 
@@ -15,6 +16,8 @@ class WorkOrder extends Model
     use HasFactory;
 
     protected $fillable = [
+        'zammad_ticket_id',
+        'zammad_ticket_number',
         'customer_site_id',
         'title',
         'description',
@@ -84,6 +87,39 @@ class WorkOrder extends Model
      * collegato (technician_id) - il testo libero "technician_name" resta
      * solo come fallback per gli ordini creati prima di questa funzionalità.
      */
+    protected static function booted(): void
+    {
+        // Codice progressivo univoco e leggibile, derivato dall'id (mai riusato).
+        static::created(function (WorkOrder $workOrder): void {
+            $workOrder->forceFill(['code' => sprintf('WO-%s-%06d', now()->format('Y'), $workOrder->id)])->saveQuietly();
+        });
+    }
+
+    public function timeEntries(): HasMany
+    {
+        return $this->hasMany(WorkOrderTimeEntry::class);
+    }
+
+    public function notes(): HasMany
+    {
+        return $this->hasMany(WorkOrderNote::class)->latest();
+    }
+
+    public function attachments(): HasMany
+    {
+        return $this->hasMany(WorkOrderAttachment::class);
+    }
+
+    /** Secondi lavorati: interventi chiusi più il timer eventualmente in corso. */
+    public function workedSeconds(): int
+    {
+        $closed = (int) $this->timeEntries()->whereNotNull('ended_at')->sum('seconds');
+        $running = $this->timeEntries()->whereNull('ended_at')->get()
+            ->sum(fn (WorkOrderTimeEntry $entry) => max(0, (int) $entry->started_at->diffInSeconds(now())));
+
+        return $closed + $running;
+    }
+
     public function technicianDisplayName(): ?string
     {
         return $this->technician?->name ?? $this->technician_name;

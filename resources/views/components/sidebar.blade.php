@@ -7,6 +7,13 @@
             'active' => request()->routeIs('dashboard'),
         ],
         [
+            'label' => 'NOC',
+            'icon' => 'signal',
+            'href' => route('noc.index'),
+            'active' => request()->routeIs('noc.*'),
+            'permission' => 'noc.view',
+        ],
+        [
             'label' => 'Clienti',
             'icon' => 'users',
             'href' => route('clients.index'),

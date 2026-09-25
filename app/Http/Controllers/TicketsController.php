@@ -7,6 +7,7 @@ use App\Http\Requests\StoreTicketRequest;
 use App\Http\Requests\UpdateTicketRequest;
 use App\Models\Customer;
 use App\Services\ZammadApiService;
+use App\Services\ZammadTicketCache;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\View\View;
@@ -14,22 +15,27 @@ use Throwable;
 
 class TicketsController extends Controller
 {
-    public function __construct(private readonly ZammadApiService $zammad) {}
+    public function __construct(private readonly ZammadApiService $zammad, private readonly ZammadTicketCache $cache) {}
 
     public function index(Request $request): View
     {
         $tickets = collect();
         $metadata = $this->emptyMetadata();
         $connectionError = null;
+        $staleSince = null;
 
         if (! $this->zammad->isConfigured()) {
             $connectionError = 'Zammad non è configurato. Imposta ZAMMAD_URL e ZAMMAD_API_TOKEN sul server.';
         } else {
-            try {
-                $tickets = collect($this->zammad->tickets((int) $request->integer('page', 1)));
-                $metadata = $this->zammad->metadata();
-            } catch (Throwable) {
-                $connectionError = 'Zammad non è raggiungibile in questo momento.';
+            $ticketData = $this->cache->tickets((int) $request->integer('page', 1));
+            $metadataData = $this->cache->metadata();
+            $tickets = collect($ticketData->data);
+            $metadata = $metadataData->isAvailable ? $metadataData->data : $metadata;
+
+            if (! $ticketData->isAvailable) {
+                $connectionError = 'Zammad non è raggiungibile in questo momento e non ci sono dati salvati.';
+            } elseif ($ticketData->isStale || $metadataData->isStale) {
+                $staleSince = $ticketData->fetchedAt;
             }
         }
 
@@ -64,6 +70,7 @@ class TicketsController extends Controller
             'metadata' => $metadata,
             'maps' => $this->metadataMaps($metadata),
             'connectionError' => $connectionError,
+            'staleSince' => $staleSince,
         ]);
     }
 
