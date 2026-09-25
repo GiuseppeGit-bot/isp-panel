@@ -21,6 +21,7 @@ class IpAssignment extends Model
         'pppoe_password',
         'status',
         'assigned_at',
+        'released_at',
     ];
 
     protected function casts(): array
@@ -30,6 +31,7 @@ class IpAssignment extends Model
             // 'encrypted' di Laravel la cifra con APP_KEY a livello di modello.
             'pppoe_password' => 'encrypted',
             'assigned_at' => 'datetime',
+            'released_at' => 'datetime',
         ];
     }
 

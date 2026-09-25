@@ -20,6 +20,11 @@ class IpAddress extends Model
         return $this->belongsTo(IpSubnet::class, 'ip_subnet_id');
     }
 
+    public function activeAssignment(): HasOne
+    {
+        return $this->hasOne(IpAssignment::class)->where('status', '!=', 'released');
+    }
+
     public function assignment(): HasOne
     {
         return $this->hasOne(IpAssignment::class);

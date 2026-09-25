@@ -32,7 +32,7 @@
                 <span class="wf-badge bg-brand-50 text-brand-700">{{ $nodes->count() }} nodi</span>
             </div>
 
-            @can('infrastructure.edit')
+            @can('network.manage')
                 <form action="{{ route('infrastructure.nodes.store') }}" method="POST" class="mb-5 grid gap-3 rounded-xl bg-ink-50 p-4 md:grid-cols-4">
                     @csrf
                     <input name="code" value="{{ old('code') }}" required placeholder="Codice (es. NODO-BARI)" class="{{ $formControlClass }}" />
@@ -53,7 +53,7 @@
 
         <section id="pop" class="rounded-2xl border border-ink-100 bg-white p-5 shadow-sm shadow-ink-900/5">
             <div class="mb-4 flex items-center justify-between gap-4"><div><h3 class="font-semibold text-ink-900">POP</h3><p class="text-sm text-ink-500">Punti di presenza ospitati nei nodi.</p></div><span class="wf-badge bg-brand-50 text-brand-700">{{ $pops->count() }} POP</span></div>
-            @can('infrastructure.edit')
+            @can('network.manage')
                 <form action="{{ route('infrastructure.pops.store') }}" method="POST" class="mb-5 grid gap-3 rounded-xl bg-ink-50 p-4 md:grid-cols-4">@csrf
                     <select name="infrastructure_node_id" required class="{{ $formControlClass }}"><option value="">Seleziona nodo</option>@foreach ($nodes as $node)<option value="{{ $node->id }}">{{ $node->code }} — {{ $node->name }}</option>@endforeach</select><input name="code" required placeholder="Codice POP" class="{{ $formControlClass }}" /><input name="name" required placeholder="Nome POP" class="{{ $formControlClass }}" /><input name="power_capacity_kw" inputmode="decimal" placeholder="Potenza kW" class="{{ $formControlClass }}" /><select name="status" class="{{ $formControlClass }}">@foreach ($statusMeta as $value => $meta)<option value="{{ $value }}">{{ $meta['label'] }}</option>@endforeach</select><div class="md:col-span-3"><button class="{{ $primaryButtonClass }}" type="submit">Aggiungi POP</button></div>
                 </form>
@@ -63,7 +63,7 @@
 
         <section id="rack" class="rounded-2xl border border-ink-100 bg-white p-5 shadow-sm shadow-ink-900/5">
             <div class="mb-4 flex items-center justify-between gap-4"><div><h3 class="font-semibold text-ink-900">Rack</h3><p class="text-sm text-ink-500">Capacità e occupazione dei rack nei POP.</p></div><span class="wf-badge bg-brand-50 text-brand-700">{{ $racks->count() }} rack</span></div>
-            @can('infrastructure.edit')
+            @can('network.manage')
                 <form action="{{ route('infrastructure.racks.store') }}" method="POST" class="mb-5 grid gap-3 rounded-xl bg-ink-50 p-4 md:grid-cols-5">@csrf
                     <select name="infrastructure_pop_id" required class="{{ $formControlClass }}"><option value="">Seleziona POP</option>@foreach ($pops as $pop)<option value="{{ $pop->id }}">{{ $pop->code }} — {{ $pop->name }}</option>@endforeach</select><input name="name" required placeholder="Nome rack" class="{{ $formControlClass }}" /><input name="units_total" required type="number" min="1" max="255" value="42" class="{{ $formControlClass }}" /><input name="units_used" required type="number" min="0" value="0" class="{{ $formControlClass }}" /><select name="status" class="{{ $formControlClass }}">@foreach ($statusMeta as $value => $meta)<option value="{{ $value }}">{{ $meta['label'] }}</option>@endforeach</select><div class="md:col-span-5"><button class="{{ $primaryButtonClass }}" type="submit">Aggiungi rack</button></div>
                 </form>

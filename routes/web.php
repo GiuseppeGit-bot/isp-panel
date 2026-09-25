@@ -21,6 +21,8 @@ use App\Http\Controllers\InfrastructureController;
 use App\Http\Controllers\InterventionReportsController;
 use App\Http\Controllers\IpInventoryController;
 use App\Http\Controllers\MonitoringReportsController;
+use App\Http\Controllers\NetworkKitController;
+use App\Http\Controllers\NetworkPortController;
 use App\Http\Controllers\NetworkStatusController;
 use App\Http\Controllers\NotificationsController;
 use App\Http\Controllers\ProfileController;
@@ -322,36 +324,63 @@ Route::middleware(['auth', 'verified'])->group(function () {
         ->name('settings.customer-site-positions.geocode');
 
     Route::get('/settings/infrastructure', [InfrastructureController::class, 'index'])
-        ->middleware('permission:infrastructure.view')
+        ->middleware('permission:network.view')
         ->name('infrastructure.index');
 
     Route::post('/settings/infrastructure/nodes', [InfrastructureController::class, 'storeNode'])
-        ->middleware('permission:infrastructure.edit')
+        ->middleware('permission:network.manage')
         ->name('infrastructure.nodes.store');
 
     Route::post('/settings/infrastructure/pops', [InfrastructureController::class, 'storePop'])
-        ->middleware('permission:infrastructure.edit')
+        ->middleware('permission:network.manage')
         ->name('infrastructure.pops.store');
 
     Route::post('/settings/infrastructure/racks', [InfrastructureController::class, 'storeRack'])
-        ->middleware('permission:infrastructure.edit')
+        ->middleware('permission:network.manage')
         ->name('infrastructure.racks.store');
 
     Route::get('/settings/infrastructure/network', [InfrastructureController::class, 'networkIndex'])
-        ->middleware('permission:infrastructure.view')
+        ->middleware('permission:network.view')
         ->name('infrastructure.network.index');
 
     Route::post('/settings/infrastructure/uplinks', [InfrastructureController::class, 'storeUplink'])
-        ->middleware('permission:infrastructure.edit')
+        ->middleware('permission:network.manage')
         ->name('infrastructure.uplinks.store');
 
     Route::post('/settings/infrastructure/links', [InfrastructureController::class, 'storeLink'])
-        ->middleware('permission:infrastructure.edit')
+        ->middleware('permission:network.manage')
         ->name('infrastructure.links.store');
 
     Route::post('/settings/infrastructure/network-access-servers', [InfrastructureController::class, 'storeNetworkAccessServer'])
-        ->middleware('permission:infrastructure.edit')
+        ->middleware('permission:network.manage')
         ->name('infrastructure.network-access-servers.store');
+
+    Route::prefix('/settings/infrastructure')->name('infrastructure.')->middleware('permission:network.manage')->scopeBindings()->group(function () {
+        Route::put('/nodes/{node}', [InfrastructureController::class, 'updateNode'])->name('nodes.update');
+        Route::delete('/nodes/{node}', [InfrastructureController::class, 'destroyNode'])->name('nodes.destroy');
+        Route::put('/pops/{pop}', [InfrastructureController::class, 'updatePop'])->name('pops.update');
+        Route::delete('/pops/{pop}', [InfrastructureController::class, 'destroyPop'])->name('pops.destroy');
+        Route::put('/racks/{rack}', [InfrastructureController::class, 'updateRack'])->name('racks.update');
+        Route::delete('/racks/{rack}', [InfrastructureController::class, 'destroyRack'])->name('racks.destroy');
+        Route::put('/uplinks/{uplink}', [InfrastructureController::class, 'updateUplink'])->name('uplinks.update');
+        Route::delete('/uplinks/{uplink}', [InfrastructureController::class, 'destroyUplink'])->name('uplinks.destroy');
+        Route::put('/links/{link}', [InfrastructureController::class, 'updateLink'])->name('links.update');
+        Route::delete('/links/{link}', [InfrastructureController::class, 'destroyLink'])->name('links.destroy');
+        Route::put('/network-access-servers/{networkAccessServer}', [InfrastructureController::class, 'updateNetworkAccessServer'])->name('network-access-servers.update');
+        Route::delete('/network-access-servers/{networkAccessServer}', [InfrastructureController::class, 'destroyNetworkAccessServer'])->name('network-access-servers.destroy');
+        Route::post('/network-access-servers/{networkAccessServer}/management-ips', [NetworkKitController::class, 'storeManagementIp'])->name('management-ips.store');
+        Route::delete('/network-access-servers/{networkAccessServer}/management-ips/{managementIp}', [NetworkKitController::class, 'destroyManagementIp'])->name('management-ips.destroy');
+        Route::post('/ports', [NetworkPortController::class, 'store'])->name('ports.store');
+        Route::put('/ports/{port}', [NetworkPortController::class, 'update'])->name('ports.update');
+        Route::delete('/ports/{port}', [NetworkPortController::class, 'destroy'])->name('ports.destroy');
+        Route::post('/kits', [NetworkKitController::class, 'store'])->name('kits.store');
+        Route::put('/kits/{kit}', [NetworkKitController::class, 'update'])->name('kits.update');
+        Route::delete('/kits/{kit}', [NetworkKitController::class, 'destroy'])->name('kits.destroy');
+    });
+
+    Route::patch('/settings/ip-inventory/subnets/{subnet}/pool', [NetworkKitController::class, 'updateSubnetPool'])->middleware('permission:network.manage')->name('ip-inventory.subnets.pool');
+    Route::post('/settings/ip-inventory/addresses/{address}/assign', [IpInventoryController::class, 'assignAddress'])->middleware('permission:ipam.assign')->name('ip-inventory.addresses.assign');
+    Route::post('/settings/ip-inventory/assignments/{ipAssignment}/release', [IpInventoryController::class, 'releaseAssignment'])->middleware('permission:ipam.assign')->name('ip-inventory.assignments.release');
 
     Route::get('/settings/ip-inventory', [IpInventoryController::class, 'index'])
         ->middleware('permission:ip_inventory.view')

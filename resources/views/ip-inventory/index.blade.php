@@ -112,6 +112,13 @@
                 <div class="mb-2 flex justify-between rounded-xl bg-ink-50 px-4 py-3 text-sm">
                     <span class="font-mono">{{ $address->address }} · {{ $address->subnet->cidr }}</span>
                     <span>{{ $address->type }} · {{ $address->status }}</span>
+                    @can('ipam.assign')
+                        @if ($address->status === 'free')
+                            <form method="POST" action="{{ route('ip-inventory.addresses.assign', $address) }}" class="flex gap-2">@csrf<select name="site_assignment_id" required class="{{ $control }}"><option value="">Servizio</option>@foreach ($assignableServices as $service)<option value="{{ $service->id }}">#{{ $service->id }} {{ $service->label }} — {{ $service->site->name }}</option>@endforeach</select><input type="hidden" name="connection_type" value="static_ip"><button class="{{ $button }}">Assegna</button></form>
+                        @elseif ($address->activeAssignment)
+                            <form method="POST" action="{{ route('ip-inventory.assignments.release', $address->activeAssignment) }}">@csrf<button class="{{ $button }}">Rilascia</button></form>
+                        @endif
+                    @endcan
                 </div>
             @empty
                 <p class="text-sm text-ink-400">Nessun indirizzo registrato.</p>

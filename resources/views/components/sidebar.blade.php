@@ -76,10 +76,10 @@
         [
             'label' => 'Infrastruttura WiFire',
             'items' => [
-                ['label' => 'Nodi / POP / Rack', 'icon' => 'signal', 'href' => route('infrastructure.index'), 'active' => request()->routeIs('infrastructure.index'), 'permission' => 'infrastructure.view'],
-                ['label' => 'Uplink', 'icon' => 'bolt', 'href' => route('infrastructure.network.index').'#uplink', 'active' => request()->routeIs('infrastructure.network.*'), 'permission' => 'infrastructure.view'],
-                ['label' => 'Link topologia', 'icon' => 'signal', 'href' => route('infrastructure.network.index').'#topology', 'active' => request()->routeIs('infrastructure.network.*'), 'permission' => 'infrastructure.view'],
-                ['label' => 'BRAS / NAS', 'icon' => 'signal', 'href' => route('infrastructure.network.index').'#nas', 'active' => request()->routeIs('infrastructure.network.*'), 'permission' => 'infrastructure.view'],
+                ['label' => 'Nodi / POP / Rack', 'icon' => 'signal', 'href' => route('infrastructure.index'), 'active' => request()->routeIs('infrastructure.index'), 'permission' => 'network.view'],
+                ['label' => 'Uplink', 'icon' => 'bolt', 'href' => route('infrastructure.network.index').'#uplink', 'active' => request()->routeIs('infrastructure.network.*'), 'permission' => 'network.view'],
+                ['label' => 'Link topologia', 'icon' => 'signal', 'href' => route('infrastructure.network.index').'#topology', 'active' => request()->routeIs('infrastructure.network.*'), 'permission' => 'network.view'],
+                ['label' => 'BRAS / NAS', 'icon' => 'signal', 'href' => route('infrastructure.network.index').'#nas', 'active' => request()->routeIs('infrastructure.network.*'), 'permission' => 'network.view'],
                 ['label' => 'IP pubblici / subnet', 'icon' => 'signal', 'href' => route('ip-inventory.index'), 'active' => request()->routeIs('ip-inventory.*'), 'permission' => 'ip_inventory.view'],
                 ['label' => 'Catalogo WiFire', 'icon' => 'receipt', 'href' => url('/settings/assignable-items?scope=internal'), 'disabled' => true],
             ],

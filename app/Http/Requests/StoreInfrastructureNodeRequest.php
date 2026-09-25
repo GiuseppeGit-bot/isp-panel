@@ -20,7 +20,7 @@ class StoreInfrastructureNodeRequest extends FormRequest
     public function rules(): array
     {
         return [
-            'code' => ['required', 'string', 'max:30', 'alpha_dash', Rule::unique('infrastructure_nodes', 'code')],
+            'code' => ['required', 'string', 'max:30', 'alpha_dash', Rule::unique('infrastructure_nodes', 'code')->ignore($this->route('node'))],
             'name' => ['required', 'string', 'max:120'],
             'address' => ['nullable', 'string', 'max:255'],
             'city' => ['nullable', 'string', 'max:120'],

@@ -14,6 +14,7 @@ use App\Models\IpAddress;
 use App\Models\IpAssignment;
 use App\Models\ServicePlan;
 use App\Models\SiteAssignment;
+use App\Services\IpAssignmentService;
 use App\Services\PppoeCredentialService;
 use App\Services\ProvisioningLifecycleService;
 use Illuminate\Http\RedirectResponse;
@@ -31,19 +32,19 @@ class CustomerSiteServiceController extends Controller
             'customer' => $customer,
             'site' => $site->load(['assignments.servicePlan', 'assignments.ipAssignment', 'assignments.assetAssignment.asset.profile', 'assignments.statusHistories.changedBy']),
             'servicePlans' => ServicePlan::query()->where('is_active', true)->orderBy('service_type')->orderBy('name')->get(),
-            'ipAddresses' => IpAddress::query()->where('status', 'available')->orderBy('address')->get(),
+            'ipAddresses' => IpAddress::query()->where('status', 'free')->orderBy('address')->get(),
             'assetAssignments' => AssetAssignment::query()->with('asset.profile')->where('customer_site_id', $site->id)->whereNull('unassigned_at')->get(),
         ]);
     }
 
-    public function store(StoreSiteAssignmentRequest $request, Customer $customer, CustomerSite $site, PppoeCredentialService $credentials, ProvisioningLifecycleService $lifecycle): RedirectResponse
+    public function store(StoreSiteAssignmentRequest $request, Customer $customer, CustomerSite $site, PppoeCredentialService $credentials, ProvisioningLifecycleService $lifecycle, IpAssignmentService $ipService): RedirectResponse
     {
         $this->assertSiteBelongsToCustomer($customer, $site);
         $data = $request->validated();
         $plan = ServicePlan::query()->findOrFail($data['service_plan_id']);
         $this->assertResourceOwnership($site, $data['asset_assignment_id'] ?? null);
 
-        [$assignment, $credentialPayload] = DB::transaction(function () use ($site, $plan, $data, $credentials, $request, $lifecycle): array {
+        [$assignment, $credentialPayload] = DB::transaction(function () use ($site, $plan, $data, $credentials, $request, $lifecycle, $ipService): array {
             $assignment = SiteAssignment::create([
                 'customer_site_id' => $site->id,
                 'service_plan_id' => $plan->id,
@@ -56,16 +57,8 @@ class CustomerSiteServiceController extends Controller
                 'created_by_id' => $request->user()->id,
                 'updated_by_id' => $request->user()->id,
             ]);
-            $ipAssignment = IpAssignment::create([
-                'customer_site_id' => $site->id,
-                'site_assignment_id' => $assignment->id,
-                'ip_address_id' => $data['ip_address_id'] ?? null,
-                'connection_type' => $data['connection_type'],
-                'status' => 'active',
-                'assigned_at' => now(),
-            ]);
+            $ipAssignment = $ipService->assign($assignment, $data['connection_type'], $data['ip_address_id'] ?? null);
             $credentialPayload = $data['connection_type'] === 'pppoe' ? $credentials->assign($ipAssignment) : null;
-            $assignment->update(['ip_assignment_id' => $ipAssignment->id]);
             $lifecycle->recordCreation($assignment, $request->user());
 
             return [$assignment, $credentialPayload];

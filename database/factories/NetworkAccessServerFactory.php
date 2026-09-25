@@ -2,6 +2,7 @@
 
 namespace Database\Factories;
 
+use App\Models\InfrastructurePop;
 use App\Models\NetworkAccessServer;
 use Illuminate\Database\Eloquent\Factories\Factory;
 
@@ -10,15 +11,14 @@ use Illuminate\Database\Eloquent\Factories\Factory;
  */
 class NetworkAccessServerFactory extends Factory
 {
-    /**
-     * Define the model's default state.
-     *
-     * @return array<string, mixed>
-     */
+    protected $model = NetworkAccessServer::class;
+
     public function definition(): array
     {
         return [
-            //
+            'infrastructure_pop_id' => InfrastructurePop::factory(),
+            'name' => 'BRAS-'.fake()->unique()->numerify('####'),
+            'status' => 'active',
         ];
     }
 }

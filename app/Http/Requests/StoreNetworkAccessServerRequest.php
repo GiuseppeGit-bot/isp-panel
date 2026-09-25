@@ -25,7 +25,7 @@ class StoreNetworkAccessServerRequest extends FormRequest
         return [
             'infrastructure_pop_id' => ['required', 'integer', 'exists:infrastructure_pops,id'],
             'freeradius_server_id' => ['nullable', 'integer', 'exists:freeradius_servers,id'],
-            'name' => ['required', 'string', 'max:120', Rule::unique('network_access_servers', 'name')],
+            'name' => ['required', 'string', 'max:120', Rule::unique('network_access_servers', 'name')->ignore($this->route('networkAccessServer'))],
             'hostname' => ['nullable', 'string', 'max:255'],
             'management_ip' => ['nullable', 'ip'],
             'status' => ['required', Rule::in(['active', 'maintenance', 'inactive'])],

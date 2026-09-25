@@ -25,7 +25,10 @@ class ProvisioningLifecycleService
         'released' => [],
     ];
 
-    public function __construct(private readonly PppoeCredentialService $credentials) {}
+    public function __construct(
+        private readonly PppoeCredentialService $credentials,
+        private readonly IpAssignmentService $ipAssignments,
+    ) {}
 
     /** @return list<string> */
     public function allowedTransitions(string $status): array
@@ -69,6 +72,10 @@ class ProvisioningLifecycleService
                 'activated_at' => $toStatus === 'active' ? ($assignment->activated_at ?? now()) : $assignment->activated_at,
                 'updated_by_id' => $actor?->id,
             ]);
+
+            if ($toStatus === 'released') {
+                $this->ipAssignments->releaseForService($assignment);
+            }
 
             ProvisioningStatusHistory::create([
                 'site_assignment_id' => $assignment->id,

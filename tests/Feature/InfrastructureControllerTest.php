@@ -15,7 +15,7 @@ class InfrastructureControllerTest extends TestCase
     public function test_a_user_with_view_permission_can_see_the_infrastructure_registry(): void
     {
         $user = User::factory()->create(['role' => 'user']);
-        $user->givePermissionTo('infrastructure.view');
+        $user->givePermissionTo('network.view');
         $node = InfrastructureNode::factory()->create(['code' => 'NODO-BARI', 'name' => 'Nodo Bari']);
         InfrastructurePop::factory()->for($node, 'node')->create(['code' => 'POP-BARI', 'name' => 'POP Bari']);
 
@@ -29,7 +29,7 @@ class InfrastructureControllerTest extends TestCase
     public function test_a_user_with_edit_permission_can_create_the_infrastructure_hierarchy(): void
     {
         $user = User::factory()->create(['role' => 'user']);
-        $user->givePermissionTo('infrastructure.view', 'infrastructure.edit');
+        $user->givePermissionTo('network.view', 'network.manage');
 
         $this->actingAs($user)
             ->post(route('infrastructure.nodes.store'), [
@@ -75,7 +75,7 @@ class InfrastructureControllerTest extends TestCase
     public function test_a_rack_cannot_use_more_units_than_its_capacity(): void
     {
         $user = User::factory()->create(['role' => 'user']);
-        $user->givePermissionTo('infrastructure.edit');
+        $user->givePermissionTo('network.manage');
         $pop = InfrastructurePop::factory()->create();
 
         $this->actingAs($user)
@@ -104,7 +104,7 @@ class InfrastructureControllerTest extends TestCase
     public function test_an_editor_can_create_an_uplink_and_a_topology_link(): void
     {
         $user = User::factory()->create(['role' => 'user']);
-        $user->givePermissionTo('infrastructure.view', 'infrastructure.edit');
+        $user->givePermissionTo('network.view', 'network.manage');
         $sourcePop = InfrastructurePop::factory()->create(['code' => 'POP-A']);
         $destinationPop = InfrastructurePop::factory()->create(['code' => 'POP-B']);
 
@@ -132,7 +132,7 @@ class InfrastructureControllerTest extends TestCase
     public function test_a_topology_link_requires_two_distinct_pops(): void
     {
         $user = User::factory()->create(['role' => 'user']);
-        $user->givePermissionTo('infrastructure.edit');
+        $user->givePermissionTo('network.manage');
         $pop = InfrastructurePop::factory()->create();
 
         $this->actingAs($user)->post(route('infrastructure.links.store'), [

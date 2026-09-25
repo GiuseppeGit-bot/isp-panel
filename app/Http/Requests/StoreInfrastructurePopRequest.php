@@ -21,7 +21,7 @@ class StoreInfrastructurePopRequest extends FormRequest
     {
         return [
             'infrastructure_node_id' => ['required', 'integer', 'exists:infrastructure_nodes,id'],
-            'code' => ['required', 'string', 'max:30', 'alpha_dash', Rule::unique('infrastructure_pops', 'code')],
+            'code' => ['required', 'string', 'max:30', 'alpha_dash', Rule::unique('infrastructure_pops', 'code')->ignore($this->route('pop'))],
             'name' => ['required', 'string', 'max:120'],
             'status' => ['required', Rule::in(['active', 'maintenance', 'inactive'])],
             'power_capacity_kw' => ['nullable', 'numeric', 'min:0', 'max:99999.99'],
