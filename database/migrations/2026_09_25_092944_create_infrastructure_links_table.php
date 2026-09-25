@@ -11,6 +11,10 @@ return new class extends Migration
      */
     public function up(): void
     {
+        if (Schema::hasTable('infrastructure_links')) {
+            return;
+        }
+
         Schema::create('infrastructure_links', function (Blueprint $table): void {
             $table->id();
             $table->foreignId('source_pop_id')->constrained('infrastructure_pops')->cascadeOnDelete();
