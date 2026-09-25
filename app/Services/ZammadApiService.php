@@ -147,6 +147,14 @@ class ZammadApiService
     /** @param  array<string, mixed>  $payload
      * @return array<string, mixed>|null
      */
+    public function updateUser(int $userId, array $payload): ?array
+    {
+        return $this->call('put', "users/{$userId}", $payload);
+    }
+
+    /** @param  array<string, mixed>  $payload
+     * @return array<string, mixed>|null
+     */
     public function createUser(array $payload): ?array
     {
         return $this->call('post', 'users', $payload);

@@ -103,11 +103,58 @@ class OpenVoiceTicket
             return ['error' => 'zammad_ticket_not_created'];
         }
 
+        // Zammad deriva l'organizzazione del ticket da quella del contatto
+        // cliente: un contatto creato al volo dal ticket non appartiene
+        // all'organizzazione e il campo resterebbe vuoto.
+        $organizationId = (int) $customer->zammad_organization_id;
+        if ((int) ($ticket['organization_id'] ?? 0) !== $organizationId
+            && ! $this->attachOrganization($ticket, $organizationId)) {
+            $warnings[] = 'organization_not_set';
+        }
+
         return [
             'ticket_id' => (int) $ticket['id'],
             'ticket_number' => isset($ticket['number']) ? (string) $ticket['number'] : null,
             'warnings' => $warnings,
         ];
+    }
+
+    /**
+     * Inserisce il contatto cliente nell'organizzazione (come organizzazione
+     * principale se ne è privo, altrimenti come aggiuntiva) e riassegna il
+     * ticket. True se alla fine il ticket risulta dell'organizzazione.
+     *
+     * @param  array<string, mixed>  $ticket
+     */
+    private function attachOrganization(array $ticket, int $organizationId): bool
+    {
+        try {
+            $contactId = (int) ($ticket['customer_id'] ?? 0);
+            if ($contactId > 0) {
+                $contact = $this->zammad->user($contactId) ?? [];
+                $primary = (int) ($contact['organization_id'] ?? 0);
+
+                if ($primary === 0) {
+                    $this->zammad->updateUser($contactId, ['organization_id' => $organizationId]);
+                } elseif ($primary !== $organizationId) {
+                    $others = array_map('intval', $contact['organization_ids'] ?? []);
+                    $this->zammad->updateUser($contactId, [
+                        'organization_ids' => array_values(array_unique([...$others, $organizationId])),
+                    ]);
+                }
+            }
+
+            $updated = $this->zammad->updateTicket((int) $ticket['id'], ['organization_id' => $organizationId]);
+
+            return (int) ($updated['organization_id'] ?? 0) === $organizationId;
+        } catch (Throwable $exception) {
+            Log::warning('Impossibile assegnare l\'organizzazione al ticket della chiamata AI.', [
+                'ticket_id' => $ticket['id'] ?? null,
+                'error' => $exception->getMessage(),
+            ]);
+
+            return false;
+        }
     }
 
     /** Email del cliente, o in mancanza quella di un contatto Danea. */

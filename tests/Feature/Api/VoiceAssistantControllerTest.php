@@ -211,7 +211,7 @@ class VoiceAssistantControllerTest extends TestCase
             'zammad.example/api/v1/organizations*' => Http::response(['id' => 42]),
             'zammad.example/api/v1/object_manager_attributes' => Http::response([]),
             'zammad.example/api/v1/users/search*' => Http::response([]),
-            'zammad.example/api/v1/tickets' => Http::response(['id' => 502, 'number' => '260502']),
+            'zammad.example/api/v1/tickets' => Http::response(['id' => 502, 'number' => '260502', 'organization_id' => 42]),
         ]);
 
         $this->withToken('voice-token')->postJson(route('api.voice.tickets'), $this->ticketPayload($customer, $site))
@@ -231,7 +231,7 @@ class VoiceAssistantControllerTest extends TestCase
             'zammad.example/api/v1/organizations*' => Http::response(['error' => 'Name has already been taken'], 422),
             'zammad.example/api/v1/object_manager_attributes' => Http::response([]),
             'zammad.example/api/v1/users/search*' => Http::response([]),
-            'zammad.example/api/v1/tickets' => Http::response(['id' => 503, 'number' => '260503']),
+            'zammad.example/api/v1/tickets' => Http::response(['id' => 503, 'number' => '260503', 'organization_id' => 77]),
         ]);
 
         $this->withToken('voice-token')->postJson(route('api.voice.tickets'), $this->ticketPayload($customer, $site))
@@ -243,6 +243,73 @@ class VoiceAssistantControllerTest extends TestCase
             && $request['organization_id'] === 77);
         // L'organizzazione trovata viene solo collegata, mai riscritta.
         Http::assertNotSent(fn ($request): bool => $request->method() === 'PUT');
+    }
+
+    public function test_puts_the_zammad_contact_in_the_organization_when_the_ticket_came_out_without_one(): void
+    {
+        [$customer, $site] = $this->customerWithSite();
+        Http::fake([
+            'zammad.example/api/v1/organizations*' => Http::response(['id' => 42]),
+            'zammad.example/api/v1/object_manager_attributes' => Http::response([]),
+            'zammad.example/api/v1/users/search*' => Http::response([]),
+            // Il contatto creato da "guess:" non ha organizzazione.
+            'zammad.example/api/v1/users/9' => fn ($request) => $request->method() === 'GET'
+                ? Http::response(['id' => 9, 'organization_id' => null, 'organization_ids' => []])
+                : Http::response(['id' => 9, 'organization_id' => 42]),
+            'zammad.example/api/v1/tickets/504' => Http::response(['id' => 504, 'organization_id' => 42]),
+            'zammad.example/api/v1/tickets' => Http::response(['id' => 504, 'number' => '260504', 'customer_id' => 9, 'organization_id' => null]),
+        ]);
+
+        $this->withToken('voice-token')->postJson(route('api.voice.tickets'), $this->ticketPayload($customer, $site))
+            ->assertCreated()
+            ->assertJsonPath('warnings', ['owner_not_found', 'ticket_type_field_not_found', 'pickup_time_field_not_found']);
+
+        Http::assertSent(fn ($request): bool => $request->method() === 'PUT'
+            && $request->url() === 'https://zammad.example/api/v1/users/9'
+            && $request['organization_id'] === 42);
+        Http::assertSent(fn ($request): bool => $request->method() === 'PUT'
+            && $request->url() === 'https://zammad.example/api/v1/tickets/504'
+            && $request['organization_id'] === 42);
+    }
+
+    public function test_a_contact_that_already_has_another_organization_gets_the_new_one_as_secondary(): void
+    {
+        [$customer, $site] = $this->customerWithSite();
+        Http::fake([
+            'zammad.example/api/v1/organizations*' => Http::response(['id' => 42]),
+            'zammad.example/api/v1/object_manager_attributes' => Http::response([]),
+            'zammad.example/api/v1/users/search*' => Http::response([]),
+            'zammad.example/api/v1/users/9' => fn ($request) => $request->method() === 'GET'
+                ? Http::response(['id' => 9, 'organization_id' => 5, 'organization_ids' => [6]])
+                : Http::response(['id' => 9]),
+            'zammad.example/api/v1/tickets/505' => Http::response(['id' => 505, 'organization_id' => 42]),
+            'zammad.example/api/v1/tickets' => Http::response(['id' => 505, 'number' => '260505', 'customer_id' => 9, 'organization_id' => 5]),
+        ]);
+
+        $this->withToken('voice-token')->postJson(route('api.voice.tickets'), $this->ticketPayload($customer, $site))
+            ->assertCreated();
+
+        Http::assertSent(fn ($request): bool => $request->method() === 'PUT'
+            && $request->url() === 'https://zammad.example/api/v1/users/9'
+            && $request['organization_ids'] === [6, 42]
+            && ! array_key_exists('organization_id', $request->data()));
+    }
+
+    public function test_warns_when_the_ticket_still_has_no_organization(): void
+    {
+        [$customer, $site] = $this->customerWithSite();
+        Http::fake([
+            'zammad.example/api/v1/organizations*' => Http::response(['id' => 42]),
+            'zammad.example/api/v1/object_manager_attributes' => Http::response([]),
+            'zammad.example/api/v1/users/search*' => Http::response([]),
+            'zammad.example/api/v1/users/9' => Http::response(['id' => 9, 'organization_id' => null]),
+            'zammad.example/api/v1/tickets/506' => Http::response(['id' => 506, 'organization_id' => null]),
+            'zammad.example/api/v1/tickets' => Http::response(['id' => 506, 'number' => '260506', 'customer_id' => 9, 'organization_id' => null]),
+        ]);
+
+        $this->withToken('voice-token')->postJson(route('api.voice.tickets'), $this->ticketPayload($customer, $site))
+            ->assertCreated()
+            ->assertJsonPath('warnings', ['owner_not_found', 'ticket_type_field_not_found', 'pickup_time_field_not_found', 'organization_not_set']);
     }
 
     public function test_site_must_belong_to_the_customer(): void
@@ -318,7 +385,7 @@ class VoiceAssistantControllerTest extends TestCase
             'zammad.example/api/v1/users/search*' => Http::response([
                 ['id' => 3, 'firstname' => 'Lello', 'lastname' => 'Esposito', 'login' => 'lello', 'email' => 'lello@example.test', 'active' => true],
             ]),
-            'zammad.example/api/v1/tickets' => Http::response(['id' => 501, 'number' => '260501']),
+            'zammad.example/api/v1/tickets' => Http::response(['id' => 501, 'number' => '260501', 'organization_id' => 42]),
         ]);
     }
 }
