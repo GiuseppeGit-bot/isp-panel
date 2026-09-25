@@ -76,9 +76,7 @@
         [
             'label' => 'Infrastruttura WiFire',
             'items' => [
-                ['label' => 'Nodi infrastruttura', 'icon' => 'signal', 'href' => route('infrastructure.index'), 'active' => request()->routeIs('infrastructure.*'), 'permission' => 'infrastructure.view'],
-                ['label' => 'POP', 'icon' => 'signal', 'href' => route('infrastructure.index').'#pop', 'active' => request()->routeIs('infrastructure.*'), 'permission' => 'infrastructure.view'],
-                ['label' => 'Rack', 'icon' => 'signal', 'href' => route('infrastructure.index').'#rack', 'active' => request()->routeIs('infrastructure.*'), 'permission' => 'infrastructure.view'],
+                ['label' => 'Nodi / POP / Rack', 'icon' => 'signal', 'href' => route('infrastructure.index'), 'active' => request()->routeIs('infrastructure.index'), 'permission' => 'infrastructure.view'],
                 ['label' => 'Uplink', 'icon' => 'bolt', 'href' => route('infrastructure.network.index').'#uplink', 'active' => request()->routeIs('infrastructure.network.*'), 'permission' => 'infrastructure.view'],
                 ['label' => 'Link topologia', 'icon' => 'signal', 'href' => route('infrastructure.network.index').'#topology', 'active' => request()->routeIs('infrastructure.network.*'), 'permission' => 'infrastructure.view'],
                 ['label' => 'BRAS / NAS', 'icon' => 'signal', 'href' => route('infrastructure.network.index').'#nas', 'active' => request()->routeIs('infrastructure.network.*'), 'permission' => 'infrastructure.view'],
