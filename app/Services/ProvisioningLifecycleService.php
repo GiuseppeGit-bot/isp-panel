@@ -6,6 +6,7 @@ use App\Jobs\CreatePppoeUserJob;
 use App\Jobs\ReactivatePppoeUserJob;
 use App\Jobs\SuspendPppoeUserJob;
 use App\Jobs\TerminatePppoeUserJob;
+use App\Models\Document;
 use App\Models\ProvisioningStatusHistory;
 use App\Models\SiteAssignment;
 use App\Models\User;
@@ -75,6 +76,9 @@ class ProvisioningLifecycleService
 
             if ($toStatus === 'released') {
                 $this->ipAssignments->releaseForService($assignment);
+                // Il contratto viene archiviato, non annullato: file e versioni restano consultabili.
+                Document::query()->where('site_assignment_id', $assignment->id)->where('type', 'contract')
+                    ->whereNull('archived_at')->update(['archived_at' => now()]);
             }
 
             ProvisioningStatusHistory::create([

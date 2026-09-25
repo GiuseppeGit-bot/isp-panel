@@ -37,6 +37,9 @@ class ContractGeneratorService
         $site = $assignment->site;
         $customer = $site->customer;
 
+        if ($assignment->status === 'released') {
+            throw new InvalidArgumentException('Il servizio è cessato: il contratto è archiviato e non può essere rigenerato.');
+        }
         if (! $request->template->is_active) {
             throw new InvalidArgumentException('Il template selezionato non è attivo.');
         }

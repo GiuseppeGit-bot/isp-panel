@@ -271,6 +271,43 @@ class ZabbixApiService
         return $this->findActiveProblemsForGroupUncached($site);
     }
 
+    /**
+     * Problemi attivi del gruppo host per la sincronizzazione in background
+     * degli allarmi NOC. A differenza degli altri metodi distingue un errore
+     * (null: Zabbix giù o non configurato, NON va interpretato come "nessun
+     * problema") da un gruppo realmente senza problemi ([]).
+     *
+     * @return list<array{eventid: string, name: string, clock: string, severity: string}>|null
+     */
+    public function activeProblemsForSync(CustomerSite $site): ?array
+    {
+        if (! $site->zabbix_url || ! $site->zabbix_host_group) {
+            return null;
+        }
+
+        try {
+            $groupId = $this->findGroupId($site, $site->zabbix_host_group);
+            if ($groupId === null) {
+                return null;
+            }
+
+            return collect($this->call($site, 'problem.get', [
+                'output' => ['eventid', 'name', 'clock', 'severity'],
+                'groupids' => [$groupId],
+                'acknowledged' => false,
+                'sortfield' => ['eventid'],
+                'sortorder' => 'DESC',
+            ]) ?? [])->values()->all();
+        } catch (Throwable $exception) {
+            Log::warning('Zabbix non raggiungibile per la sincronizzazione allarmi.', [
+                'customer_site_id' => $site->id,
+                'error' => $exception->getMessage(),
+            ]);
+
+            return null;
+        }
+    }
+
     private function findActiveProblemsForGroupUncached(CustomerSite $site): array
     {
         try {

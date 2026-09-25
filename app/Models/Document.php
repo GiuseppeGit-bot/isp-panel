@@ -14,7 +14,12 @@ class Document extends Model
     /** @use HasFactory<DocumentFactory> */
     use HasFactory;
 
-    protected $fillable = ['customer_id', 'document_template_id', 'site_assignment_id', 'title', 'type', 'path'];
+    protected $fillable = ['customer_id', 'document_template_id', 'site_assignment_id', 'title', 'type', 'path', 'archived_at'];
+
+    protected function casts(): array
+    {
+        return ['archived_at' => 'datetime'];
+    }
 
     public function customer(): BelongsTo
     {

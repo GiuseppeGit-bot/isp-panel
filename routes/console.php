@@ -1,5 +1,6 @@
 <?php
 
+use App\Jobs\SyncZabbixAlertsJob;
 use Illuminate\Foundation\Inspiring;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\Schedule;
@@ -18,6 +19,10 @@ Artisan::command('inspire', function () {
 // "scheduler" (php artisan schedule:work, vedi docker-compose.yml), non un
 // cron di sistema.
 Schedule::command('customers:geocode-sites')->daily();
+
+// Allarmi NOC: i problemi Zabbix vengono copiati in system_alerts in background
+// cosi' la dashboard NOC resta istantanea ma sempre aggiornata.
+Schedule::job(new SyncZabbixAlertsJob)->everyTwoMinutes()->name('sync-zabbix-alerts')->withoutOverlapping();
 
 // I documenti cliente rimangono recuperabili per 30 giorni; trascorso il
 // periodo, vengono rimossi anche i file fisici privati associati.

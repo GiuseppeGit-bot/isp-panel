@@ -21,7 +21,7 @@
     @foreach ($documents as $document)
         <div class="mt-6 rounded-2xl border border-ink-100 bg-white p-5 shadow-sm">
             <div class="flex items-center justify-between">
-                <h3 class="font-semibold text-ink-900">{{ $document->title }}</h3>
+                <h3 class="font-semibold text-ink-900">{{ $document->title }}@if ($document->archived_at) <span class="wf-badge bg-ink-100 text-ink-500">Archiviato il {{ $document->archived_at->format('d/m/Y') }}</span>@endif</h3>
                 @can('documents.create')
                     <form method="POST" action="{{ route('documents.regenerate', $document) }}">@csrf<button class="rounded-lg border border-ink-200 px-3 py-1.5 text-sm">Rigenera</button></form>
                 @endcan

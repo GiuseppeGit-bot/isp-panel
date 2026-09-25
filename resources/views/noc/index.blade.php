@@ -19,6 +19,10 @@
                 <div><p class="text-3xl font-semibold text-warning-600">{{ $alerts['warning'] }}</p><p class="text-xs text-ink-500">warning</p></div>
                 <div><p class="text-3xl font-semibold text-ink-700">{{ $alerts['info'] }}</p><p class="text-xs text-ink-500">info</p></div>
             </div>
+            <p class="mt-3 rounded-lg px-3 py-1.5 text-xs {{ $alerts['last_sync']['stale'] ? 'bg-warning-50 text-warning-800' : 'bg-ink-50 text-ink-500' }}">
+                @if ($alerts['last_sync']['at']) Sync Zabbix: {{ $alerts['last_sync']['at']->timezone(config('app.timezone'))->format('d/m H:i') }}@if ($alerts['last_sync']['stale']) — non aggiornata @endif @if ($alerts['last_sync']['failed_sites'] > 0) · {{ $alerts['last_sync']['failed_sites'] }} sedi non raggiungibili @endif
+                @else Sync Zabbix mai eseguita @endif
+            </p>
             <ul class="mt-4 space-y-1 text-sm">@forelse ($alerts['recent'] as $alert)<li class="truncate"><span class="font-medium">{{ $alert->customer?->name ?? 'Sistema' }}</span> · {{ $alert->title }}</li>@empty<li class="text-ink-500">Nessun allarme aperto.</li>@endforelse</ul>
         </section>
 

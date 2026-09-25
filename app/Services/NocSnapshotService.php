@@ -2,12 +2,14 @@
 
 namespace App\Services;
 
+use App\Jobs\SyncZabbixAlertsJob;
 use App\Models\IpAddress;
 use App\Models\IpSubnet;
 use App\Models\SystemAlert;
 use Carbon\Carbon;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\Cache;
 
 /**
  * Fotografia d'insieme per il NOC. Legge solo dati locali (allarmi, IPAM) e la
@@ -17,6 +19,8 @@ class NocSnapshotService
 {
     /** Un ticket aperto e non aggiornato da oltre queste ore è considerato "insoluto". */
     public const STALE_TICKET_HOURS = 48;
+
+    public const ZABBIX_SYNC_MAX_AGE_MINUTES = 10;
 
     public const IPAM_WARNING_PERCENT = 80;
 
@@ -35,7 +39,7 @@ class NocSnapshotService
     }
 
     /**
-     * @return array{critical: int, warning: int, info: int, total: int, recent: Collection<int, SystemAlert>}
+     * @return array{critical: int, warning: int, info: int, total: int, last_sync: array{at: ?CarbonImmutable, failed_sites: int, stale: bool}, recent: Collection<int, SystemAlert>}
      */
     public function alerts(): array
     {
@@ -46,8 +50,26 @@ class NocSnapshotService
             'warning' => (int) ($counts['warning'] ?? 0),
             'info' => (int) ($counts['info'] ?? 0),
             'total' => (int) $counts->sum(),
+            'last_sync' => $this->lastZabbixSync(),
             'recent' => SystemAlert::query()->where('status', 'open')->whereIn('severity', ['critical', 'warning'])
                 ->with('customer:id,name')->latest('detected_at')->limit(8)->get(),
+        ];
+    }
+
+    /**
+     * Ultima sincronizzazione Zabbix; "stale" se il job non gira da troppo tempo.
+     *
+     * @return array{at: ?CarbonImmutable, failed_sites: int, stale: bool}
+     */
+    private function lastZabbixSync(): array
+    {
+        $last = Cache::get(SyncZabbixAlertsJob::LAST_SYNC_CACHE_KEY);
+        $at = $last !== null ? CarbonImmutable::parse($last['at']) : null;
+
+        return [
+            'at' => $at,
+            'failed_sites' => (int) ($last['failed_sites'] ?? 0),
+            'stale' => $at === null || $at->lt(now()->subMinutes(self::ZABBIX_SYNC_MAX_AGE_MINUTES)),
         ];
     }
 
