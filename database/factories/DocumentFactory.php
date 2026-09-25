@@ -2,6 +2,7 @@
 
 namespace Database\Factories;
 
+use App\Models\Customer;
 use App\Models\Document;
 use Illuminate\Database\Eloquent\Factories\Factory;
 
@@ -18,7 +19,10 @@ class DocumentFactory extends Factory
     public function definition(): array
     {
         return [
-            //
+            'customer_id' => Customer::factory(),
+            'title' => fake()->sentence(3),
+            'type' => 'contract',
+            'path' => 'contracts/test/'.fake()->uuid().'.pdf',
         ];
     }
 }

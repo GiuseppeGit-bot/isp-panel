@@ -7,6 +7,7 @@ use App\Http\Controllers\Admin\UsersController;
 use App\Http\Controllers\AssetsController;
 use App\Http\Controllers\Auth\MapController;
 use App\Http\Controllers\ClientsController;
+use App\Http\Controllers\ContractController;
 use App\Http\Controllers\CustomerFolderController;
 use App\Http\Controllers\CustomerSiteDiagnosticsController;
 use App\Http\Controllers\CustomerSiteServiceController;
@@ -14,6 +15,7 @@ use App\Http\Controllers\CustomerSiteUcmController;
 use App\Http\Controllers\DaneaController;
 use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\DiagnosticsController;
+use App\Http\Controllers\DocumentTemplateController;
 use App\Http\Controllers\FreeRadiusSettingsController;
 use App\Http\Controllers\InfrastructureController;
 use App\Http\Controllers\InterventionReportsController;
@@ -192,6 +194,23 @@ Route::middleware(['auth', 'verified'])->group(function () {
         Route::get('/{assignment}/credentials', [CustomerSiteServiceController::class, 'credentials'])->middleware('permission:services.credentials_view')->name('credentials');
         Route::post('/{assignment}/credentials/rotate', [CustomerSiteServiceController::class, 'rotateCredentials'])->middleware('permission:services.credentials_manage')->name('credentials.rotate');
         Route::post('/plans', [CustomerSiteServiceController::class, 'storePlan'])->middleware('permission:services.manage')->name('plans.store');
+    });
+
+    Route::prefix('/clients/{customer}/sites/{site}/services/{assignment}/contracts')->name('contracts.')->scopeBindings()->group(function () {
+        Route::get('/', [ContractController::class, 'index'])->middleware('permission:documents.view')->name('index');
+        Route::post('/', [ContractController::class, 'store'])->middleware('permission:documents.create')->name('store');
+    });
+
+    Route::prefix('/documents/{document}')->name('documents.')->scopeBindings()->group(function () {
+        Route::post('/regenerate', [ContractController::class, 'regenerate'])->middleware('permission:documents.create')->name('regenerate');
+        Route::get('/versions/{version}/download', [ContractController::class, 'download'])->middleware('permission:documents.view')->name('versions.download');
+        Route::post('/versions/{version}/void', [ContractController::class, 'void'])->middleware('permission:documents.void')->name('versions.void');
+    });
+
+    Route::prefix('/document-templates')->name('document-templates.')->middleware('permission:documents.templates_manage')->group(function () {
+        Route::get('/', [DocumentTemplateController::class, 'index'])->name('index');
+        Route::post('/', [DocumentTemplateController::class, 'store'])->name('store');
+        Route::put('/{template}', [DocumentTemplateController::class, 'update'])->name('update');
     });
 
     Route::post('/work-orders', [WorkOrdersController::class, 'store'])

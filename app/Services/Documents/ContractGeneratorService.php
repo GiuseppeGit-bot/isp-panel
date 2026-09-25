@@ -1,0 +1,146 @@
+<?php
+
+namespace App\Services\Documents;
+
+use App\Enums\DocumentVersionStatus;
+use App\Events\ContractVersionGenerated;
+use App\Models\Document;
+use App\Models\DocumentVersion;
+use App\Models\User;
+use App\Support\Documents\ContractGenerationRequest;
+use Barryvdh\DomPDF\Facade\Pdf;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Str;
+use InvalidArgumentException;
+use Throwable;
+
+class ContractGeneratorService
+{
+    private const DISK = 'local';
+
+    public function __construct(
+        private PlaceholderContextBuilder $contextBuilder,
+        private PlaceholderRenderer $renderer,
+    ) {}
+
+    /**
+     * Genera una nuova versione del contratto per il servizio indicato. La
+     * prima chiamata crea il Document; le successive (rigenerazione) ne
+     * aggiungono una versione, marcando "sostituita" la precedente attiva.
+     *
+     * @throws MissingPlaceholderDataException
+     */
+    public function generate(ContractGenerationRequest $request): DocumentVersion
+    {
+        $assignment = $request->assignment->loadMissing('site.customer');
+        $site = $assignment->site;
+        $customer = $site->customer;
+
+        if (! $request->template->is_active) {
+            throw new InvalidArgumentException('Il template selezionato non è attivo.');
+        }
+        if ($request->workOrder !== null && $request->workOrder->customer_site_id !== $site->id) {
+            throw new InvalidArgumentException('L\'ordine di lavoro non appartiene alla sede del servizio.');
+        }
+
+        $context = $this->contextBuilder->build($assignment);
+
+        $storedPath = null;
+
+        try {
+            $version = DB::transaction(function () use ($request, $assignment, $customer, $context, &$storedPath): DocumentVersion {
+                $document = Document::query()->firstOrCreate([
+                    'customer_id' => $customer->id,
+                    'document_template_id' => $request->template->id,
+                    'site_assignment_id' => $assignment->id,
+                    'type' => 'contract',
+                ], ['title' => $request->template->name.' - '.$assignment->site->name, 'path' => '']);
+
+                // Il lock sulla riga serializza le generazioni concorrenti: niente numeri di versione duplicati.
+                $document = Document::query()->lockForUpdate()->findOrFail($document->id);
+                $versionNumber = ((int) $document->versions()->max('version_number')) + 1;
+                $generatedAt = now();
+
+                $context['document'] = [
+                    'number' => sprintf('CTR-%s-%06d', $generatedAt->format('Y'), $document->id),
+                    'version' => $versionNumber,
+                    'date' => $generatedAt->format('d/m/Y'),
+                    'operator' => $request->operator->name,
+                ];
+
+                $html = $this->renderer->render($request->template->body, $context);
+                $pdf = $this->renderPdf($html);
+
+                $storedPath = sprintf('contracts/%d/%d-v%d-%s.pdf', $document->customer_id, $document->id, $versionNumber, Str::random(8));
+                Storage::disk(self::DISK)->put($storedPath, $pdf);
+
+                $document->versions()->where('status', DocumentVersionStatus::Active)
+                    ->update(['status' => DocumentVersionStatus::Superseded]);
+
+                $version = $document->versions()->create([
+                    'version_number' => $versionNumber,
+                    'status' => DocumentVersionStatus::Active,
+                    'path' => $storedPath,
+                    'checksum' => hash('sha256', $pdf),
+                    'size_bytes' => strlen($pdf),
+                    'work_order_id' => $request->workOrder?->id,
+                    'generated_by_id' => $request->operator->id,
+                    'generated_at' => $generatedAt,
+                    'parameters' => [
+                        'template_id' => $request->template->id,
+                        'template_checksum' => hash('sha256', $request->template->body),
+                        'site_assignment_id' => $assignment->id,
+                        'work_order_id' => $request->workOrder?->id,
+                        'document_number' => $context['document']['number'],
+                    ],
+                ]);
+
+                $document->update(['path' => $storedPath]);
+
+                return $version;
+            });
+        } catch (Throwable $e) {
+            if ($storedPath !== null) {
+                Storage::disk(self::DISK)->delete($storedPath);
+            }
+
+            throw $e;
+        }
+
+        ContractVersionGenerated::dispatch($version);
+
+        return $version;
+    }
+
+    /**
+     * Annulla una versione senza cancellarne il file né lo storico.
+     */
+    public function void(DocumentVersion $version, User $operator, string $reason): DocumentVersion
+    {
+        if ($version->status === DocumentVersionStatus::Voided) {
+            throw new InvalidArgumentException('La versione è già annullata.');
+        }
+
+        $version->update([
+            'status' => DocumentVersionStatus::Voided,
+            'voided_by_id' => $operator->id,
+            'voided_at' => now(),
+            'void_reason' => $reason,
+        ]);
+
+        return $version;
+    }
+
+    /**
+     * DomPDF senza risorse remote e con parser HTML5: nessuna fetch di rete
+     * durante il rendering e memoria proporzionale al solo testo del contratto.
+     */
+    private function renderPdf(string $html): string
+    {
+        return Pdf::setOptions(['isRemoteEnabled' => false, 'isHtml5ParserEnabled' => true, 'defaultFont' => 'DejaVu Sans'])
+            ->loadView('pdf.contract', ['html' => $html])
+            ->setPaper('a4', 'portrait')
+            ->output();
+    }
+}
