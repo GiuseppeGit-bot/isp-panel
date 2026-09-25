@@ -79,16 +79,27 @@ class OpenVoiceTicket
             $warnings[] = 'owner_not_found';
         }
 
+        // Campi a scelta: Zammad vuole la chiave dell'opzione, non l'etichetta.
         $typeField = $config['zammad_type_field'] ?: $this->zammad->ticketAttributeName('Tipo ticket');
         if ($typeField !== null) {
-            $payload[$typeField] = $config['ticket_type'];
+            $typeValue = $this->zammad->ticketAttributeOptionValue('Tipo ticket', $config['ticket_type']);
+            if ($typeValue === null) {
+                $warnings[] = 'ticket_type_option_not_found';
+                $typeValue = $config['ticket_type'];
+            }
+            $payload[$typeField] = $typeValue;
         } else {
             $warnings[] = 'ticket_type_field_not_found';
         }
 
         $modeField = $config['zammad_mode_field'] ?: $this->zammad->ticketAttributeName('Modalità intervento');
         if ($modeField !== null) {
-            $payload[$modeField] = $config['intervention_mode'];
+            $modeValue = $this->zammad->ticketAttributeOptionValue('Modalità intervento', $config['intervention_mode']);
+            if ($modeValue === null) {
+                $warnings[] = 'intervention_mode_option_not_found';
+                $modeValue = $config['intervention_mode'];
+            }
+            $payload[$modeField] = $modeValue;
         } else {
             $warnings[] = 'intervention_mode_field_not_found';
         }

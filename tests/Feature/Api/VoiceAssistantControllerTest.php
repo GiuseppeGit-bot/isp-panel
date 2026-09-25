@@ -198,8 +198,8 @@ class VoiceAssistantControllerTest extends TestCase
             // Il contatto è quello che l'organizzazione ha già su Zammad.
             && $request['customer_id'] === 9
             && $request['organization_id'] === 42
-            && $request['wi_tipo_ticket'] === 'Internet'
-            && $request['wi_modalita_intervento'] === 'Remoto'
+            && $request['wi_tipo_ticket'] === 'tipo_internet'
+            && $request['wi_modalita_intervento'] === 'remoto'
             && $request['article']['attachments'][0]['mime-type'] === 'text/plain'
             && base64_decode($request['article']['attachments'][0]['data']) === "CLIENTE: ciao\nASSISTENTE: buongiorno");
     }
@@ -268,9 +268,38 @@ class VoiceAssistantControllerTest extends TestCase
         ]))->assertCreated();
 
         Http::assertSent(fn ($request): bool => $request->url() === 'https://zammad.example/api/v1/tickets'
-            && $request['wi_tipo_ticket'] === 'Internet'
-            && $request['wi_modalita_intervento'] === 'Remoto'
+            && $request['wi_tipo_ticket'] === 'tipo_internet'
+            && $request['wi_modalita_intervento'] === 'remoto'
             && ! array_key_exists('wi_tempo_presa_in_carico', $request->data()));
+    }
+
+    public function test_sends_the_option_key_and_not_the_label_of_the_select_fields(): void
+    {
+        [$customer, $site] = $this->customerWithSite();
+        $this->fakeZammad();
+
+        $this->withToken('voice-token')->postJson(route('api.voice.tickets'), $this->ticketPayload($customer, $site))
+            ->assertCreated()
+            ->assertJsonPath('warnings', []);
+
+        // Con l'etichetta ("Internet", "Remoto") Zammad lascerebbe i campi vuoti.
+        Http::assertNotSent(fn ($request): bool => ($request['wi_tipo_ticket'] ?? null) === 'Internet'
+            || ($request['wi_modalita_intervento'] ?? null) === 'Remoto');
+    }
+
+    public function test_warns_and_sends_the_plain_text_when_a_select_has_no_matching_option(): void
+    {
+        [$customer, $site] = $this->customerWithSite();
+        config(['services.voice_ai.ticket_type' => 'Preventivo', 'services.voice_ai.intervention_mode' => 'Telefonico']);
+        $this->fakeZammad();
+
+        $this->withToken('voice-token')->postJson(route('api.voice.tickets'), $this->ticketPayload($customer, $site))
+            ->assertCreated()
+            ->assertJsonPath('warnings', ['ticket_type_option_not_found', 'intervention_mode_option_not_found']);
+
+        Http::assertSent(fn ($request): bool => $request->url() === 'https://zammad.example/api/v1/tickets'
+            && $request['wi_tipo_ticket'] === 'Preventivo'
+            && $request['wi_modalita_intervento'] === 'Telefonico');
     }
 
     public function test_ticket_is_still_created_with_warnings_when_zammad_fields_are_not_found(): void
@@ -389,9 +418,19 @@ class VoiceAssistantControllerTest extends TestCase
             $fakes["zammad.example/api/v1/users/{$id}"] = Http::response($user ?? ['id' => $id, 'active' => true]);
         }
 
+        // Le opzioni hanno CHIAVI diverse dalle etichette, come su Zammad vero:
+        // "Tipo ticket" come mappa chiave => etichetta, "Modalità intervento"
+        // come elenco di {value, name}.
         $fakes['zammad.example/api/v1/object_manager_attributes'] = Http::response($withFields ? [
-            ['object' => 'Ticket', 'name' => 'wi_tipo_ticket', 'display' => 'Tipo ticket'],
-            ['object' => 'Ticket', 'name' => 'wi_modalita_intervento', 'display' => 'Modalità intervento'],
+            ['object' => 'Ticket', 'name' => 'wi_tipo_ticket', 'display' => 'Tipo ticket', 'data_option' => ['options' => [
+                'tipo_informatica' => 'Informatica',
+                'tipo_internet' => 'Internet',
+                'tipo_voip' => 'VOIP',
+            ]]],
+            ['object' => 'Ticket', 'name' => 'wi_modalita_intervento', 'display' => 'Modalità intervento', 'data_option' => ['options' => [
+                ['value' => 'in_sede', 'name' => 'In sede'],
+                ['value' => 'remoto', 'name' => 'Remoto'],
+            ]]],
             ['object' => 'Ticket', 'name' => 'wi_tempo_presa_in_carico', 'display' => 'Tempo presa in carico'],
             ['object' => 'Organization', 'name' => 'wi_danea_code', 'display' => 'Codice Danea'],
         ] : []);

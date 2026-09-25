@@ -176,14 +176,17 @@ class ZammadApiService
     }
 
     /**
-     * Nome interno (quello da usare nel payload API) di un campo
-     * personalizzato del ticket, cercato per etichetta mostrata nel form
-     * (es. "Tipo ticket"). Il risultato positivo viene tenuto in cache: gli
-     * attributi cambiano di rado.
+     * Definizione di un campo personalizzato del ticket (nome interno da usare
+     * nel payload API e, se è un campo a scelta, elenco chiave => etichetta
+     * delle opzioni), cercata per etichetta mostrata nel form (es. "Tipo
+     * ticket"). Si tiene in cache pochi minuti: cambia di rado, ma un'opzione
+     * aggiunta a mano deve essere trovata senza aspettare a lungo.
+     *
+     * @return array{name: string, options: array<string, string>|null}|null
      */
-    public function ticketAttributeName(string $label): ?string
+    public function ticketAttribute(string $label): ?array
     {
-        $cacheKey = 'zammad.ticket_attribute.'.md5(mb_strtolower($label));
+        $cacheKey = 'zammad.ticket_attribute_v2.'.md5(mb_strtolower($label));
         if (($cached = Cache::get($cacheKey)) !== null) {
             return $cached;
         }
@@ -193,13 +196,75 @@ class ZammadApiService
             if (($attribute['object'] ?? null) === 'Ticket'
                 && mb_strtolower(trim((string) ($attribute['display'] ?? ''))) === mb_strtolower(trim($label))
                 && filled($attribute['name'] ?? null)) {
-                Cache::put($cacheKey, $attribute['name'], now()->addDay());
+                $definition = [
+                    'name' => $attribute['name'],
+                    'options' => $this->normalizeOptions($attribute['data_option']['options'] ?? null),
+                ];
+                Cache::put($cacheKey, $definition, now()->addMinutes(10));
 
-                return $attribute['name'];
+                return $definition;
             }
         }
 
         return null;
+    }
+
+    /** Nome interno di un campo personalizzato del ticket, cercato per etichetta. */
+    public function ticketAttributeName(string $label): ?string
+    {
+        return $this->ticketAttribute($label)['name'] ?? null;
+    }
+
+    /**
+     * Valore da mandare per scegliere l'opzione "$wanted" in un campo a scelta.
+     * Zammad salva la CHIAVE dell'opzione, non la sua etichetta: mandando il
+     * testo mostrato nel form il campo resterebbe vuoto. Se il campo non ha un
+     * elenco di opzioni (testo libero) il valore è il testo stesso; null se ha
+     * delle opzioni ma nessuna corrisponde.
+     */
+    public function ticketAttributeOptionValue(string $label, string $wanted): ?string
+    {
+        $options = $this->ticketAttribute($label)['options'] ?? null;
+        if ($options === null) {
+            return $wanted;
+        }
+
+        $needle = mb_strtolower(trim($wanted));
+        foreach ($options as $key => $display) {
+            if (mb_strtolower(trim($display)) === $needle || mb_strtolower(trim((string) $key)) === $needle) {
+                return (string) $key;
+            }
+        }
+
+        return null;
+    }
+
+    /**
+     * Opzioni di un campo a scelta come chiave => etichetta. Zammad le dà come
+     * mappa {chiave: etichetta} oppure come elenco di {value, name}.
+     *
+     * @return array<string, string>|null
+     */
+    private function normalizeOptions(mixed $options): ?array
+    {
+        if (! is_array($options)) {
+            return null;
+        }
+
+        $normalized = [];
+        foreach ($options as $key => $option) {
+            if (is_array($option)) {
+                if (isset($option['value'])) {
+                    $normalized[(string) $option['value']] = (string) ($option['name'] ?? $option['value']);
+                }
+
+                continue;
+            }
+
+            $normalized[(string) $key] = (string) $option;
+        }
+
+        return $normalized === [] ? null : $normalized;
     }
 
     /**
