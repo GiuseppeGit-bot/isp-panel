@@ -3,7 +3,9 @@
 namespace Tests\Feature;
 
 use App\Models\CustomerSite;
+use App\Models\IpAssignment;
 use App\Models\ServicePlan;
+use App\Models\SiteAssignment;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
@@ -38,5 +40,18 @@ class CustomerSiteServicesControllerTest extends TestCase
             'service_plan_id' => $plan->id,
             'connection_type' => 'pppoe',
         ])->assertForbidden();
+    }
+
+    public function test_services_page_renders_with_incomplete_legacy_data(): void
+    {
+        $user = User::factory()->create(['role' => 'user']);
+        $user->givePermissionTo('services.view', 'services.manage', 'services.credentials_view', 'documents.view');
+        $site = CustomerSite::factory()->create();
+        $withoutPlan = SiteAssignment::factory()->create(['customer_site_id' => $site->id, 'service_plan_id' => null, 'ip_assignment_id' => null]);
+        $ip = IpAssignment::factory()->create(['customer_site_id' => $site->id, 'site_assignment_id' => $withoutPlan->id, 'ip_address_id' => null, 'connection_type' => 'pppoe']);
+        $withoutPlan->update(['ip_assignment_id' => $ip->id]);
+
+        $this->actingAs($user)->get(route('customer-services.index', [$site->customer, $site]))
+            ->assertOk()->assertSee('Contratti')->assertSee('Vedi credenziali PPPoE');
     }
 }

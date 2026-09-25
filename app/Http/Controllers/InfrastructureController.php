@@ -113,6 +113,26 @@ class InfrastructureController extends Controller
 
     public function networkIndex(): View
     {
+        return $this->renderNetwork('all');
+    }
+
+    public function uplinksIndex(): View
+    {
+        return $this->renderNetwork('uplinks');
+    }
+
+    public function linksIndex(): View
+    {
+        return $this->renderNetwork('links');
+    }
+
+    public function networkAccessServersIndex(): View
+    {
+        return $this->renderNetwork('nas');
+    }
+
+    private function renderNetwork(string $section): View
+    {
         $pops = InfrastructurePop::query()->with('node:id,code')->orderBy('code')->get();
         $uplinks = InfrastructureUplink::query()->with('pop.node:id,code')->latest()->get();
         $links = InfrastructureLink::query()->with(['sourcePop:id,code', 'destinationPop:id,code', 'sourcePort:id,name', 'destinationPort:id,name'])->latest()->get();
@@ -122,69 +142,69 @@ class InfrastructureController extends Controller
         $nodes = InfrastructureNode::query()->orderBy('code')->get(['id', 'code']);
         $kits = NetworkKit::query()->withCount('subnets')->orderBy('code')->get();
 
-        return view('infrastructure.network', compact('pops', 'uplinks', 'links', 'networkAccessServers', 'freeRadiusServers', 'ports', 'nodes', 'kits'));
+        return view('infrastructure.network', compact('section', 'pops', 'uplinks', 'links', 'networkAccessServers', 'freeRadiusServers', 'ports', 'nodes', 'kits'));
     }
 
     public function storeUplink(StoreInfrastructureUplinkRequest $request): RedirectResponse
     {
         InfrastructureUplink::query()->create($request->validated());
 
-        return to_route('infrastructure.network.index')->with('success', 'Uplink creato.');
+        return to_route('infrastructure.uplinks.index')->with('success', 'Uplink creato.');
     }
 
     public function updateUplink(StoreInfrastructureUplinkRequest $request, InfrastructureUplink $uplink): RedirectResponse
     {
         $uplink->update($request->validated());
 
-        return to_route('infrastructure.network.index')->with('success', 'Uplink aggiornato.');
+        return to_route('infrastructure.uplinks.index')->with('success', 'Uplink aggiornato.');
     }
 
     public function destroyUplink(InfrastructureUplink $uplink): RedirectResponse
     {
         $this->topology->delete($uplink);
 
-        return to_route('infrastructure.network.index')->with('success', 'Uplink eliminato.');
+        return to_route('infrastructure.uplinks.index')->with('success', 'Uplink eliminato.');
     }
 
     public function storeLink(StoreInfrastructureLinkRequest $request): RedirectResponse
     {
         $this->topology->createLink(TopologyLinkData::fromValidated($request->validated()));
 
-        return to_route('infrastructure.network.index')->with('success', 'Link topologico creato.');
+        return to_route('infrastructure.links.index')->with('success', 'Link topologico creato.');
     }
 
     public function updateLink(StoreInfrastructureLinkRequest $request, InfrastructureLink $link): RedirectResponse
     {
         $this->topology->updateLink($link, TopologyLinkData::fromValidated($request->validated()));
 
-        return to_route('infrastructure.network.index')->with('success', 'Link aggiornato.');
+        return to_route('infrastructure.links.index')->with('success', 'Link aggiornato.');
     }
 
     public function destroyLink(InfrastructureLink $link): RedirectResponse
     {
         $this->topology->delete($link);
 
-        return to_route('infrastructure.network.index')->with('success', 'Link eliminato.');
+        return to_route('infrastructure.links.index')->with('success', 'Link eliminato.');
     }
 
     public function storeNetworkAccessServer(StoreNetworkAccessServerRequest $request): RedirectResponse
     {
         NetworkAccessServer::query()->create($request->validated());
 
-        return to_route('infrastructure.network.index')->with('success', 'BRAS / NAS creato.');
+        return to_route('infrastructure.network-access-servers.index')->with('success', 'BRAS / NAS creato.');
     }
 
     public function updateNetworkAccessServer(StoreNetworkAccessServerRequest $request, NetworkAccessServer $networkAccessServer): RedirectResponse
     {
         $networkAccessServer->update($request->validated());
 
-        return to_route('infrastructure.network.index')->with('success', 'BRAS / NAS aggiornato.');
+        return to_route('infrastructure.network-access-servers.index')->with('success', 'BRAS / NAS aggiornato.');
     }
 
     public function destroyNetworkAccessServer(NetworkAccessServer $networkAccessServer): RedirectResponse
     {
         $this->topology->delete($networkAccessServer);
 
-        return to_route('infrastructure.network.index')->with('success', 'BRAS / NAS eliminato.');
+        return to_route('infrastructure.network-access-servers.index')->with('success', 'BRAS / NAS eliminato.');
     }
 }

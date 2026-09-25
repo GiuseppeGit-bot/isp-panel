@@ -376,6 +376,18 @@ Route::middleware(['auth', 'verified'])->group(function () {
         ->middleware('permission:network.view')
         ->name('infrastructure.network.index');
 
+    Route::get('/settings/infrastructure/uplinks', [InfrastructureController::class, 'uplinksIndex'])
+        ->middleware('permission:network.view')
+        ->name('infrastructure.uplinks.index');
+
+    Route::get('/settings/infrastructure/links', [InfrastructureController::class, 'linksIndex'])
+        ->middleware('permission:network.view')
+        ->name('infrastructure.links.index');
+
+    Route::get('/settings/infrastructure/network-access-servers', [InfrastructureController::class, 'networkAccessServersIndex'])
+        ->middleware('permission:network.view')
+        ->name('infrastructure.network-access-servers.index');
+
     Route::post('/settings/infrastructure/uplinks', [InfrastructureController::class, 'storeUplink'])
         ->middleware('permission:network.manage')
         ->name('infrastructure.uplinks.store');

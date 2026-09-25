@@ -22,14 +22,14 @@ class NetworkKitController extends Controller
     {
         NetworkKit::query()->create([...$request->safe()->except('is_active'), 'is_active' => $request->boolean('is_active', true)]);
 
-        return to_route('infrastructure.network.index')->with('success', 'Kit di rete creato.');
+        return to_route('infrastructure.network-access-servers.index')->with('success', 'Kit di rete creato.');
     }
 
     public function update(StoreNetworkKitRequest $request, NetworkKit $kit): RedirectResponse
     {
         $kit->update([...$request->safe()->except('is_active'), 'is_active' => $request->boolean('is_active')]);
 
-        return to_route('infrastructure.network.index')->with('success', 'Kit di rete aggiornato.');
+        return to_route('infrastructure.network-access-servers.index')->with('success', 'Kit di rete aggiornato.');
     }
 
     public function destroy(NetworkKit $kit): RedirectResponse
@@ -39,7 +39,7 @@ class NetworkKitController extends Controller
         }
         $kit->delete();
 
-        return to_route('infrastructure.network.index')->with('success', 'Kit di rete eliminato.');
+        return to_route('infrastructure.network-access-servers.index')->with('success', 'Kit di rete eliminato.');
     }
 
     public function storeManagementIp(StoreBrasManagementIpRequest $request, NetworkAccessServer $networkAccessServer): RedirectResponse
@@ -53,7 +53,7 @@ class NetworkKitController extends Controller
             $networkAccessServer->managementIps()->create([...$request->safe()->except('is_primary'), 'is_primary' => $isPrimary]);
         });
 
-        return to_route('infrastructure.network.index')->with('success', 'IP di management aggiunto.');
+        return to_route('infrastructure.network-access-servers.index')->with('success', 'IP di management aggiunto.');
     }
 
     public function destroyManagementIp(NetworkAccessServer $networkAccessServer, NetworkBrasManagementIp $managementIp): RedirectResponse
@@ -66,7 +66,7 @@ class NetworkKitController extends Controller
             }
         });
 
-        return to_route('infrastructure.network.index')->with('success', 'IP di management rimosso.');
+        return to_route('infrastructure.network-access-servers.index')->with('success', 'IP di management rimosso.');
     }
 
     public function updateSubnetPool(UpdateSubnetPoolRequest $request, IpSubnet $subnet): RedirectResponse

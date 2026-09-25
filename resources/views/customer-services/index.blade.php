@@ -33,10 +33,43 @@
             </form>
         @endcan
     </div>
-    <div class="mt-6 space-y-4">@forelse($site->assignments as $assignment)
-        <div class="rounded-2xl border border-ink-100 bg-white p-5 shadow-sm"><div class="flex flex-wrap items-center justify-between gap-3"><div><h3 class="font-semibold text-ink-900">{{ $assignment->label ?? $assignment->service_type }}</h3><p class="text-sm text-ink-500">{{ $assignment->servicePlan?->name }} · {{ $assignment->ipAssignment?->connection_type }} · VLAN {{ $assignment->vlan_id ?? '—' }}</p></div><span class="wf-badge bg-ink-100 text-ink-700">{{ $assignment->status }}</span></div>
-            @can('documents.view')<a href="{{ route('contracts.index', [$customer, $site, $assignment]) }}" class="mt-4 inline-block text-sm font-medium text-brand-600">Contratti →</a>@endcan
-            @can('services.manage')<form method="POST" action="{{ route('customer-services.transition', [$customer, $site, $assignment]) }}" class="mt-4 flex flex-wrap gap-2">@csrf<select name="status" class="rounded-lg border border-ink-200 p-2 text-sm">@foreach(['validating','provisioning','active','suspended','released','error','pending'] as $status)<option value="{{ $status }}">{{ $status }}</option>@endforeach</select><input name="reason" placeholder="Motivazione" class="rounded-lg border border-ink-200 p-2 text-sm"><button class="rounded-lg bg-ink-800 px-3 py-2 text-sm font-medium text-white">Aggiorna stato</button></form>@endcan
-            @can('services.credentials_view')@if($assignment->ipAssignment?->connection_type === 'pppoe')<a class="mt-4 inline-block text-sm font-medium text-brand-600" href="{{ route('customer-services.credentials', [$customer, $site, $assignment]) }}">Vedi credenziali PPPoE</a>@endif@endcan
-        </div>@empty <p class="text-sm text-ink-500">Nessun servizio.</p>@endforelse</div>
+    <div class="mt-6 space-y-4">
+        @forelse ($site->assignments as $assignment)
+            <div class="rounded-2xl border border-ink-100 bg-white p-5 shadow-sm">
+                <div class="flex flex-wrap items-center justify-between gap-3">
+                    <div>
+                        <h3 class="font-semibold text-ink-900">{{ $assignment->label ?? $assignment->service_type }}</h3>
+                        <p class="text-sm text-ink-500">{{ $assignment->servicePlan?->name }} · {{ $assignment->ipAssignment?->connection_type }} · VLAN {{ $assignment->vlan_id ?? '—' }}</p>
+                    </div>
+                    <span class="wf-badge bg-ink-100 text-ink-700">{{ $assignment->status }}</span>
+                </div>
+
+                <div class="mt-4 flex flex-wrap gap-4">
+                    @can('documents.view')
+                        <a href="{{ route('contracts.index', [$customer, $site, $assignment]) }}" class="text-sm font-medium text-brand-600">Contratti →</a>
+                    @endcan
+                    @can('services.credentials_view')
+                        @if ($assignment->ipAssignment?->connection_type === 'pppoe')
+                            <a class="text-sm font-medium text-brand-600" href="{{ route('customer-services.credentials', [$customer, $site, $assignment]) }}">Vedi credenziali PPPoE</a>
+                        @endif
+                    @endcan
+                </div>
+
+                @can('services.manage')
+                    <form method="POST" action="{{ route('customer-services.transition', [$customer, $site, $assignment]) }}" class="mt-4 flex flex-wrap gap-2">
+                        @csrf
+                        <select name="status" class="rounded-lg border border-ink-200 p-2 text-sm">
+                            @foreach (['validating', 'provisioning', 'active', 'suspended', 'released', 'error', 'pending'] as $status)
+                                <option value="{{ $status }}">{{ $status }}</option>
+                            @endforeach
+                        </select>
+                        <input name="reason" placeholder="Motivazione" class="rounded-lg border border-ink-200 p-2 text-sm">
+                        <button class="rounded-lg bg-ink-800 px-3 py-2 text-sm font-medium text-white">Aggiorna stato</button>
+                    </form>
+                @endcan
+            </div>
+        @empty
+            <p class="text-sm text-ink-500">Nessun servizio.</p>
+        @endforelse
+    </div>
 @endsection

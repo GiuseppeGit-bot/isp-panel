@@ -114,7 +114,7 @@ class InfrastructureControllerTest extends TestCase
             'capacity_mbps' => 10000,
             'handoff_type' => 'fiber',
             'status' => 'active',
-        ])->assertRedirect(route('infrastructure.network.index'));
+        ])->assertRedirect(route('infrastructure.uplinks.index'));
 
         $this->actingAs($user)->post(route('infrastructure.links.store'), [
             'source_pop_id' => $sourcePop->id,
@@ -123,7 +123,7 @@ class InfrastructureControllerTest extends TestCase
             'medium' => 'fiber',
             'capacity_mbps' => 1000,
             'status' => 'active',
-        ])->assertRedirect(route('infrastructure.network.index'));
+        ])->assertRedirect(route('infrastructure.links.index'));
 
         $this->assertDatabaseHas('infrastructure_uplinks', ['provider' => 'Transit Italia', 'capacity_mbps' => 10000]);
         $this->assertDatabaseHas('infrastructure_links', ['name' => 'Dorsale A-B', 'source_pop_id' => $sourcePop->id, 'destination_pop_id' => $destinationPop->id]);

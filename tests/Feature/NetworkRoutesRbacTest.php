@@ -103,7 +103,7 @@ class NetworkRoutesRbacTest extends TestCase
         $other = InfrastructureNodePort::factory()->for($popB->node, 'node')->create();
         $payload = ['source_pop_id' => $popA->id, 'destination_pop_id' => $popB->id, 'name' => 'L1', 'medium' => 'fiber', 'capacity_mbps' => 1000, 'status' => 'active', 'source_port_id' => $port->id, 'destination_port_id' => $other->id];
 
-        $this->actingAs($user)->post(route('infrastructure.links.store'), $payload)->assertRedirect(route('infrastructure.network.index'));
+        $this->actingAs($user)->post(route('infrastructure.links.store'), $payload)->assertRedirect(route('infrastructure.links.index'));
         $this->actingAs($user)->post(route('infrastructure.links.store'), [...$payload, 'name' => 'L2'])->assertSessionHasErrors('topology');
         $this->assertDatabaseCount('infrastructure_links', 1);
         $this->actingAs($user)->delete(route('infrastructure.pops.destroy', $popA))->assertSessionHasErrors('topology');
@@ -118,5 +118,21 @@ class NetworkRoutesRbacTest extends TestCase
         $this->actingAs($user)->post(route('infrastructure.management-ips.store', $nas), ['management_ip' => '10.0.0.2', 'is_primary' => true]);
 
         $this->assertSame(['10.0.0.2'], $nas->managementIps()->where('is_primary', true)->pluck('management_ip')->all());
+    }
+
+    public function test_each_network_section_has_its_own_page_and_sidebar_entry(): void
+    {
+        $user = $this->userWith('network.view');
+
+        $uplinks = $this->actingAs($user)->get(route('infrastructure.uplinks.index'))->assertOk();
+        $uplinks->assertSee('id="uplink"', false)->assertDontSee('id="topology"', false)->assertDontSee('id="nas"', false);
+
+        $links = $this->actingAs($user)->get(route('infrastructure.links.index'))->assertOk();
+        $links->assertSee('id="topology"', false)->assertSee('id="ports"', false)->assertDontSee('id="uplink"', false)->assertDontSee('id="nas"', false);
+
+        $nas = $this->actingAs($user)->get(route('infrastructure.network-access-servers.index'))->assertOk();
+        $nas->assertSee('id="nas"', false)->assertSee('id="kits"', false)->assertDontSee('id="uplink"', false)->assertDontSee('id="topology"', false);
+
+        $this->actingAs($this->userWith())->get(route('infrastructure.links.index'))->assertForbidden();
     }
 }

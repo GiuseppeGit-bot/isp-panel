@@ -182,7 +182,8 @@ class ManualCustomerSitesTest extends TestCase
         WorkOrder::factory()->create(['customer_site_id' => $site->id, 'status' => 'completed']);
 
         $this->actingAs($user)->get(route('clients.index'))->assertOk()
-            ->assertSee('Scheda cliente')->assertSee('Mostra sulla mappa')->assertSee('Servizi')->assertSee('Modifica')
+            ->assertSee('Scheda cliente')->assertSee('Mostra sulla mappa')->assertSee('Modifica cliente')
+            ->assertDontSee('aria-label="Asset"', false)->assertDontSee('aria-label="Sedi"', false)
             ->assertViewHas('customers', fn ($customers) => $customers->firstWhere('id', $busy->id)->open_work_orders_count === 2
                 && $customers->firstWhere('id', $idle->id)->open_work_orders_count === 0);
 

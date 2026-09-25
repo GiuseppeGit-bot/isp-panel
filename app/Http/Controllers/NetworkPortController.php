@@ -15,7 +15,7 @@ class NetworkPortController extends Controller
     {
         InfrastructureNodePort::query()->create($request->validated());
 
-        return to_route('infrastructure.network.index')->with('success', 'Porta creata.');
+        return to_route('infrastructure.links.index')->with('success', 'Porta creata.');
     }
 
     public function update(StoreNodePortRequest $request, InfrastructureNodePort $port): RedirectResponse
@@ -23,13 +23,13 @@ class NetworkPortController extends Controller
         $this->topology->assertPortChangeAllowed($port, $request->validated('status'), (int) $request->validated('infrastructure_node_id'));
         $port->update($request->validated());
 
-        return to_route('infrastructure.network.index')->with('success', 'Porta aggiornata.');
+        return to_route('infrastructure.links.index')->with('success', 'Porta aggiornata.');
     }
 
     public function destroy(InfrastructureNodePort $port): RedirectResponse
     {
         $this->topology->delete($port);
 
-        return to_route('infrastructure.network.index')->with('success', 'Porta eliminata.');
+        return to_route('infrastructure.links.index')->with('success', 'Porta eliminata.');
     }
 }

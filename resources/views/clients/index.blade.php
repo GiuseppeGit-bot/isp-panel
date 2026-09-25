@@ -126,32 +126,20 @@
                             </td>
 
                             <td class="px-4 py-3.5">
-                                <div class="flex flex-wrap justify-end gap-1.5">
+                                <div class="flex justify-end gap-1.5">
+                                    {{-- Poche azioni di ingresso: il resto (cartelle, diagnostica, report Zabbix, servizi per sede) vive nella scheda cliente --}}
                                     <a href="{{ route('clients.show', $customer) }}" title="Scheda cliente" aria-label="Scheda cliente" class="{{ $iconButton }} bg-sky-500"><x-icon name="info" class="h-4.5 w-4.5" /></a>
                                     @if ($primarySite)
                                         @can('work_orders.assign')
-                                            <a href="{{ route('work-orders.index', ['site_id' => $primarySite->id]) }}" title="Crea workorder" aria-label="Crea workorder" class="{{ $iconButton }} bg-slate-900"><x-icon name="wrench" class="h-4.5 w-4.5" /></a>
+                                            <a href="{{ route('work-orders.index', ['site_id' => $primarySite->id]) }}" title="Nuovo workorder" aria-label="Nuovo workorder" class="{{ $iconButton }} bg-slate-900"><x-icon name="wrench" class="h-4.5 w-4.5" /></a>
                                         @endcan
                                     @endif
                                     @can('map.view')
                                         <a href="{{ route('map', ['q' => $customer->name]) }}" title="Mostra sulla mappa" aria-label="Mostra sulla mappa" class="{{ $iconButton }} bg-teal-500"><x-icon name="map" class="h-4.5 w-4.5" /></a>
                                     @endcan
-                                    @if ($primarySite)
-                                        @can('services.view')
-                                            <a href="{{ route('customer-services.index', [$customer, $primarySite]) }}" title="Servizi" aria-label="Servizi" class="{{ $iconButton }} bg-green-500"><x-icon name="list" class="h-4.5 w-4.5" /></a>
-                                        @endcan
-                                    @endif
-                                    @can('assets.view')
-                                        <a href="{{ route('assets.index') }}" title="Asset" aria-label="Asset" class="{{ $iconButton }} bg-purple-500"><x-icon name="box" class="h-4.5 w-4.5" /></a>
-                                    @endcan
-                                    <a href="{{ route('customer-folders.index', $customer) }}" title="Documenti" aria-label="Documenti" class="{{ $iconButton }} bg-amber-500"><x-icon name="folder" class="h-4.5 w-4.5" /></a>
-                                    @can('diagnostics.view')
-                                        <a href="{{ route('diagnostics.show', $customer) }}" title="Diagnostica" aria-label="Diagnostica" class="{{ $iconButton }} bg-neutral-900"><x-icon name="document" class="h-4.5 w-4.5" /></a>
-                                    @endcan
                                     @can('clients.edit')
-                                        <a href="{{ route('clients.edit', $customer) }}" title="Modifica" aria-label="Modifica" class="{{ $iconButton }} bg-blue-500"><x-icon name="edit" class="h-4.5 w-4.5" /></a>
+                                        <a href="{{ route('clients.edit', $customer) }}" title="Modifica cliente" aria-label="Modifica cliente" class="{{ $iconButton }} bg-blue-500"><x-icon name="edit" class="h-4.5 w-4.5" /></a>
                                     @endcan
-                                    <a href="{{ route('clients.show', $customer) }}#sedi" title="Sedi" aria-label="Sedi" class="{{ $iconButton }} bg-emerald-600"><x-icon name="building" class="h-4.5 w-4.5" /></a>
                                 </div>
                             </td>
                         </tr>
