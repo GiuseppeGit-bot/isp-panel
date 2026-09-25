@@ -41,7 +41,7 @@ class RouterosApiProbe implements NetworkDeviceProbe
     /**
      * @return resource
      */
-    private function open(string $host, int $port, bool $tls, float $timeout)
+    protected function open(string $host, int $port, bool $tls, float $timeout)
     {
         $context = stream_context_create($tls ? ['ssl' => ['verify_peer' => false, 'verify_peer_name' => false, 'allow_self_signed' => true]] : []);
         $socket = @stream_socket_client(($tls ? 'ssl' : 'tcp')."://{$host}:{$port}", $errorCode, $errorMessage, $timeout, STREAM_CLIENT_CONNECT, $context);
@@ -59,7 +59,7 @@ class RouterosApiProbe implements NetworkDeviceProbe
      * @param  list<string>  $words
      * @return list<list<string>> Frasi di risposta (ognuna è un elenco di parole).
      */
-    private function command($socket, array $words): array
+    protected function command($socket, array $words): array
     {
         $payload = '';
         foreach ($words as $word) {
@@ -82,7 +82,7 @@ class RouterosApiProbe implements NetworkDeviceProbe
      * @param  resource  $socket
      * @return list<string>
      */
-    private function readSentence($socket): array
+    protected function readSentence($socket): array
     {
         $words = [];
         while (($length = $this->readLength($socket)) > 0) {
@@ -92,7 +92,7 @@ class RouterosApiProbe implements NetworkDeviceProbe
         return $words;
     }
 
-    private function encodeLength(int $length): string
+    protected function encodeLength(int $length): string
     {
         return match (true) {
             $length < 0x80 => chr($length),
@@ -106,7 +106,7 @@ class RouterosApiProbe implements NetworkDeviceProbe
     /**
      * @param  resource  $socket
      */
-    private function readLength($socket): int
+    protected function readLength($socket): int
     {
         $first = ord($this->readBytes($socket, 1));
 
@@ -122,7 +122,7 @@ class RouterosApiProbe implements NetworkDeviceProbe
     /**
      * @param  resource  $socket
      */
-    private function readBytes($socket, int $length): string
+    protected function readBytes($socket, int $length): string
     {
         $buffer = '';
         while (strlen($buffer) < $length) {
@@ -140,7 +140,7 @@ class RouterosApiProbe implements NetworkDeviceProbe
     /**
      * @param  list<list<string>>  $sentences
      */
-    private function assertNotTrap(array $sentences, string $reason): void
+    protected function assertNotTrap(array $sentences, string $reason): void
     {
         foreach ($sentences as $sentence) {
             if (in_array($sentence[0] ?? '', ['!trap', '!fatal'], true)) {
@@ -155,7 +155,7 @@ class RouterosApiProbe implements NetworkDeviceProbe
      * @param  list<list<string>>  $sentences
      * @return array<string, string>
      */
-    private function firstRow(array $sentences): array
+    protected function firstRow(array $sentences): array
     {
         foreach ($sentences as $sentence) {
             if (($sentence[0] ?? '') !== '!re') {

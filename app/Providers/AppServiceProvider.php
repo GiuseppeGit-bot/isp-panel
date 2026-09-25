@@ -2,13 +2,17 @@
 
 namespace App\Providers;
 
+use App\Contracts\NasTrafficReader;
 use App\Contracts\NetworkDeviceProbe;
+use App\Contracts\PingRunner;
 use App\Models\Customer;
 use App\Models\CustomerSite;
 use App\Models\User;
 use App\Observers\CustomerObserver;
 use App\Observers\CustomerSiteObserver;
 use App\Services\Network\RouterosApiProbe;
+use App\Services\Network\RouterosTrafficReader;
+use App\Services\Network\SystemPingRunner;
 use Illuminate\Database\Connection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
@@ -20,6 +24,8 @@ class AppServiceProvider extends ServiceProvider
     public function register(): void
     {
         $this->app->bind(NetworkDeviceProbe::class, RouterosApiProbe::class);
+        $this->app->bind(NasTrafficReader::class, RouterosTrafficReader::class);
+        $this->app->bind(PingRunner::class, SystemPingRunner::class);
         //
     }
 

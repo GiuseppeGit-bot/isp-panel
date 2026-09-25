@@ -3,7 +3,9 @@
 namespace App\Services;
 
 use App\Models\CustomerSite;
+use Illuminate\Database\Query\Builder;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Throwable;
 
@@ -167,6 +169,103 @@ class FreeRadiusService
 
             return $report;
         }
+    }
+
+    public function isEnabled(): bool
+    {
+        return (bool) config('freeradius.enabled', false);
+    }
+
+    /**
+     * Sessioni PPPoE ancora aperte per una username (lettura da radacct).
+     * `stale` segnala una sessione senza aggiornamenti da troppo tempo: di solito
+     * è un residuo di un riavvio del NAS e non prova che la linea sia collegata.
+     *
+     * @return Collection<int, array<string, mixed>>
+     *
+     * @throws Throwable
+     */
+    public function activeSessionsForUsername(string $username): Collection
+    {
+        $staleAfter = (int) config('freeradius.stale_after_minutes', 120);
+
+        return $this->radacct()
+            ->where('username', $username)
+            ->whereNull('acctstoptime')
+            ->orderByDesc('acctstarttime')
+            ->limit(20)
+            ->get()
+            ->map(fn (object $row) => [
+                ...$this->sessionRow($row),
+                'stale' => $row->acctupdatetime !== null && $this->minutesSince($row->acctupdatetime) > $staleAfter,
+            ]);
+    }
+
+    /**
+     * Sessioni di una username a partire da una data, dalla più recente.
+     *
+     * @return Collection<int, array<string, mixed>>
+     *
+     * @throws Throwable
+     */
+    public function sessionsForUsernameFrom(string $username, Carbon $from, int $limit = 1000): Collection
+    {
+        return $this->radacct()
+            ->where('username', $username)
+            ->where('acctstarttime', '>=', $from->format('Y-m-d H:i:s'))
+            ->orderByDesc('acctstarttime')
+            ->limit($limit)
+            ->get()
+            ->map(fn (object $row) => $this->sessionRow($row));
+    }
+
+    /**
+     * @param  Collection<int, array<string, mixed>>  $sessions
+     * @return array{count: int, duration: int, download: int, upload: int, total: int}
+     */
+    public function sessionTotals(Collection $sessions): array
+    {
+        $download = (int) $sessions->sum('download');
+        $upload = (int) $sessions->sum('upload');
+
+        return [
+            'count' => $sessions->count(),
+            'duration' => (int) $sessions->sum('duration'),
+            'download' => $download,
+            'upload' => $upload,
+            'total' => $download + $upload,
+        ];
+    }
+
+    private function radacct(): Builder
+    {
+        return DB::connection(config('freeradius.connection', 'freeradius'))->table('radacct');
+    }
+
+    /**
+     * Una riga radacct in una forma stabile: "download" è ciò che riceve il cliente
+     * (acctoutputoctets dal punto di vista del NAS), "upload" ciò che invia.
+     *
+     * @return array<string, mixed>
+     */
+    private function sessionRow(object $row): array
+    {
+        $download = (int) ($row->acctoutputoctets ?? 0);
+        $upload = (int) ($row->acctinputoctets ?? 0);
+
+        return [
+            'username' => $row->username ?? null,
+            'nas_ip' => $row->nasipaddress ?? null,
+            'framed_ip' => $row->framedipaddress ?: null,
+            'started_at' => $row->acctstarttime ?? null,
+            'stopped_at' => $row->acctstoptime ?? null,
+            'duration' => (int) ($row->acctsessiontime ?? 0),
+            'download' => $download,
+            'upload' => $upload,
+            'total' => $download + $upload,
+            'terminate_cause' => filled($row->acctterminatecause ?? null) ? (string) $row->acctterminatecause : null,
+            'calling_station_id' => $row->callingstationid ?? null,
+        ];
     }
 
     /** Minuti trascorsi da una data di radacct (senza fuso: ora locale del server RADIUS). */
