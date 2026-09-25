@@ -13,7 +13,7 @@
                 </span>
                 <div class="min-w-0 flex-1">
                     <p class="truncate text-sm font-medium text-ink-900">{{ $alert->title }}</p>
-                    <p class="truncate text-xs text-ink-500">{{ $alert->customer?->name }}{{ $alert->machine ? ' · '.($alert->machine->hostname ?: $alert->machine->machine_id) : '' }}</p>
+                    <p class="truncate text-xs text-ink-500">{{ $alert->customer?->name }}</p>
                 </div>
                 <span class="text-xs text-ink-400">{{ $alert->detected_at?->diffForHumans() }}</span>
             </a>

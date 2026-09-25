@@ -103,7 +103,7 @@ class DashboardController extends Controller
         return SystemAlert::query()
             ->where('status', 'open')
             ->whereIn('severity', ['warning', 'critical'])
-            ->with(['customer:id,name', 'machine:id,hostname,machine_id'])
+            ->with(['customer:id,name'])
             ->latest('detected_at')
             ->take(20)
             ->get();
