@@ -70,6 +70,7 @@ class VoiceAssistantController extends Controller
             $request->string('summary')->toString(),
             $request->string('transcript')->toString(),
             $request->boolean('general_internet_outage'),
+            $request->string('origin', OpenVoiceTicket::ORIGIN_ASSISTANT)->toString(),
         );
 
         if (isset($result['error'])) {

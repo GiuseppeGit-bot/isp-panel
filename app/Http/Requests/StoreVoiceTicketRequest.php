@@ -2,6 +2,7 @@
 
 namespace App\Http\Requests;
 
+use App\Actions\OpenVoiceTicket;
 use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
@@ -28,6 +29,8 @@ class StoreVoiceTicketRequest extends FormRequest
             'summary' => ['required', 'string', 'max:5000'],
             'transcript' => ['required', 'string', 'max:100000'],
             'general_internet_outage' => ['required', 'boolean'],
+            // Chi ha gestito la chiamata: default l'assistente vocale.
+            'origin' => ['nullable', Rule::in([OpenVoiceTicket::ORIGIN_ASSISTANT, OpenVoiceTicket::ORIGIN_OPERATOR])],
         ];
     }
 }
