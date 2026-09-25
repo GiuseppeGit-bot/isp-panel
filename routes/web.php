@@ -14,7 +14,9 @@ use App\Http\Controllers\DaneaController;
 use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\DiagnosticsController;
 use App\Http\Controllers\FreeRadiusSettingsController;
+use App\Http\Controllers\InfrastructureController;
 use App\Http\Controllers\InterventionReportsController;
+use App\Http\Controllers\IpInventoryController;
 use App\Http\Controllers\MonitoringReportsController;
 use App\Http\Controllers\NetworkStatusController;
 use App\Http\Controllers\NotificationsController;
@@ -287,6 +289,45 @@ Route::middleware(['auth', 'verified'])->group(function () {
     Route::post('/settings/customer-site-positions/{site}/geocode', [CustomerSitePositionsController::class, 'geocode'])
         ->middleware('permission:site_positions.edit')
         ->name('settings.customer-site-positions.geocode');
+
+    Route::get('/settings/infrastructure', [InfrastructureController::class, 'index'])
+        ->middleware('permission:infrastructure.view')
+        ->name('infrastructure.index');
+
+    Route::post('/settings/infrastructure/nodes', [InfrastructureController::class, 'storeNode'])
+        ->middleware('permission:infrastructure.edit')
+        ->name('infrastructure.nodes.store');
+
+    Route::post('/settings/infrastructure/pops', [InfrastructureController::class, 'storePop'])
+        ->middleware('permission:infrastructure.edit')
+        ->name('infrastructure.pops.store');
+
+    Route::post('/settings/infrastructure/racks', [InfrastructureController::class, 'storeRack'])
+        ->middleware('permission:infrastructure.edit')
+        ->name('infrastructure.racks.store');
+
+    Route::get('/settings/infrastructure/network', [InfrastructureController::class, 'networkIndex'])
+        ->middleware('permission:infrastructure.view')
+        ->name('infrastructure.network.index');
+
+    Route::post('/settings/infrastructure/uplinks', [InfrastructureController::class, 'storeUplink'])
+        ->middleware('permission:infrastructure.edit')
+        ->name('infrastructure.uplinks.store');
+
+    Route::post('/settings/infrastructure/links', [InfrastructureController::class, 'storeLink'])
+        ->middleware('permission:infrastructure.edit')
+        ->name('infrastructure.links.store');
+
+    Route::post('/settings/infrastructure/network-access-servers', [InfrastructureController::class, 'storeNetworkAccessServer'])
+        ->middleware('permission:infrastructure.edit')
+        ->name('infrastructure.network-access-servers.store');
+
+    Route::get('/settings/ip-inventory', [IpInventoryController::class, 'index'])
+        ->middleware('permission:ip_inventory.view')
+        ->name('ip-inventory.index');
+    Route::post('/settings/ip-inventory/blocks', [IpInventoryController::class, 'storeBlock'])->middleware('permission:ip_inventory.edit')->name('ip-inventory.blocks.store');
+    Route::post('/settings/ip-inventory/subnets', [IpInventoryController::class, 'storeSubnet'])->middleware('permission:ip_inventory.edit')->name('ip-inventory.subnets.store');
+    Route::post('/settings/ip-inventory/addresses', [IpInventoryController::class, 'storeAddress'])->middleware('permission:ip_inventory.edit')->name('ip-inventory.addresses.store');
 
     /*
     |--------------------------------------------------------------------------

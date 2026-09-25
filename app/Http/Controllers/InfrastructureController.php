@@ -1,0 +1,96 @@
+<?php
+
+namespace App\Http\Controllers;
+
+use App\Http\Requests\StoreInfrastructureLinkRequest;
+use App\Http\Requests\StoreInfrastructureNodeRequest;
+use App\Http\Requests\StoreInfrastructurePopRequest;
+use App\Http\Requests\StoreInfrastructureRackRequest;
+use App\Http\Requests\StoreInfrastructureUplinkRequest;
+use App\Http\Requests\StoreNetworkAccessServerRequest;
+use App\Models\FreeRadiusServer;
+use App\Models\InfrastructureLink;
+use App\Models\InfrastructureNode;
+use App\Models\InfrastructurePop;
+use App\Models\InfrastructureRack;
+use App\Models\InfrastructureUplink;
+use App\Models\NetworkAccessServer;
+use Illuminate\Http\RedirectResponse;
+use Illuminate\View\View;
+
+class InfrastructureController extends Controller
+{
+    public function index(): View
+    {
+        $nodes = InfrastructureNode::query()
+            ->withCount('pops')
+            ->orderBy('code')
+            ->get();
+
+        $pops = InfrastructurePop::query()
+            ->with(['node:id,code,name'])
+            ->withCount('racks')
+            ->orderBy('code')
+            ->get();
+
+        $racks = InfrastructureRack::query()
+            ->with('pop.node:id,code,name')
+            ->orderBy('name')
+            ->get();
+
+        return view('infrastructure.index', compact('nodes', 'pops', 'racks'));
+    }
+
+    public function storeNode(StoreInfrastructureNodeRequest $request): RedirectResponse
+    {
+        InfrastructureNode::query()->create($request->validated());
+
+        return to_route('infrastructure.index')->with('success', 'Nodo infrastruttura creato.');
+    }
+
+    public function storePop(StoreInfrastructurePopRequest $request): RedirectResponse
+    {
+        InfrastructurePop::query()->create($request->validated());
+
+        return to_route('infrastructure.index')->with('success', 'POP creato.');
+    }
+
+    public function storeRack(StoreInfrastructureRackRequest $request): RedirectResponse
+    {
+        InfrastructureRack::query()->create($request->validated());
+
+        return to_route('infrastructure.index')->with('success', 'Rack creato.');
+    }
+
+    public function networkIndex(): View
+    {
+        $pops = InfrastructurePop::query()->with('node:id,code')->orderBy('code')->get();
+        $uplinks = InfrastructureUplink::query()->with('pop.node:id,code')->latest()->get();
+        $links = InfrastructureLink::query()->with(['sourcePop:id,code', 'destinationPop:id,code'])->latest()->get();
+        $networkAccessServers = NetworkAccessServer::query()->with(['pop:id,code', 'freeRadiusServer:id,name'])->latest()->get();
+        $freeRadiusServers = FreeRadiusServer::query()->orderBy('name')->get(['id', 'name']);
+
+        return view('infrastructure.network', compact('pops', 'uplinks', 'links', 'networkAccessServers', 'freeRadiusServers'));
+    }
+
+    public function storeUplink(StoreInfrastructureUplinkRequest $request): RedirectResponse
+    {
+        InfrastructureUplink::query()->create($request->validated());
+
+        return to_route('infrastructure.network.index')->with('success', 'Uplink creato.');
+    }
+
+    public function storeLink(StoreInfrastructureLinkRequest $request): RedirectResponse
+    {
+        InfrastructureLink::query()->create($request->validated());
+
+        return to_route('infrastructure.network.index')->with('success', 'Link topologico creato.');
+    }
+
+    public function storeNetworkAccessServer(StoreNetworkAccessServerRequest $request): RedirectResponse
+    {
+        NetworkAccessServer::query()->create($request->validated());
+
+        return to_route('infrastructure.network.index')->with('success', 'BRAS / NAS creato.');
+    }
+}

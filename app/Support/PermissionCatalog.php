@@ -103,6 +103,14 @@ class PermissionCatalog
                 'label' => 'Impostazioni: posizioni sedi',
                 'actions' => ['view' => 'Vedere', 'edit' => 'Modificare'],
             ],
+            'infrastructure' => [
+                'label' => 'Infrastruttura WiFire',
+                'actions' => ['view' => 'Vedere', 'edit' => 'Gestire nodi, POP e rack'],
+            ],
+            'ip_inventory' => [
+                'label' => 'Infrastruttura: IP pubblici e subnet',
+                'actions' => ['view' => 'Vedere', 'edit' => 'Gestire blocchi, subnet e indirizzi'],
+            ],
             'freeradius_settings' => [
                 'label' => 'Impostazioni: integrazione FreeRADIUS',
                 'actions' => ['view' => 'Vedere', 'edit' => 'Modificare', 'delete' => 'Eliminare'],

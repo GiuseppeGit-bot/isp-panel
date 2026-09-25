@@ -1,0 +1,28 @@
+@extends('layouts.app')
+
+@section('title', 'Rete infrastruttura')
+
+@php
+    $statuses = ['active' => 'Attivo', 'maintenance' => 'Manutenzione', 'inactive' => 'Non attivo'];
+    $control = 'w-full rounded-xl border border-ink-200 bg-white px-3 py-2.5 text-sm text-ink-800 transition focus:border-brand-400 focus:outline-none focus:ring-4 focus:ring-brand-100';
+    $button = 'inline-flex rounded-xl bg-gradient-to-br from-brand-500 to-brand-600 px-4 py-2.5 text-sm font-semibold text-white shadow-lg shadow-brand-500/30 transition hover:from-brand-400 hover:to-brand-500';
+@endphp
+
+@section('content')
+    <div class="mb-6"><h2 class="text-xl font-semibold tracking-tight text-ink-900">Rete infrastruttura</h2><p class="mt-1 text-sm text-ink-500">Uplink, topologia e apparati di accesso associati ai POP.</p></div>
+    @if (session('success'))<div class="mb-5 rounded-xl border border-success-200 bg-success-50 px-4 py-3 text-sm text-success-700">{{ session('success') }}</div>@endif
+    <div class="space-y-8">
+        <section id="uplink" class="rounded-2xl border border-ink-100 bg-white p-5 shadow-sm shadow-ink-900/5"><h3 class="font-semibold text-ink-900">Uplink</h3><p class="mb-4 text-sm text-ink-500">Connettività verso provider o upstream.</p>
+            @can('infrastructure.edit')<form method="POST" action="{{ route('infrastructure.uplinks.store') }}" class="mb-4 grid gap-3 rounded-xl bg-ink-50 p-4 md:grid-cols-5">@csrf<select name="infrastructure_pop_id" required class="{{ $control }}"><option value="">POP</option>@foreach($pops as $pop)<option value="{{ $pop->id }}">{{ $pop->code }}</option>@endforeach</select><input name="provider" required placeholder="Provider" class="{{ $control }}"><input name="capacity_mbps" type="number" min="1" required placeholder="Mbps" class="{{ $control }}"><select name="handoff_type" class="{{ $control }}"><option value="ethernet">Ethernet</option><option value="fiber">Fibra</option><option value="radio">Radio</option></select><button class="{{ $button }}">Aggiungi uplink</button></form>@endcan
+            <div class="space-y-2">@forelse($uplinks as $uplink)<div class="flex items-center justify-between rounded-xl bg-ink-50 px-4 py-3 text-sm"><span class="font-medium">{{ $uplink->provider }} · {{ $uplink->pop->code }}</span><span>{{ number_format($uplink->capacity_mbps, 0, ',', '.') }} Mbps · {{ $statuses[$uplink->status] }}</span></div>@empty<p class="text-sm text-ink-400">Nessun uplink registrato.</p>@endforelse</div>
+        </section>
+        <section id="topology" class="rounded-2xl border border-ink-100 bg-white p-5 shadow-sm shadow-ink-900/5"><h3 class="font-semibold text-ink-900">Link topologia</h3><p class="mb-4 text-sm text-ink-500">Collegamenti tra due POP distinti.</p>
+            @can('infrastructure.edit')<form method="POST" action="{{ route('infrastructure.links.store') }}" class="mb-4 grid gap-3 rounded-xl bg-ink-50 p-4 md:grid-cols-5">@csrf<input name="name" required placeholder="Nome link" class="{{ $control }}"><select name="source_pop_id" required class="{{ $control }}"><option value="">Origine</option>@foreach($pops as $pop)<option value="{{ $pop->id }}">{{ $pop->code }}</option>@endforeach</select><select name="destination_pop_id" required class="{{ $control }}"><option value="">Destinazione</option>@foreach($pops as $pop)<option value="{{ $pop->id }}">{{ $pop->code }}</option>@endforeach</select><input name="capacity_mbps" type="number" min="1" required placeholder="Mbps" class="{{ $control }}"><button class="{{ $button }}">Aggiungi link</button><input type="hidden" name="medium" value="fiber"><input type="hidden" name="status" value="active"></form>@endcan
+            <div class="space-y-2">@forelse($links as $link)<div class="flex items-center justify-between rounded-xl bg-ink-50 px-4 py-3 text-sm"><span class="font-medium">{{ $link->name }} · {{ $link->sourcePop->code }} → {{ $link->destinationPop->code }}</span><span>{{ number_format($link->capacity_mbps, 0, ',', '.') }} Mbps</span></div>@empty<p class="text-sm text-ink-400">Nessun link registrato.</p>@endforelse</div>
+        </section>
+        <section id="nas" class="rounded-2xl border border-ink-100 bg-white p-5 shadow-sm shadow-ink-900/5"><h3 class="font-semibold text-ink-900">BRAS / NAS</h3><p class="mb-4 text-sm text-ink-500">Apparati di accesso; le credenziali restano nelle integrazioni dedicate.</p>
+            @can('infrastructure.edit')<form method="POST" action="{{ route('infrastructure.network-access-servers.store') }}" class="mb-4 grid gap-3 rounded-xl bg-ink-50 p-4 md:grid-cols-5">@csrf<input name="name" required placeholder="Nome" class="{{ $control }}"><select name="infrastructure_pop_id" required class="{{ $control }}"><option value="">POP</option>@foreach($pops as $pop)<option value="{{ $pop->id }}">{{ $pop->code }}</option>@endforeach</select><input name="management_ip" placeholder="IP gestione" class="{{ $control }}"><select name="freeradius_server_id" class="{{ $control }}"><option value="">FreeRADIUS (facoltativo)</option>@foreach($freeRadiusServers as $server)<option value="{{ $server->id }}">{{ $server->name }}</option>@endforeach</select><button class="{{ $button }}">Aggiungi BRAS/NAS</button><input type="hidden" name="status" value="active"></form>@endcan
+            <div class="space-y-2">@forelse($networkAccessServers as $nas)<div class="flex items-center justify-between rounded-xl bg-ink-50 px-4 py-3 text-sm"><span class="font-medium">{{ $nas->name }} · {{ $nas->pop->code }}</span><span>{{ $nas->management_ip ?: 'IP non configurato' }}</span></div>@empty<p class="text-sm text-ink-400">Nessun BRAS / NAS registrato.</p>@endforelse</div>
+        </section>
+    </div>
+@endsection
