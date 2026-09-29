@@ -2,6 +2,7 @@
 
 use App\Http\Controllers\Api\DaneaSyncController;
 use App\Http\Controllers\Api\TechnicianAuthenticationController;
+use App\Http\Controllers\Api\TechnicianShiftController;
 use App\Http\Controllers\Api\TechnicianWorkOrderAttachmentController;
 use App\Http\Controllers\Api\TechnicianWorkOrderController;
 use App\Http\Controllers\Api\VoiceAssistantController;
@@ -42,6 +43,8 @@ Route::middleware('voice.token')->prefix('voice')->group(function (): void {
 Route::post('/technician/auth/login', [TechnicianAuthenticationController::class, 'login']);
 
 Route::middleware('mobile.token')->prefix('technician')->group(function (): void {
+    Route::get('/shift/current', [TechnicianShiftController::class, 'current']);
+    Route::post('/shift/start', [TechnicianShiftController::class, 'start']);
     Route::get('/work-orders', [TechnicianWorkOrderController::class, 'index']);
     Route::get('/work-orders/{workOrder}', [TechnicianWorkOrderController::class, 'show']);
     Route::post('/work-orders/{workOrder}/events', [TechnicianWorkOrderController::class, 'storeEvent']);
