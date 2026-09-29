@@ -301,7 +301,20 @@ class ZammadApiService
      */
     public function findUserId(string $name): ?int
     {
-        $cacheKey = 'zammad.user_id.'.md5(mb_strtolower($name));
+        return $this->searchUser($name)['id'] ?? null;
+    }
+
+    /**
+     * Utente Zammad (attivo) il cui nome, cognome, login o email corrisponde
+     * al testo cercato, con id e nome leggibile - usato per assegnare i
+     * ticket a un operatore scelto a voce (segretario) o per proprietario
+     * (assistente vocale clienti).
+     *
+     * @return array{id: int, name: string}|null
+     */
+    public function searchUser(string $name): ?array
+    {
+        $cacheKey = 'zammad.user.'.md5(mb_strtolower($name));
         if (($cached = Cache::get($cacheKey)) !== null) {
             return $cached;
         }
@@ -309,13 +322,13 @@ class ZammadApiService
         $needle = mb_strtolower(trim($name));
         $users = $this->call('get', 'users/search', ['query' => $name, 'limit' => 20]) ?? [];
         foreach ($users as $user) {
-            $haystack = mb_strtolower(implode(' ', [
-                $user['firstname'] ?? '', $user['lastname'] ?? '', $user['login'] ?? '', $user['email'] ?? '',
-            ]));
+            $fullName = trim(($user['firstname'] ?? '').' '.($user['lastname'] ?? ''));
+            $haystack = mb_strtolower(implode(' ', [$fullName, $user['login'] ?? '', $user['email'] ?? '']));
             if (($user['active'] ?? true) && str_contains($haystack, $needle)) {
-                Cache::put($cacheKey, (int) $user['id'], now()->addDay());
+                $found = ['id' => (int) $user['id'], 'name' => $fullName ?: ($user['login'] ?? '')];
+                Cache::put($cacheKey, $found, now()->addDay());
 
-                return (int) $user['id'];
+                return $found;
             }
         }
 

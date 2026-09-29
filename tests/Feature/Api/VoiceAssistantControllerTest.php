@@ -32,6 +32,8 @@ class VoiceAssistantControllerTest extends TestCase
         $this->postJson(route('api.voice.find-customer'), ['name' => 'Rossi'])->assertUnauthorized();
         $this->postJson(route('api.voice.find-customer-by-phone'), ['phone' => '0811234567'])->assertUnauthorized();
         $this->postJson(route('api.voice.tickets'), [])->assertUnauthorized();
+        $this->postJson(route('api.voice.find-operator'), ['name' => 'Lello'])->assertUnauthorized();
+        $this->postJson(route('api.voice.secretary-tickets'), [])->assertUnauthorized();
     }
 
     public function test_finds_a_customer_ignoring_legal_form_case_and_punctuation(): void
@@ -369,6 +371,97 @@ class VoiceAssistantControllerTest extends TestCase
         $this->withToken('voice-token')->postJson(route('api.voice.tickets'), $this->ticketPayload($customer, $site))
             ->assertStatus(502)
             ->assertJsonPath('message', 'zammad_ticket_not_created');
+    }
+
+    public function test_finds_an_operator_by_spoken_name(): void
+    {
+        Http::fake([
+            'zammad.example/api/v1/users/search*' => Http::response([
+                ['id' => 3, 'firstname' => 'Lello', 'lastname' => 'Esposito', 'login' => 'lello', 'email' => 'lello@example.test', 'active' => true],
+            ]),
+        ]);
+
+        $this->withToken('voice-token')
+            ->postJson(route('api.voice.find-operator'), ['name' => 'Lello'])
+            ->assertOk()
+            ->assertJsonPath('status', 'found')
+            ->assertJsonPath('operator.id', 3)
+            ->assertJsonPath('operator.name', 'Lello Esposito');
+    }
+
+    public function test_reports_no_operator_found(): void
+    {
+        Http::fake(['zammad.example/api/v1/users/search*' => Http::response([])]);
+
+        $this->withToken('voice-token')
+            ->postJson(route('api.voice.find-operator'), ['name' => 'Nessuno'])
+            ->assertOk()
+            ->assertJsonPath('status', 'none');
+    }
+
+    public function test_secretary_opens_a_ticket_with_the_dictated_title_and_owner(): void
+    {
+        [$customer] = $this->customerWithSite();
+        $this->fakeZammad();
+
+        $this->withToken('voice-token')
+            ->postJson(route('api.voice.secretary-tickets'), [
+                'customer_id' => $customer->id,
+                'title' => 'Attivazione nuova linea',
+                'owner_name' => 'Lello',
+            ])
+            ->assertCreated()
+            ->assertJsonPath('ticket_id', 501)
+            ->assertJsonPath('warnings', []);
+
+        Http::assertSent(fn ($request): bool => $request->url() === 'https://zammad.example/api/v1/tickets'
+            && $request['title'] === 'Attivazione nuova linea'
+            && $request['owner_id'] === 3
+            && $request['customer_id'] === 9
+            && $request['organization_id'] === 42);
+    }
+
+    public function test_secretary_ticket_without_a_recognized_owner_is_still_created_unassigned(): void
+    {
+        [$customer] = $this->customerWithSite();
+        $this->fakeZammad();
+
+        $this->withToken('voice-token')
+            ->postJson(route('api.voice.secretary-tickets'), [
+                'customer_id' => $customer->id,
+                'title' => 'Attivazione nuova linea',
+                'owner_name' => 'Un Nome Inesistente',
+            ])
+            ->assertCreated()
+            ->assertJsonPath('warnings', ['owner_not_found']);
+
+        Http::assertSent(fn ($request): bool => $request->url() === 'https://zammad.example/api/v1/tickets'
+            && ! array_key_exists('owner_id', $request->data()));
+    }
+
+    public function test_secretary_ticket_without_an_owner_name_is_created_unassigned_and_with_no_warning(): void
+    {
+        [$customer] = $this->customerWithSite();
+        $this->fakeZammad();
+
+        $this->withToken('voice-token')
+            ->postJson(route('api.voice.secretary-tickets'), [
+                'customer_id' => $customer->id,
+                'title' => 'Attivazione nuova linea',
+            ])
+            ->assertCreated()
+            ->assertJsonPath('warnings', []);
+    }
+
+    public function test_secretary_ticket_fails_fast_for_an_unknown_customer(): void
+    {
+        $this->withToken('voice-token')
+            ->postJson(route('api.voice.secretary-tickets'), [
+                'customer_id' => 999999,
+                'title' => 'Attivazione nuova linea',
+            ])
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors('customer_id');
     }
 
     /** @return array{0: Customer, 1: CustomerSite} */

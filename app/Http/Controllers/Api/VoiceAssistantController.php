@@ -4,15 +4,19 @@ namespace App\Http\Controllers\Api;
 
 use App\Actions\FindCustomerByPhone;
 use App\Actions\FindCustomerBySpokenName;
+use App\Actions\OpenSecretaryTicket;
 use App\Actions\OpenVoiceTicket;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\ConnectionStatusRequest;
 use App\Http\Requests\FindVoiceCustomerByPhoneRequest;
 use App\Http\Requests\FindVoiceCustomerRequest;
+use App\Http\Requests\FindVoiceOperatorRequest;
+use App\Http\Requests\StoreSecretaryTicketRequest;
 use App\Http\Requests\StoreVoiceTicketRequest;
 use App\Models\Customer;
 use App\Models\CustomerSite;
 use App\Services\FreeRadiusService;
+use App\Services\ZammadApiService;
 use Illuminate\Http\JsonResponse;
 
 /**
@@ -69,6 +73,37 @@ class VoiceAssistantController extends Controller
                     ])->values()->all(),
             ], $customers),
         ]);
+    }
+
+    /**
+     * Cerca un operatore Zammad dal nome detto a voce - usato dal segretario
+     * per assegnare il ticket senza dover conoscere gli id degli utenti.
+     */
+    public function findOperator(FindVoiceOperatorRequest $request, ZammadApiService $zammad): JsonResponse
+    {
+        $operator = $zammad->searchUser($request->string('name')->toString());
+
+        return response()->json($operator === null
+            ? ['status' => 'none']
+            : ['status' => 'found', 'operator' => $operator]);
+    }
+
+    /** Ticket dettato dal segretario vocale: titolo e proprietario a voce, cliente cercato in anagrafica. */
+    public function storeSecretaryTicket(StoreSecretaryTicketRequest $request, OpenSecretaryTicket $openTicket): JsonResponse
+    {
+        $customer = Customer::query()->findOrFail($request->integer('customer_id'));
+
+        $result = $openTicket(
+            $customer,
+            $request->string('title')->toString(),
+            $request->filled('owner_name') ? $request->string('owner_name')->toString() : null,
+        );
+
+        if (isset($result['error'])) {
+            return response()->json(['message' => $result['error']], $result['error'] === 'zammad_ticket_not_created' ? 502 : 422);
+        }
+
+        return response()->json($result, 201);
     }
 
     public function storeTicket(StoreVoiceTicketRequest $request, OpenVoiceTicket $openTicket): JsonResponse

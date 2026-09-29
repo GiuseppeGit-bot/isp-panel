@@ -29,6 +29,13 @@ Route::middleware('voice.token')->prefix('voice')->group(function (): void {
         ->name('api.voice.connection-status');
     Route::post('/tickets', [VoiceAssistantController::class, 'storeTicket'])
         ->name('api.voice.tickets');
+
+    // Segretario vocale (ufficio): titolo e operatore a voce, ticket dettato
+    // da un collega, non da un cliente. Stesso token 'voice.token'.
+    Route::post('/find-operator', [VoiceAssistantController::class, 'findOperator'])
+        ->name('api.voice.find-operator');
+    Route::post('/secretary-tickets', [VoiceAssistantController::class, 'storeSecretaryTicket'])
+        ->name('api.voice.secretary-tickets');
 });
 
 // API limitata all'app: il tecnico riceve esclusivamente gli ordini assegnati.
@@ -38,6 +45,7 @@ Route::middleware('mobile.token')->prefix('technician')->group(function (): void
     Route::get('/work-orders', [TechnicianWorkOrderController::class, 'index']);
     Route::get('/work-orders/{workOrder}', [TechnicianWorkOrderController::class, 'show']);
     Route::post('/work-orders/{workOrder}/events', [TechnicianWorkOrderController::class, 'storeEvent']);
-    Route::post('/work-orders/{workOrder}/attachments', [TechnicianWorkOrderAttachmentController::class, 'store']);
+    Route::post('/work-orders/{workOrder}/attachments', [TechnicianWorkOrderAttachmentController::class, 'store'])
+        ->name('api.technician.attachments.store');
     Route::put('/work-orders/{workOrder}/materials', [TechnicianWorkOrderController::class, 'updateMaterials']);
 });
