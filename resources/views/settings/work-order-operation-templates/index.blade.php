@@ -1,5 +1,8 @@
-<x-app-layout>
-    <x-slot name="header"><h2 class="font-semibold text-xl text-gray-800 leading-tight">Lavorazioni tecniche</h2></x-slot>
+@extends('layouts.app')
+
+@section('title', 'Lavorazioni tecniche')
+
+@section('content')
 
     <div class="py-8"><div class="max-w-6xl mx-auto sm:px-6 lg:px-8 space-y-6">
         @if (session('status')) <div class="rounded bg-emerald-50 p-4 text-emerald-800">{{ session('status') }}</div> @endif
@@ -16,4 +19,4 @@
         </div>
         <div class="bg-white p-6 shadow-sm sm:rounded-lg"><h3 class="text-lg font-semibold">Lavorazioni configurate</h3><div class="mt-4 space-y-3">@forelse($templates as $template)<article class="rounded border p-4"><div class="font-semibold">{{ $template->name }}</div><p class="text-sm text-gray-600">{{ $template->description }}</p><ul class="mt-2 list-disc pl-5 text-sm">@foreach($template->materials as $material)<li>{{ $material->name }} {{ $material->quantity ? '· '.$material->quantity : '' }}</li>@endforeach</ul></article>@empty<p class="text-sm text-gray-600">Nessuna lavorazione configurata.</p>@endforelse</div></div>
     </div></div>
-</x-app-layout>
+@endsection
