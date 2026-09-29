@@ -30,6 +30,34 @@ class SafeFormulaEvaluator
     }
 
     /**
+     * Chiavi placeholder referenziate nella formula (per sapere da cosa
+     * dipende un campo calcolato, es. per mostrarlo nell'interfaccia).
+     *
+     * @return list<string>
+     */
+    public function referencedKeys(string $formula): array
+    {
+        return array_values(array_filter(
+            $this->tokenize($formula),
+            fn (string $token) => preg_match('/^[a-z][a-z0-9_.]*$/i', $token) === 1 && ! is_numeric($token),
+        ));
+    }
+
+    /**
+     * Verifica solo che la formula sia sintatticamente valida, senza
+     * bisogno dei valori reali: ogni placeholder referenziato viene
+     * temporaneamente sostituito da 1, cosi' un errore "valore mancante"
+     * non può mai scattare qui - solo un vero errore di sintassi lo fa.
+     *
+     * @throws InvalidArgumentException
+     */
+    public function validateSyntax(string $formula): void
+    {
+        $dummyVariables = array_fill_keys($this->referencedKeys($formula), 1.0);
+        $this->evaluate($formula, $dummyVariables);
+    }
+
+    /**
      * @return list<string>
      */
     private function tokenize(string $formula): array

@@ -49,4 +49,25 @@ class SafeFormulaEvaluatorTest extends TestCase
 
         (new SafeFormulaEvaluator)->evaluate('(1 + 2', []);
     }
+
+    public function test_referenced_keys_lists_the_placeholders_used(): void
+    {
+        $keys = (new SafeFormulaEvaluator)->referencedKeys('offer.monthly_price * (1 - quote.discount_percent / 100)');
+
+        $this->assertSame(['offer.monthly_price', 'quote.discount_percent'], $keys);
+    }
+
+    public function test_validate_syntax_accepts_a_well_formed_formula_without_real_values(): void
+    {
+        $this->expectNotToPerformAssertions();
+
+        (new SafeFormulaEvaluator)->validateSyntax('offer.monthly_price * (1 - quote.discount_percent / 100)');
+    }
+
+    public function test_validate_syntax_rejects_a_malformed_formula(): void
+    {
+        $this->expectException(InvalidArgumentException::class);
+
+        (new SafeFormulaEvaluator)->validateSyntax('offer.monthly_price * (1 -');
+    }
 }

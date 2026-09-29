@@ -37,7 +37,10 @@
             </form>
         </div>
         <aside class="rounded-2xl border border-ink-100 bg-white p-5 shadow-sm">
-            <h3 class="font-semibold text-ink-900">Placeholder disponibili</h3>
+            <div class="flex items-center justify-between">
+                <h3 class="font-semibold text-ink-900">Placeholder disponibili</h3>
+                <a href="{{ route('settings.document-placeholders.index') }}" class="text-xs text-brand-600">Gestisci</a>
+            </div>
             @foreach ($placeholders as $category => $items)
                 <h4 class="mt-4 text-xs font-semibold uppercase text-ink-500">{{ $category }}</h4>
                 <ul class="mt-1 space-y-1 text-sm">@foreach ($items as $item)<li><code>@verbatim{{@endverbatim{{ $item->key }}@verbatim}}@endverbatim</code> <span class="text-ink-500">{{ $item->label }}@if($item->is_required) *@endif</span></li>@endforeach</ul>

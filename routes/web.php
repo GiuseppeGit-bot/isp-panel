@@ -39,6 +39,7 @@ use App\Http\Controllers\QuoteController;
 use App\Http\Controllers\ServiceControlController;
 use App\Http\Controllers\Settings\ContractSectionsController;
 use App\Http\Controllers\Settings\CustomerSitePositionsController;
+use App\Http\Controllers\Settings\DocumentPlaceholdersController;
 use App\Http\Controllers\SystemAlertWorkOrderController;
 use App\Http\Controllers\TicketsController;
 use App\Http\Controllers\WorkOrderActivityController;
@@ -251,6 +252,13 @@ Route::middleware(['auth', 'verified'])->group(function () {
         Route::post('/', [ContractSectionsController::class, 'store'])->name('store');
         Route::put('/{section}', [ContractSectionsController::class, 'update'])->name('update');
         Route::delete('/{section}', [ContractSectionsController::class, 'destroy'])->name('destroy');
+    });
+
+    Route::prefix('/settings/document-placeholders')->name('settings.document-placeholders.')->middleware('permission:documents.templates_manage')->group(function () {
+        Route::get('/', [DocumentPlaceholdersController::class, 'index'])->name('index');
+        Route::post('/', [DocumentPlaceholdersController::class, 'store'])->name('store');
+        Route::put('/{placeholder}', [DocumentPlaceholdersController::class, 'update'])->name('update');
+        Route::delete('/{placeholder}', [DocumentPlaceholdersController::class, 'destroy'])->name('destroy');
     });
 
     Route::post('/work-orders', [WorkOrdersController::class, 'store'])

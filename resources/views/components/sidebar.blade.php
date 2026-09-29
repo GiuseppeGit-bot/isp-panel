@@ -105,6 +105,13 @@
                     'permission' => 'documents.templates_manage',
                 ],
                 [
+                    'label' => 'Placeholder e campi documento',
+                    'icon' => 'document',
+                    'href' => route('settings.document-placeholders.index'),
+                    'active' => request()->routeIs('settings.document-placeholders.*'),
+                    'permission' => 'documents.templates_manage',
+                ],
+                [
                     'label' => 'Sezioni di Contratto',
                     'icon' => 'document',
                     'href' => route('settings.contract-sections.index'),
