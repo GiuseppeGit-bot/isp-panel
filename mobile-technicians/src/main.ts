@@ -52,6 +52,7 @@ function activateWorkflow(): void {
   get('#work-order-title').textContent = workOrder.title;
   get('#check-in-card').removeAttribute('hidden');
   get('#workflow').removeAttribute('hidden');
+  resizeCanvas();
 }
 function renderHome(): void {
   get('#home-greeting').textContent = technicianName ? `Ciao, ${technicianName}` : 'Bentornato';
@@ -81,6 +82,7 @@ async function loadAssignedWorkOrder(): Promise<void> {
   const payload = await response.json() as { data: WorkOrder[] };
   workOrder = payload.data.find(order => !['completed', 'rescheduled'].includes(order.field_status)) ?? payload.data[0] ?? null;
   const shiftResponse = await request('/shift/current');
+  if (!shiftResponse.ok) { throw new Error('Impossibile caricare lo stato del turno.'); }
   const shiftPayload = await shiftResponse.json() as { data: unknown | null };
   if (shiftPayload.data === null) { showAttendance(); return; }
   showHome();
@@ -91,7 +93,7 @@ async function capturePhoto(front = false): Promise<CameraPhoto | null> { try { 
 async function sendEvent(type: string, payload: Record<string, unknown> = {}): Promise<number | null> {
   if (!workOrder) return null;
   const response = await request(`/work-orders/${workOrder.id}/events`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ type, payload, occurred_at: new Date().toISOString() }) });
-  if (!response.ok) { get('#connection').textContent = 'Azione non registrata: verifica la connessione VPN e lo stato del work order.'; return null; }
+  if (!response.ok) { get('#connection').textContent = 'Azione non registrata: controlla la connessione e lo stato del work order.'; return null; }
   const data = await response.json() as { data: { id: number; field_status: string } };
   workOrder.field_status = data.data.field_status;
   return data.data.id;
@@ -101,7 +103,7 @@ async function uploadPhoto(photo: CameraPhoto, eventId: number): Promise<void> {
   const blob = await (await fetch(photo.webPath)).blob();
   const formData = new FormData(); formData.append('event_id', String(eventId)); formData.append('photo', blob, `foto-${eventId}.jpg`);
   const response = await request(`/work-orders/${workOrder.id}/attachments`, { method: 'POST', body: formData });
-  if (!response.ok) get('#connection').textContent = 'Evento registrato, ma foto non caricata: riprova con la VPN attiva.';
+  if (!response.ok) get('#connection').textContent = 'Evento registrato, ma foto non caricata: riprova.';
 }
 async function sendPhotoEvent(type: string): Promise<void> { const photo = await capturePhoto(); if (!photo) return; const eventId = await sendEvent(type); if (eventId !== null) await uploadPhoto(photo, eventId); render(); }
 
@@ -135,7 +137,7 @@ get<HTMLFormElement>('#login-form').addEventListener('submit', async event => {
 
     if (!response.ok) {
       const error = await response.json().catch(() => null) as { message?: string } | null;
-      get('#connection').textContent = error?.message ?? 'Accesso non riuscito: verifica VPN e credenziali.';
+      get('#connection').textContent = error?.message ?? 'Accesso non riuscito: verifica le credenziali.';
 
       return;
     }
@@ -147,7 +149,7 @@ get<HTMLFormElement>('#login-form').addEventListener('submit', async event => {
 
     try {
       await loadAssignedWorkOrder();
-      get('#connection').textContent = 'Accesso eseguito tramite VPN aziendale.';
+      get('#connection').textContent = 'Accesso eseguito.';
     } catch {
       get('#connection').textContent = 'Accesso eseguito, ma work order non disponibili.';
     }
