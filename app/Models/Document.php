@@ -45,4 +45,9 @@ class Document extends Model
     {
         return $this->hasMany(DocumentVersion::class)->orderByDesc('version_number');
     }
+
+    public function latestVersion(): HasOne
+    {
+        return $this->hasOne(DocumentVersion::class)->ofMany('version_number', 'max');
+    }
 }

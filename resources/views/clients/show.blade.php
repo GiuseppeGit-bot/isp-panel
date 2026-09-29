@@ -118,15 +118,6 @@
                     Preventivi
                 </a>
             @endcan
-            @can('diagnostics.view')
-                <a
-                    href="{{ route('diagnostics.show', $customer) }}"
-                    class="inline-flex items-center gap-2 rounded-xl border border-ink-200 px-3.5 py-2 text-sm font-medium text-ink-600 transition hover:bg-ink-50"
-                >
-                    <x-icon name="signal" class="h-4 w-4" />
-                    Diagnostica Rete
-                </a>
-            @endcan
             @can('services.control')
                 <a
                     href="{{ route('clients.control.index', $customer) }}"

@@ -40,8 +40,9 @@
         [
             'label' => 'Documenti',
             'icon' => 'document',
-            'href' => '#',
-            'disabled' => true,
+            'href' => route('documents.index'),
+            'active' => request()->routeIs('documents.*'),
+            'permission' => 'documents.view',
         ],
         [
             'label' => 'Network Status',
@@ -96,9 +97,13 @@
         [
             'label' => 'Documenti',
             'items' => [
-                ['label' => 'Template documenti', 'icon' => 'document', 'href' => url('/settings/document-templates'), 'disabled' => true],
-                ['label' => 'Placeholder e campi documento', 'icon' => 'document', 'href' => url('/settings/document-placeholders'), 'disabled' => true],
-                ['label' => 'Sezioni di Contratto', 'icon' => 'document', 'href' => url('/settings/contract-sections'), 'disabled' => true],
+                [
+                    'label' => 'Template documenti',
+                    'icon' => 'document',
+                    'href' => route('document-templates.index'),
+                    'active' => request()->routeIs('document-templates.*'),
+                    'permission' => 'documents.templates_manage',
+                ],
             ],
         ],
         [

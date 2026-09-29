@@ -16,6 +16,7 @@ use App\Http\Controllers\CustomerSiteUcmController;
 use App\Http\Controllers\DaneaController;
 use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\DiagnosticsController;
+use App\Http\Controllers\DocumentsController;
 use App\Http\Controllers\DocumentTemplateController;
 use App\Http\Controllers\FreeRadiusSettingsController;
 use App\Http\Controllers\InfrastructureLinkController;
@@ -223,6 +224,8 @@ Route::middleware(['auth', 'verified'])->group(function () {
         Route::get('/', [QuoteController::class, 'index'])->middleware('permission:documents.view')->name('index');
         Route::post('/', [QuoteController::class, 'store'])->middleware('permission:documents.create')->name('store');
     });
+
+    Route::get('/documents', [DocumentsController::class, 'index'])->middleware('permission:documents.view')->name('documents.index');
 
     Route::prefix('/documents/{document}')->name('documents.')->scopeBindings()->group(function () {
         Route::post('/regenerate', [ContractController::class, 'regenerate'])->middleware('permission:documents.create')->name('regenerate');
