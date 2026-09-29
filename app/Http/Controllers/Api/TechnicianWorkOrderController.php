@@ -12,7 +12,7 @@ use Illuminate\Validation\Rule;
 
 class TechnicianWorkOrderController extends Controller
 {
-    private const EVENT_TYPES = ['check_in', 'taken_over', 'destination_set', 'departed', 'arrived', 'site_photo', 'operable', 'not_operable', 'started', 'progress_photo', 'paused', 'resumed', 'physical_test', 'functional_test', 'test_photo', 'customer_signature', 'completed', 'rescheduled'];
+    private const EVENT_TYPES = ['check_in', 'location', 'taken_over', 'destination_set', 'departed', 'arrived', 'site_photo', 'operable', 'not_operable', 'started', 'progress_photo', 'paused', 'resumed', 'physical_test', 'functional_test', 'test_photo', 'customer_signature', 'completed', 'rescheduled'];
 
     public function __construct(private readonly WorkOrderAuditLog $audit) {}
 

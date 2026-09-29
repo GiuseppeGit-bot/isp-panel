@@ -13,6 +13,7 @@ use App\Services\WorkOrderTimeTrackingService;
 use App\Services\WorkOrderVisibilityService;
 use App\Services\ZammadApiService;
 use App\Services\ZammadTicketCache;
+use App\Support\CustomerDriveDisk;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
@@ -27,7 +28,7 @@ use Symfony\Component\HttpFoundation\StreamedResponse;
  */
 class WorkOrderActivityController extends Controller
 {
-    public function __construct(private readonly WorkOrderVisibilityService $visibility, private readonly WorkOrderAuditLog $audit) {}
+    public function __construct(private readonly WorkOrderVisibilityService $visibility, private readonly WorkOrderAuditLog $audit, private readonly CustomerDriveDisk $customerDrive) {}
 
     public function show(WorkOrder $workOrder): View
     {
@@ -107,6 +108,12 @@ class WorkOrderActivityController extends Controller
     public function downloadAttachment(WorkOrder $workOrder, WorkOrderAttachment $attachment): StreamedResponse
     {
         $this->authorizeVisibility($workOrder);
+        if ($attachment->customer_folder_item_id !== null) {
+            $attachment->loadMissing('folderItem');
+            abort_unless($attachment->folderItem?->disk_filename !== null && $workOrder->site?->customer !== null, 404);
+
+            return $this->customerDrive->forCustomer($workOrder->site->customer)->download($attachment->folderItem->disk_filename, $attachment->original_name);
+        }
         abort_unless(Storage::disk('local')->exists($attachment->path), 404);
 
         return Storage::disk('local')->download($attachment->path, $attachment->original_name);

@@ -1,34 +1,108 @@
-import { Camera, CameraDirection, CameraResultType, CameraSource } from '@capacitor/camera';
+import { Camera, CameraDirection, CameraResultType, CameraSource, type CameraPhoto } from '@capacitor/camera';
 import { BackgroundGeolocation } from '@gachlab/capacitor-background-geolocation';
 import './styles.css';
 
-const api = 'https://wifire.panel.local/api/technician';
-let accessToken = sessionStorage.getItem('wifire_mobile_token') ?? '';
-const workflow = [
-  ['Presa in carico', 'taken_over'], ['Preparazione e controllo materiali', 'materials'], ['Impostazione destinazione', 'destination_set'], ['Partenza', 'departed'], ['Arrivo dal cliente', 'arrived'], ['Foto cantiere', 'site_photo'], ['Conferma eseguibilità', 'operable'], ['Avvio lavorazione', 'started'], ['Foto avanzamento', 'progress_photo'], ['Chiusura lavorazione / pausa', 'paused'], ['Conferma cliente', 'customer_signature'], ['Ripresa lavorazione', 'resumed'], ['Test fisici', 'physical_test'], ['Test funzionali', 'functional_test'], ['Foto dei test', 'test_photo'], ['Chiusura definitiva / continua W.O.', 'completed'],
-] as const;
-const stateOrder = ['assigned', 'checked_in', 'taken_over', 'destination_set', 'departed', 'arrived', 'operable', 'working', 'paused', 'completed'];
-let state = 'assigned'; let signature = false; let photoPresence = false; let gps = false;
-const get = <T extends Element>(s: string): T => { const e = document.querySelector<T>(s); if (!e) throw new Error(`Elemento mancante: ${s}`); return e; };
+type Material = { id: number; name: string; quantity?: string; required: boolean; checked: boolean };
+type WorkOrder = { id: number; code: string; title: string; field_status: string; materials: Material[] };
+const api = 'http://192.168.100.159/api/technician';
+const workflow = [['Presa in carico', 'taken_over'], ['Preparazione e controllo materiali', 'materials'], ['Impostazione destinazione', 'destination_set'], ['Partenza', 'departed'], ['Arrivo dal cliente', 'arrived'], ['Foto cantiere', 'site_photo'], ['Conferma eseguibilità', 'operable'], ['Avvio lavorazione', 'started'], ['Foto avanzamento', 'progress_photo'], ['Pausa / ripresa', 'paused'], ['Test fisici', 'physical_test'], ['Test funzionali', 'functional_test'], ['Foto dei test', 'test_photo'], ['Firma cliente', 'customer_signature'], ['Chiusura definitiva / continua W.O.', 'completed']] as const;
+const states = ['assigned', 'checked_in', 'taken_over', 'destination_set', 'departed', 'arrived', 'operable', 'working', 'paused', 'completed'];
+let token = sessionStorage.getItem('wifire_mobile_token') ?? '';
+let workOrder: WorkOrder | null = null;
+let signed = false;
+let presencePhoto: CameraPhoto | null = null;
+let gpsActive = false;
+
+const get = <T extends Element>(selector: string): T => { const element = document.querySelector<T>(selector); if (!element) throw new Error(`Elemento mancante: ${selector}`); return element; };
 const canvas = get<HTMLCanvasElement>('#signature');
 const canvasContext = canvas.getContext('2d');
 if (!canvasContext) throw new Error('Firma non supportata.');
 const context: CanvasRenderingContext2D = canvasContext;
 const checkIn = get<HTMLButtonElement>('#check-in');
-function setCanvas(): void { const ratio = devicePixelRatio || 1; const b = canvas.getBoundingClientRect(); canvas.width = b.width * ratio; canvas.height = b.height * ratio; context.setTransform(ratio, 0, 0, ratio, 0, 0); context.lineWidth = 2.5; context.lineCap = 'round'; }
-function syncCheckIn(): void { checkIn.disabled = !(signature && photoPresence && gps); }
-function position(): number { return stateOrder.indexOf(state); }
-function render(): void { get('#workflow').innerHTML = workflow.map(([label, event], i) => { const enabled = event === 'materials' || event === 'destination_set' ? position() >= 2 : i <= position() - 1; const completed = i < position() - 1; if (event === 'materials') return `<article class="step ${completed ? 'done' : ''}"><h3>${i + 1}. ${label}</h3><p>Il controllo è registrato, ma non blocca la partenza.</p><label><input class="material" type="checkbox" ${enabled ? '' : 'disabled'}> Router Wi‑Fi 6</label><label><input class="material" type="checkbox" ${enabled ? '' : 'disabled'}> Alimentatore 12V</label><label><input class="material" type="checkbox" ${enabled ? '' : 'disabled'}> Cavo Ethernet 10 m</label><button data-event="materials" ${enabled ? '' : 'disabled'}>Registra controllo materiali</button></article>`; const title = event === 'paused' && state === 'paused' ? 'Riprendi lavorazione' : event === 'completed' ? 'Chiudi definitivamente' : `Registra ${label.toLowerCase()}`; return `<article class="step ${completed ? 'done' : ''}"><h3>${i + 1}. ${label}</h3>${event === 'operable' ? '<p>Se l’intervento non è eseguibile, non avviare la lavorazione.</p>' : ''}<button data-event="${event}" ${enabled ? '' : 'disabled'}>${title}</button>${event === 'operable' ? `<button class="secondary" data-event="not_operable" ${enabled ? '' : 'disabled'}>Non eseguibile · riprogramma</button>` : ''}${event === 'completed' ? `<button class="secondary" data-event="rescheduled" ${enabled ? '' : 'disabled'}>Continua / riprogramma</button>` : ''}</article>`; }).join(''); }
-async function takePhoto(front = false): Promise<boolean> { try { await Camera.getPhoto({ quality: 70, resultType: CameraResultType.Uri, source: CameraSource.Camera, direction: front ? CameraDirection.Front : CameraDirection.Rear }); return true; } catch { return false; } }
-function headers(): HeadersInit { return { 'Content-Type': 'application/json', Accept: 'application/json', Authorization: `Bearer ${accessToken}` }; }
-async function event(type: string, payload: Record<string, unknown> = {}): Promise<void> { try { await fetch(`${api}/work-orders/1/events`, { method: 'POST', headers: headers(), body: JSON.stringify({ type, payload, occurred_at: new Date().toISOString() }) }); } catch { get('#connection').textContent = 'Evento in attesa: sarà inviato appena la VPN tornerà disponibile.'; } }
-function move(type: string): void { const next: Record<string, string> = { check_in: 'checked_in', taken_over: 'taken_over', destination_set: 'destination_set', departed: 'departed', arrived: 'arrived', operable: 'operable', started: 'working', paused: 'paused', resumed: 'working', completed: 'completed', not_operable: 'rescheduled', rescheduled: 'rescheduled' }; state = next[type] ?? state; render(); }
-canvas.addEventListener('pointerdown', e => { const b = canvas.getBoundingClientRect(); canvas.setPointerCapture(e.pointerId); context.beginPath(); context.moveTo(e.clientX - b.left, e.clientY - b.top); signature = true; syncCheckIn(); });
-canvas.addEventListener('pointermove', e => { if (!signature) return; const b = canvas.getBoundingClientRect(); context.lineTo(e.clientX - b.left, e.clientY - b.top); context.stroke(); });
-get('#clear-signature').addEventListener('click', () => { context.clearRect(0, 0, canvas.width, canvas.height); signature = false; syncCheckIn(); });
-get('#take-presence-photo').addEventListener('click', async () => { photoPresence = await takePhoto(true); get('#photo-state').textContent = photoPresence ? 'Foto di presenza acquisita' : 'Foto annullata'; syncCheckIn(); });
-get('#start-location').addEventListener('click', async () => { try { const tracker = BackgroundGeolocation(); await tracker.permissions.request(); await tracker.permissions.requestBackground(); await tracker.configure({ location: { accuracy: 'high', distanceFilter: 25, interval: 30000 }, notification: { enabled: true, channel: 'wifire-tracking', title: 'WiFire Tecnici', text: 'GPS attivo per il turno', foreground: true }, survival: { stopOnTerminate: false, startOnBoot: true, restartOnKill: true, showsBackgroundLocationIndicator: true } }); await tracker.tracking.start(); gps = true; get('#location-state').textContent = 'GPS in background attivo'; } catch { get('#location-state').textContent = 'Autorizzazione GPS necessaria'; } syncCheckIn(); });
-checkIn.addEventListener('click', async () => { await event('check_in', { signature: canvas.toDataURL('image/png'), presence_photo: true }); move('check_in'); });
-get('#workflow').addEventListener('click', async e => { const type = (e.target as HTMLElement).dataset.event; if (!type) return; if (type === 'materials') { const ids = [...document.querySelectorAll<HTMLInputElement>('.material:checked')].map((_, index) => index + 1); await fetch(`${api}/work-orders/1/materials`, { method: 'PUT', headers: headers(), body: JSON.stringify({ material_ids: ids }) }).catch(() => undefined); return; } if (['site_photo', 'progress_photo', 'physical_test', 'functional_test', 'test_photo'].includes(type) && !await takePhoto()) return; if (type === 'destination_set') { await event(type, { destination: prompt('Destinazione cliente') ?? '' }); } else if (type === 'paused' && state === 'paused') { await event('resumed'); move('resumed'); return; } else await event(type); move(type); });
-get<HTMLFormElement>('#login-form').addEventListener('submit', async e => { e.preventDefault(); const response = await fetch(`${api}/auth/login`, { method: 'POST', headers: { 'Content-Type': 'application/json', Accept: 'application/json' }, body: JSON.stringify({ email: get<HTMLInputElement>('#email').value, password: get<HTMLInputElement>('#password').value, device_name: 'WiFire Tecnici' }) }); if (!response.ok) { get('#connection').textContent = 'Accesso non riuscito: verifica VPN e credenziali.'; return; } const data = await response.json() as { token: string }; accessToken = data.token; sessionStorage.setItem('wifire_mobile_token', accessToken); get('#login-card').setAttribute('hidden', ''); get('#check-in-card').removeAttribute('hidden'); get('#workflow').removeAttribute('hidden'); get('#connection').textContent = 'Accesso eseguito tramite VPN aziendale.'; });
-window.addEventListener('resize', setCanvas); setCanvas(); render();
+
+function headers(): HeadersInit { return { Accept: 'application/json', Authorization: `Bearer ${token}` }; }
+function position(): number { return workOrder === null ? -1 : states.indexOf(workOrder.field_status); }
+function resizeCanvas(): void { const ratio = devicePixelRatio || 1; const box = canvas.getBoundingClientRect(); canvas.width = box.width * ratio; canvas.height = box.height * ratio; context.setTransform(ratio, 0, 0, ratio, 0, 0); context.lineWidth = 2.5; context.lineCap = 'round'; context.lineJoin = 'round'; }
+function syncCheckIn(): void { checkIn.disabled = !(signed && presencePhoto && gpsActive && workOrder); }
+function activateWorkflow(): void { get('#login-card').setAttribute('hidden', ''); get('#check-in-card').removeAttribute('hidden'); get('#workflow').removeAttribute('hidden'); }
+function render(): void {
+  if (!workOrder) { return; }
+  const order = workOrder;
+  get('#work-order-code').textContent = order.code;
+  get('#work-order-title').textContent = order.title;
+  get('#workflow').innerHTML = workflow.map(([label, event], index) => {
+    const enabled = event === 'materials' || event === 'destination_set' ? position() >= 2 : index <= position() - 1;
+    if (event === 'materials') { return `<article class="step"><h3>${index + 1}. ${label}</h3><p>Il controllo è registrato e non blocca la partenza.</p>${order.materials.map(material => `<label><input class="material" data-material-id="${material.id}" type="checkbox" ${material.checked ? 'checked' : ''} ${enabled ? '' : 'disabled'}> ${material.name}${material.quantity ? ` · ${material.quantity}` : ''}</label>`).join('')}<button data-event="materials" ${enabled ? '' : 'disabled'}>Registra controllo materiali</button></article>`; }
+    const title = event === 'paused' && order.field_status === 'paused' ? 'Riprendi lavorazione' : event === 'completed' ? 'Chiudi definitivamente' : `Registra ${label.toLowerCase()}`;
+    return `<article class="step"><h3>${index + 1}. ${label}</h3>${event === 'operable' ? '<p>Se non eseguibile, riprogramma senza avviare la lavorazione.</p>' : ''}<button data-event="${event}" ${enabled ? '' : 'disabled'}>${title}</button>${event === 'operable' ? `<button class="secondary" data-event="not_operable" ${enabled ? '' : 'disabled'}>Non eseguibile · riprogramma</button>` : ''}</article>`;
+  }).join('');
+}
+async function request(path: string, options: RequestInit = {}): Promise<Response> { return fetch(`${api}${path}`, { ...options, headers: { ...headers(), ...options.headers } }); }
+async function loadAssignedWorkOrder(): Promise<void> {
+  const response = await request('/work-orders');
+  if (!response.ok) { throw new Error('Impossibile caricare i work order.'); }
+  const payload = await response.json() as { data: WorkOrder[] };
+  workOrder = payload.data.find(order => !['completed', 'rescheduled'].includes(order.field_status)) ?? payload.data[0] ?? null;
+  if (!workOrder) { get('#connection').textContent = 'Nessun work order assegnato.'; return; }
+  activateWorkflow(); render(); syncCheckIn();
+}
+async function capturePhoto(front = false): Promise<CameraPhoto | null> { try { return await Camera.getPhoto({ quality: 70, resultType: CameraResultType.Uri, source: CameraSource.Camera, direction: front ? CameraDirection.Front : CameraDirection.Rear }); } catch { return null; } }
+async function sendEvent(type: string, payload: Record<string, unknown> = {}): Promise<number | null> {
+  if (!workOrder) return null;
+  const response = await request(`/work-orders/${workOrder.id}/events`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ type, payload, occurred_at: new Date().toISOString() }) });
+  if (!response.ok) { get('#connection').textContent = 'Azione non registrata: verifica la connessione VPN e lo stato del work order.'; return null; }
+  const data = await response.json() as { data: { id: number; field_status: string } };
+  workOrder.field_status = data.data.field_status;
+  return data.data.id;
+}
+async function uploadPhoto(photo: CameraPhoto, eventId: number): Promise<void> {
+  if (!workOrder || !photo.webPath) return;
+  const blob = await (await fetch(photo.webPath)).blob();
+  const formData = new FormData(); formData.append('event_id', String(eventId)); formData.append('photo', blob, `foto-${eventId}.jpg`);
+  const response = await request(`/work-orders/${workOrder.id}/attachments`, { method: 'POST', body: formData });
+  if (!response.ok) get('#connection').textContent = 'Evento registrato, ma foto non caricata: riprova con la VPN attiva.';
+}
+async function sendPhotoEvent(type: string): Promise<void> { const photo = await capturePhoto(); if (!photo) return; const eventId = await sendEvent(type); if (eventId !== null) await uploadPhoto(photo, eventId); render(); }
+
+canvas.addEventListener('pointerdown', event => { const box = canvas.getBoundingClientRect(); canvas.setPointerCapture(event.pointerId); context.beginPath(); context.moveTo(event.clientX - box.left, event.clientY - box.top); signed = true; syncCheckIn(); });
+canvas.addEventListener('pointermove', event => { if (!signed) return; const box = canvas.getBoundingClientRect(); context.lineTo(event.clientX - box.left, event.clientY - box.top); context.stroke(); });
+get('#clear-signature').addEventListener('click', () => { context.clearRect(0, 0, canvas.width, canvas.height); signed = false; syncCheckIn(); });
+get('#take-presence-photo').addEventListener('click', async () => { presencePhoto = await capturePhoto(true); get('#photo-state').textContent = presencePhoto ? 'Foto di presenza acquisita' : 'Foto annullata'; syncCheckIn(); });
+get('#start-location').addEventListener('click', async () => { try { const tracker = BackgroundGeolocation(); await tracker.permissions.request(); await tracker.permissions.requestBackground(); await tracker.configure({ location: { accuracy: 'high', distanceFilter: 25, interval: 30000 }, notification: { enabled: true, channel: 'wifire-tracking', title: 'WiFire Tecnici', text: 'GPS attivo per il turno', foreground: true }, survival: { stopOnTerminate: false, startOnBoot: true, restartOnKill: true, showsBackgroundLocationIndicator: true } }); tracker.locations.on(location => { void sendEvent('location', { latitude: location.latitude, longitude: location.longitude, accuracy: location.accuracy, recorded_at: location.time }); }); await tracker.tracking.start(); gpsActive = true; get('#location-state').textContent = 'GPS in background attivo'; } catch { get('#location-state').textContent = 'Autorizzazione GPS necessaria'; } syncCheckIn(); });
+checkIn.addEventListener('click', async () => { if (!presencePhoto) return; const eventId = await sendEvent('check_in', { signature: canvas.toDataURL('image/png') }); if (eventId !== null) await uploadPhoto(presencePhoto, eventId); render(); });
+get('#workflow').addEventListener('click', async event => { const type = (event.target as HTMLElement).dataset.event; if (!type || !workOrder) return; if (type === 'materials') { const ids = [...document.querySelectorAll<HTMLInputElement>('.material:checked')].map(item => Number(item.dataset.materialId)); await request(`/work-orders/${workOrder.id}/materials`, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ material_ids: ids }) }); workOrder.materials.forEach(material => material.checked = ids.includes(material.id)); render(); return; } if (['site_photo', 'progress_photo', 'physical_test', 'functional_test', 'test_photo'].includes(type)) { await sendPhotoEvent(type); return; } if (type === 'destination_set') { await sendEvent(type, { destination: prompt('Destinazione cliente') ?? '' }); } else if (type === 'paused' && workOrder.field_status === 'paused') { await sendEvent('resumed'); } else { await sendEvent(type); } render(); });
+get<HTMLFormElement>('#login-form').addEventListener('submit', async event => {
+  event.preventDefault();
+
+  try {
+    const response = await fetch(`${api}/auth/login`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+      body: JSON.stringify({
+        email: get<HTMLInputElement>('#email').value,
+        password: get<HTMLInputElement>('#password').value,
+        device_name: 'WiFire Tecnici',
+      }),
+    });
+
+    if (!response.ok) {
+      const error = await response.json().catch(() => null) as { message?: string } | null;
+      get('#connection').textContent = error?.message ?? 'Accesso non riuscito: verifica VPN e credenziali.';
+
+      return;
+    }
+
+    token = (await response.json() as { token: string }).token;
+    sessionStorage.setItem('wifire_mobile_token', token);
+
+    try {
+      await loadAssignedWorkOrder();
+      get('#connection').textContent = 'Accesso eseguito tramite VPN aziendale.';
+    } catch {
+      get('#connection').textContent = 'Accesso eseguito, ma work order non disponibili.';
+    }
+  } catch {
+    get('#connection').textContent = 'Server non raggiungibile: verifica Wi-Fi aziendale e indirizzo del proxy.';
+  }
+});
+window.addEventListener('resize', resizeCanvas); resizeCanvas(); if (token) void loadAssignedWorkOrder().catch(() => sessionStorage.removeItem('wifire_mobile_token'));

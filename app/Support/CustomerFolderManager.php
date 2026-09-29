@@ -115,7 +115,13 @@ class CustomerFolderManager
      */
     public function resolvePath(Customer $customer, array $segments, ?User $creator = null): CustomerFolderItem
     {
-        $parent = $this->rootFor($customer);
+        return $this->resolvePathFrom($customer, $this->rootFor($customer), $segments, $creator);
+    }
+
+    /** @param list<string> $segments */
+    public function resolvePathFrom(Customer $customer, CustomerFolderItem $parent, array $segments, ?User $creator = null): CustomerFolderItem
+    {
+        $this->assertValidParent($customer, $parent);
 
         foreach ($segments as $segment) {
             $normalizedName = $this->normalizedName($segment);

@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Services\WorkOrderFolderService;
 use Database\Factories\WorkOrderFactory;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
@@ -9,6 +10,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\HasOne;
 use Illuminate\Database\Eloquent\Relations\HasOneThrough;
+use Illuminate\Support\Facades\Storage;
 
 class WorkOrder extends Model
 {
@@ -107,6 +109,17 @@ class WorkOrder extends Model
         // Codice progressivo univoco e leggibile, derivato dall'id (mai riusato).
         static::created(function (WorkOrder $workOrder): void {
             $workOrder->forceFill(['code' => sprintf('WO-%s-%06d', now()->format('Y'), $workOrder->id)])->saveQuietly();
+            app(WorkOrderFolderService::class)->ensure($workOrder);
+        });
+
+        // Le FK eliminano le righe figlie, non i file su disco: senza questa
+        // pulizia le foto e i documenti dell'intervento resterebbero orfani.
+        static::deleting(function (WorkOrder $workOrder): void {
+            $paths = $workOrder->attachments()->whereNull('customer_folder_item_id')->pluck('path')->filter()->all();
+
+            if ($paths !== []) {
+                Storage::disk('local')->delete($paths);
+            }
         });
     }
 
@@ -128,6 +141,11 @@ class WorkOrder extends Model
     public function attachments(): HasMany
     {
         return $this->hasMany(WorkOrderAttachment::class);
+    }
+
+    public function folderItem(): HasOne
+    {
+        return $this->hasOne(CustomerFolderItem::class);
     }
 
     public function fieldEvents(): HasMany

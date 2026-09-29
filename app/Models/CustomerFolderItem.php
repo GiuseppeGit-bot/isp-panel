@@ -16,6 +16,7 @@ class CustomerFolderItem extends Model
 
     protected $fillable = [
         'customer_id', 'parent_id', 'type', 'name', 'normalized_name', 'active_name',
+        'work_order_id',
         'is_root', 'root_marker', 'disk_filename', 'mime_type', 'size_bytes',
         'original_extension', 'created_by', 'deleted_by',
     ];
@@ -28,6 +29,11 @@ class CustomerFolderItem extends Model
     public function customer(): BelongsTo
     {
         return $this->belongsTo(Customer::class);
+    }
+
+    public function workOrder(): BelongsTo
+    {
+        return $this->belongsTo(WorkOrder::class);
     }
 
     public function parent(): BelongsTo

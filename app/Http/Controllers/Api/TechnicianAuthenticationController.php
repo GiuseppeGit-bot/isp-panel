@@ -17,8 +17,6 @@ class TechnicianAuthenticationController extends Controller
         $data = $request->validate(['email' => ['required', 'email'], 'password' => ['required', 'string'], 'device_name' => ['required', 'string', 'max:120']]);
         $user = User::query()->where('email', $data['email'])->first();
         abort_unless($user !== null && Hash::check($data['password'], $user->password), 422, 'Credenziali non valide.');
-        abort_unless($user->can('work_orders.view'), 403, 'Account non abilitato ai work order.');
-
         $plainTextToken = Str::random(80);
         MobileAccessToken::query()->create(['user_id' => $user->id, 'token_hash' => hash('sha256', $plainTextToken), 'device_name' => $data['device_name'], 'last_used_at' => now(), 'expires_at' => now()->addDays(30)]);
 

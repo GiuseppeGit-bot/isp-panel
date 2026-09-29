@@ -11,14 +11,23 @@ return new class extends Migration
      */
     public function up(): void
     {
-        Schema::create('work_order_operation_materials', function (Blueprint $table) {
-            $table->id();
-            $table->foreignId('work_order_operation_template_id')->constrained()->cascadeOnDelete();
-            $table->string('name');
-            $table->string('quantity')->nullable();
-            $table->boolean('is_required')->default(true);
-            $table->unsignedInteger('position')->default(0);
-            $table->timestamps();
+        if (! Schema::hasTable('work_order_operation_materials')) {
+            Schema::create('work_order_operation_materials', function (Blueprint $table) {
+                $table->id();
+                $table->foreignId('work_order_operation_template_id');
+                $table->string('name');
+                $table->string('quantity')->nullable();
+                $table->boolean('is_required')->default(true);
+                $table->unsignedInteger('position')->default(0);
+                $table->timestamps();
+            });
+        }
+
+        Schema::table('work_order_operation_materials', function (Blueprint $table) {
+            $table->foreign('work_order_operation_template_id', 'wo_om_template_fk')
+                ->references('id')
+                ->on('work_order_operation_templates')
+                ->cascadeOnDelete();
         });
     }
 

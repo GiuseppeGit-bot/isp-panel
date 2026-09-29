@@ -5,7 +5,10 @@ const config: CapacitorConfig = {
   appName: 'WiFire Tecnici',
   webDir: 'dist',
   android: {
-    allowMixedContent: false,
+    allowMixedContent: true,
+  },
+  server: {
+    cleartext: true,
   },
   plugins: {
     Camera: {

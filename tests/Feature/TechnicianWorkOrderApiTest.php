@@ -7,11 +7,28 @@ use App\Models\WorkOrder;
 use App\Models\WorkOrderOperationMaterial;
 use App\Models\WorkOrderOperationTemplate;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\File;
 use Tests\TestCase;
 
 class TechnicianWorkOrderApiTest extends TestCase
 {
     use RefreshDatabase;
+
+    private string $driveRoot;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+        $this->driveRoot = sys_get_temp_dir().DIRECTORY_SEPARATOR.'wifire-technician-upload-'.uniqid();
+        config(['filesystems.customer_drive_root' => $this->driveRoot]);
+    }
+
+    protected function tearDown(): void
+    {
+        File::deleteDirectory($this->driveRoot);
+        parent::tearDown();
+    }
 
     public function test_technician_only_receives_assigned_work_orders(): void
     {
@@ -59,5 +76,21 @@ class TechnicianWorkOrderApiTest extends TestCase
         $this->actingAs($technician)->putJson("/api/technician/work-orders/{$workOrder->id}/materials", [
             'material_ids' => [$foreignMaterial->id],
         ])->assertUnprocessable();
+    }
+
+    public function test_technician_photo_is_archived_in_the_customer_work_order_folder(): void
+    {
+        $technician = User::factory()->create();
+        $workOrder = WorkOrder::factory()->create(['technician_id' => $technician->id]);
+        $event = $workOrder->fieldEvents()->create(['type' => 'site_photo', 'occurred_at' => now()]);
+
+        $this->actingAs($technician)->post(route('api.technician.attachments.store', $workOrder), [
+            'event_id' => $event->id,
+            'photo' => UploadedFile::fake()->create('cantiere.jpg', 10, 'image/jpeg'),
+        ])->assertCreated();
+
+        $attachment = $workOrder->attachments()->with('folderItem.parent')->firstOrFail();
+        $this->assertNotNull($attachment->customer_folder_item_id);
+        $this->assertSame('02 Cantiere', $attachment->folderItem->parent->name);
     }
 }

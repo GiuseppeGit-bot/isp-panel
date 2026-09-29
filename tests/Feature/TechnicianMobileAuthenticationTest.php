@@ -10,10 +10,9 @@ class TechnicianMobileAuthenticationTest extends TestCase
 {
     use RefreshDatabase;
 
-    public function test_authorized_technician_can_get_a_mobile_access_token(): void
+    public function test_technician_can_get_a_mobile_access_token_without_a_web_permission(): void
     {
         $technician = User::factory()->create(['password' => 'password']);
-        $technician->givePermissionTo('work_orders.view');
 
         $this->postJson('/api/technician/auth/login', [
             'email' => $technician->email,
