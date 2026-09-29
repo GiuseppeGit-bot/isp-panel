@@ -40,6 +40,7 @@ use App\Http\Controllers\ServiceControlController;
 use App\Http\Controllers\Settings\ContractSectionsController;
 use App\Http\Controllers\Settings\CustomerSitePositionsController;
 use App\Http\Controllers\Settings\DocumentPlaceholdersController;
+use App\Http\Controllers\Settings\WorkOrderOperationTemplateController;
 use App\Http\Controllers\SystemAlertWorkOrderController;
 use App\Http\Controllers\TicketsController;
 use App\Http\Controllers\WorkOrderActivityController;
@@ -67,6 +68,11 @@ Route::middleware(['auth', 'verified'])->group(function () {
     |--------------------------------------------------------------------------
     */
     Route::middleware('root')->group(function () {
+
+        Route::get('/settings/work-order-operation-templates', [WorkOrderOperationTemplateController::class, 'index'])
+            ->name('settings.work-order-operation-templates.index');
+        Route::post('/settings/work-order-operation-templates', [WorkOrderOperationTemplateController::class, 'store'])
+            ->name('settings.work-order-operation-templates.store');
 
         Route::get('/admin/users', [UsersController::class, 'index'])
             ->name('admin.users.index');

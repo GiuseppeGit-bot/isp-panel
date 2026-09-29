@@ -7,7 +7,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 class WorkOrderAttachment extends Model
 {
-    protected $fillable = ['work_order_id', 'work_order_note_id', 'uploaded_by_id', 'path', 'original_name', 'mime_type', 'size_bytes'];
+    protected $fillable = ['work_order_id', 'work_order_note_id', 'work_order_field_event_id', 'uploaded_by_id', 'path', 'original_name', 'mime_type', 'size_bytes'];
 
     public function workOrder(): BelongsTo
     {

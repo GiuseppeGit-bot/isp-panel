@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Middleware\AuthenticateMobileToken;
 use App\Http\Middleware\EnsureUserIsRoot;
 use App\Http\Middleware\VerifyDaneaSyncToken;
 use App\Http\Middleware\VerifyVoiceAiToken;
@@ -21,6 +22,7 @@ return Application::configure(basePath: dirname(__DIR__))
             'danea.token' => VerifyDaneaSyncToken::class,
             'voice.token' => VerifyVoiceAiToken::class,
             'root' => EnsureUserIsRoot::class,
+            'mobile.token' => AuthenticateMobileToken::class,
             'permission' => PermissionMiddleware::class,
         ]);
 

@@ -19,6 +19,7 @@ class WorkOrder extends Model
         'zammad_ticket_id',
         'zammad_ticket_number',
         'customer_site_id',
+        'work_order_operation_template_id',
         'title',
         'description',
         'scheduled_start',
@@ -28,6 +29,14 @@ class WorkOrder extends Model
         'technician_name',
         'technician_id',
         'assigned_by_id',
+        'field_status',
+        'destination',
+        'taken_over_at',
+        'departed_at',
+        'arrived_at',
+        'operation_started_at',
+        'paused_at',
+        'operation_closed_at',
     ];
 
     protected function casts(): array
@@ -35,6 +44,12 @@ class WorkOrder extends Model
         return [
             'scheduled_start' => 'datetime',
             'scheduled_end' => 'datetime',
+            'taken_over_at' => 'datetime',
+            'departed_at' => 'datetime',
+            'arrived_at' => 'datetime',
+            'operation_started_at' => 'datetime',
+            'paused_at' => 'datetime',
+            'operation_closed_at' => 'datetime',
         ];
     }
 
@@ -113,6 +128,21 @@ class WorkOrder extends Model
     public function attachments(): HasMany
     {
         return $this->hasMany(WorkOrderAttachment::class);
+    }
+
+    public function fieldEvents(): HasMany
+    {
+        return $this->hasMany(WorkOrderFieldEvent::class)->latest('occurred_at');
+    }
+
+    public function materialChecks(): HasMany
+    {
+        return $this->hasMany(WorkOrderMaterialCheck::class);
+    }
+
+    public function operationTemplate(): BelongsTo
+    {
+        return $this->belongsTo(WorkOrderOperationTemplate::class, 'work_order_operation_template_id');
     }
 
     /** Secondi lavorati: interventi chiusi più il timer eventualmente in corso. */

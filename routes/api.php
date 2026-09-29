@@ -1,6 +1,9 @@
 <?php
 
 use App\Http\Controllers\Api\DaneaSyncController;
+use App\Http\Controllers\Api\TechnicianAuthenticationController;
+use App\Http\Controllers\Api\TechnicianWorkOrderAttachmentController;
+use App\Http\Controllers\Api\TechnicianWorkOrderController;
 use App\Http\Controllers\Api\VoiceAssistantController;
 use Illuminate\Support\Facades\Route;
 
@@ -26,4 +29,15 @@ Route::middleware('voice.token')->prefix('voice')->group(function (): void {
         ->name('api.voice.connection-status');
     Route::post('/tickets', [VoiceAssistantController::class, 'storeTicket'])
         ->name('api.voice.tickets');
+});
+
+// API limitata all'app: il tecnico riceve esclusivamente gli ordini assegnati.
+Route::post('/technician/auth/login', [TechnicianAuthenticationController::class, 'login']);
+
+Route::middleware('mobile.token')->prefix('technician')->group(function (): void {
+    Route::get('/work-orders', [TechnicianWorkOrderController::class, 'index']);
+    Route::get('/work-orders/{workOrder}', [TechnicianWorkOrderController::class, 'show']);
+    Route::post('/work-orders/{workOrder}/events', [TechnicianWorkOrderController::class, 'storeEvent']);
+    Route::post('/work-orders/{workOrder}/attachments', [TechnicianWorkOrderAttachmentController::class, 'store']);
+    Route::put('/work-orders/{workOrder}/materials', [TechnicianWorkOrderController::class, 'updateMaterials']);
 });
