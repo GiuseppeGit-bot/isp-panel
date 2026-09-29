@@ -9,6 +9,7 @@ enum PlaceholderCategory: string
     case Offer = 'offer';
     case Network = 'network';
     case Document = 'document';
+    case Quote = 'quote';
 
     public function label(): string
     {
@@ -18,6 +19,7 @@ enum PlaceholderCategory: string
             self::Offer => 'Offerta/Tariffa',
             self::Network => 'Rete/PPPoE',
             self::Document => 'Documento',
+            self::Quote => 'Preventivo',
         };
     }
 }

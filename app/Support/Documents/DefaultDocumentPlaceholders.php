@@ -42,6 +42,9 @@ class DefaultDocumentPlaceholders
             ['key' => 'document.version', 'category' => PlaceholderCategory::Document, 'label' => 'Versione'],
             ['key' => 'document.date', 'category' => PlaceholderCategory::Document, 'label' => 'Data generazione'],
             ['key' => 'document.operator', 'category' => PlaceholderCategory::Document, 'label' => 'Operatore'],
+            ['key' => 'quote.setup_price', 'category' => PlaceholderCategory::Quote, 'label' => 'Contributo di attivazione (€)'],
+            ['key' => 'quote.valid_until', 'category' => PlaceholderCategory::Quote, 'label' => 'Valido fino al'],
+            ['key' => 'quote.notes', 'category' => PlaceholderCategory::Quote, 'label' => 'Note'],
         ];
     }
 
@@ -73,6 +76,28 @@ class DefaultDocumentPlaceholders
 <p>{{offer.name}} ({{offer.service_type}}) — {{offer.bandwidth_down_mbps}}/{{offer.bandwidth_up_mbps}} Mbps — € {{offer.monthly_price}} al mese</p>
 <h2>Parametri di rete</h2>
 <p>Connessione {{network.connection_type}} — utente {{network.pppoe_username}} — IP {{network.ip_address}}</p>
+<p>Operatore: {{document.operator}}</p>
+HTML,
+        ]);
+    }
+
+    public static function ensureDefaultQuoteTemplate(): void
+    {
+        DocumentTemplate::query()->firstOrCreate(['slug' => 'preventivo-connettivita'], [
+            'name' => 'Preventivo connettività',
+            'contract_type' => 'quote',
+            'body' => <<<'HTML'
+<h1>Preventivo n. {{document.number}}</h1>
+<p>Data: {{document.date}}</p>
+<h2>Cliente</h2>
+<p><strong>{{customer.name}}</strong><br>P.IVA {{customer.vat_number}}<br>{{customer.email}} — {{customer.phone}}</p>
+<h2>Sede di installazione</h2>
+<p>{{site.name}}<br>{{site.full_address}}</p>
+<h2>Offerta proposta</h2>
+<p>{{offer.name}} ({{offer.service_type}}) — {{offer.bandwidth_down_mbps}}/{{offer.bandwidth_up_mbps}} Mbps — € {{offer.monthly_price}} al mese</p>
+<p>Contributo di attivazione: € {{quote.setup_price}}</p>
+<p>Preventivo valido fino al: {{quote.valid_until}}</p>
+<p>{{quote.notes}}</p>
 <p>Operatore: {{document.operator}}</p>
 HTML,
         ]);

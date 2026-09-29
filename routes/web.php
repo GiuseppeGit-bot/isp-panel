@@ -33,6 +33,7 @@ use App\Http\Controllers\NetworkStatusController;
 use App\Http\Controllers\NocController;
 use App\Http\Controllers\NotificationsController;
 use App\Http\Controllers\ProfileController;
+use App\Http\Controllers\QuoteController;
 use App\Http\Controllers\ServiceControlController;
 use App\Http\Controllers\Settings\CustomerSitePositionsController;
 use App\Http\Controllers\SystemAlertWorkOrderController;
@@ -216,6 +217,11 @@ Route::middleware(['auth', 'verified'])->group(function () {
     Route::prefix('/clients/{customer}/sites/{site}/services/{assignment}/contracts')->name('contracts.')->scopeBindings()->group(function () {
         Route::get('/', [ContractController::class, 'index'])->middleware('permission:documents.view')->name('index');
         Route::post('/', [ContractController::class, 'store'])->middleware('permission:documents.create')->name('store');
+    });
+
+    Route::prefix('/clients/{customer}/quotes')->name('quotes.')->group(function () {
+        Route::get('/', [QuoteController::class, 'index'])->middleware('permission:documents.view')->name('index');
+        Route::post('/', [QuoteController::class, 'store'])->middleware('permission:documents.create')->name('store');
     });
 
     Route::prefix('/documents/{document}')->name('documents.')->scopeBindings()->group(function () {
