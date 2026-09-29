@@ -79,8 +79,4 @@
         </div>
     </div>
 
-    @can('alerts.view')
-        <x-system-alert-list :alerts="$openAlerts" />
-    @endcan
-
 @endsection
