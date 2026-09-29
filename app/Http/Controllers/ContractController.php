@@ -31,7 +31,7 @@ class ContractController extends Controller
             'site' => $site,
             'assignment' => $assignment,
             'documents' => Document::query()->where('site_assignment_id', $assignment->id)->where('type', 'contract')
-                ->with(['template', 'versions.generatedBy', 'versions.workOrder'])->get(),
+                ->with(['template', 'versions.generatedBy', 'versions.workOrder', 'versions.folderItem'])->get(),
             'templates' => DocumentTemplate::query()->where('is_active', true)->orderBy('name')->get(),
             'workOrders' => WorkOrder::query()->where('customer_site_id', $site->id)->latest()->limit(50)->get(),
         ]);

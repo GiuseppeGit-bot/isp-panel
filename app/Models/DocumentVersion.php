@@ -18,6 +18,7 @@ class DocumentVersion extends Model
         'version_number',
         'status',
         'path',
+        'customer_folder_item_id',
         'checksum',
         'size_bytes',
         'work_order_id',
@@ -42,6 +43,11 @@ class DocumentVersion extends Model
     public function document(): BelongsTo
     {
         return $this->belongsTo(Document::class);
+    }
+
+    public function folderItem(): BelongsTo
+    {
+        return $this->belongsTo(CustomerFolderItem::class, 'customer_folder_item_id');
     }
 
     public function workOrder(): BelongsTo

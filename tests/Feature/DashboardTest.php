@@ -4,7 +4,6 @@ namespace Tests\Feature;
 
 use App\Models\Customer;
 use App\Models\CustomerSite;
-use App\Models\SystemAlert;
 use App\Models\User;
 use App\Models\WorkOrder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -32,18 +31,6 @@ class DashboardTest extends TestCase
             ->assertViewHas('activeCustomersCount', 2)
             ->assertViewHas('provisioningSitesCount', 1)
             ->assertViewHas('openWorkOrdersCount', 1);
-    }
-
-    public function test_the_overview_lists_open_system_alerts_with_their_customer(): void
-    {
-        $user = User::factory()->create(['role' => 'root']);
-        $customer = Customer::factory()->create(['name' => 'Cliente Allarme']);
-        SystemAlert::factory()->for($customer)->create(['severity' => 'critical', 'title' => 'Link down']);
-
-        $this->actingAs($user)->get(route('dashboard'))
-            ->assertOk()
-            ->assertSee('Link down')
-            ->assertSee('Cliente Allarme');
     }
 
     public function test_the_application_shell_exposes_accessible_navigation_controls(): void

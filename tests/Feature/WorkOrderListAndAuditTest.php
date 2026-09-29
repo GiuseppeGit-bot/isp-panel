@@ -13,7 +13,9 @@ use App\Models\WorkOrderLog;
 use App\Services\Documents\ContractGeneratorService;
 use App\Support\Documents\ContractGenerationRequest;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Str;
 use Tests\TestCase;
 
 class WorkOrderListAndAuditTest extends TestCase
@@ -193,6 +195,10 @@ class WorkOrderListAndAuditTest extends TestCase
     public function test_the_detail_page_shows_the_history_status_actions_and_linked_contracts(): void
     {
         Storage::fake('local');
+        $driveRoot = sys_get_temp_dir().DIRECTORY_SEPARATOR.'wifire-workorder-contract-archive-'.Str::uuid();
+        config(['filesystems.customer_drive_root' => $driveRoot]);
+        $this->beforeApplicationDestroyed(fn () => File::deleteDirectory($driveRoot));
+
         $user = User::factory()->create(['role' => 'user', 'name' => 'Marta']);
         $user->givePermissionTo('work_orders.view', 'work_orders.move_status', 'work_orders.log', 'documents.view', 'documents.create');
         $site = CustomerSite::factory()->create();

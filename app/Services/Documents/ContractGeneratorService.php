@@ -8,6 +8,7 @@ use App\Models\Document;
 use App\Models\DocumentVersion;
 use App\Models\User;
 use App\Services\WorkOrderAuditLog;
+use App\Support\DocumentFolderArchiver;
 use App\Support\Documents\ContractGenerationRequest;
 use Barryvdh\DomPDF\Facade\Pdf;
 use Illuminate\Support\Facades\DB;
@@ -24,6 +25,7 @@ class ContractGeneratorService
         private PlaceholderContextBuilder $contextBuilder,
         private PlaceholderRenderer $renderer,
         private WorkOrderAuditLog $audit,
+        private DocumentFolderArchiver $folderArchiver,
     ) {}
 
     /**
@@ -102,6 +104,10 @@ class ContractGeneratorService
                 ]);
 
                 $document->update(['path' => $storedPath]);
+
+                // Ogni documento generato finisce anche nelle Cartelle del cliente, cosi da poterlo controllare dal suo profilo.
+                $folderItem = $this->folderArchiver->archive($version, $pdf);
+                $version->update(['customer_folder_item_id' => $folderItem->id]);
 
                 return $version;
             });

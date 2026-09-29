@@ -13,15 +13,37 @@ use App\Models\WorkOrder;
 use App\Services\Documents\ContractGeneratorService;
 use App\Services\Documents\MissingPlaceholderDataException;
 use App\Services\Documents\PlaceholderContextBuilder;
+use App\Support\CustomerDriveDisk;
 use App\Support\Documents\ContractGenerationRequest;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Str;
 use InvalidArgumentException;
 use Tests\TestCase;
 
 class ContractGeneratorServiceTest extends TestCase
 {
     use RefreshDatabase;
+
+    private string $driveRoot;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+
+        // Stesso pattern di MonitoringReportArchiverTest: il disco delle
+        // Cartelle è costruito con Storage::build() su un root assoluto da
+        // config, Storage::fake('local') non lo intercetta.
+        $this->driveRoot = sys_get_temp_dir().DIRECTORY_SEPARATOR.'wifire-contract-archive-'.Str::uuid();
+        config(['filesystems.customer_drive_root' => $this->driveRoot]);
+    }
+
+    protected function tearDown(): void
+    {
+        File::deleteDirectory($this->driveRoot);
+        parent::tearDown();
+    }
 
     private function assignment(): SiteAssignment
     {
@@ -56,6 +78,27 @@ class ContractGeneratorServiceTest extends TestCase
         $this->assertSame($template->id, $version->parameters['template_id']);
     }
 
+    public function test_it_also_archives_the_document_in_the_customer_folders(): void
+    {
+        Storage::fake('local');
+        $operator = User::factory()->create();
+        $assignment = $this->assignment();
+        $customer = $assignment->site->customer;
+
+        $version = app(ContractGeneratorService::class)->generate(new ContractGenerationRequest(DocumentTemplate::factory()->create(), $assignment, $operator));
+
+        $folderItem = $version->folderItem;
+        $this->assertNotNull($folderItem);
+        $this->assertSame('file', $folderItem->type);
+        $this->assertStringEndsWith('-v1.pdf', $folderItem->name);
+        $this->assertSame((string) now()->year, $folderItem->parent->name);
+        $this->assertSame('Contratti', $folderItem->parent->parent->name);
+        $this->assertSame('Documenti', $folderItem->parent->parent->parent->name);
+
+        $stored = app(CustomerDriveDisk::class)->forCustomer($customer)->get($folderItem->disk_filename);
+        $this->assertStringStartsWith('%PDF', $stored);
+    }
+
     public function test_regeneration_keeps_history_and_supersedes_previous_version(): void
     {
         Storage::fake('local');
@@ -70,6 +113,8 @@ class ContractGeneratorServiceTest extends TestCase
         $this->assertSame(DocumentVersionStatus::Superseded, $first->fresh()->status);
         Storage::disk('local')->assertExists($first->path);
         Storage::disk('local')->assertExists($second->path);
+        // Ogni versione resta come file separato nelle Cartelle, non sovrascritto.
+        $this->assertNotSame($first->folderItem->id, $second->folderItem->id);
     }
 
     public function test_voiding_keeps_file_and_history(): void

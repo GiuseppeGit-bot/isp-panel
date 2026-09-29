@@ -10,12 +10,30 @@ use App\Models\User;
 use App\Services\Documents\ContractGeneratorService;
 use App\Support\Documents\ContractGenerationRequest;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Str;
 use Tests\TestCase;
 
 class ContractControllerTest extends TestCase
 {
     use RefreshDatabase;
+
+    private string $driveRoot;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+
+        $this->driveRoot = sys_get_temp_dir().DIRECTORY_SEPARATOR.'wifire-contract-controller-archive-'.Str::uuid();
+        config(['filesystems.customer_drive_root' => $this->driveRoot]);
+    }
+
+    protected function tearDown(): void
+    {
+        File::deleteDirectory($this->driveRoot);
+        parent::tearDown();
+    }
 
     private function assignment(): SiteAssignment
     {
@@ -75,6 +93,7 @@ class ContractControllerTest extends TestCase
             ->assertRedirect(route('contracts.index', $this->url($assignment)));
 
         $version = DocumentVersion::query()->firstOrFail();
+        $this->actingAs($user)->get(route('contracts.index', $this->url($assignment)))->assertOk();
         $this->actingAs($user)->get(route('documents.versions.download', [$version->document, $version]))->assertOk();
         $this->actingAs($user)->post(route('documents.regenerate', $version->document))->assertRedirect();
         $this->assertDatabaseCount('document_versions', 2);

@@ -1,0 +1,53 @@
+<?php
+
+namespace App\Support;
+
+use App\Models\CustomerFolderItem;
+use App\Models\Document;
+use App\Models\DocumentVersion;
+use Illuminate\Support\Str;
+
+/**
+ * Stesso principio già stabilito per il Business Insight/monitoring report
+ * (vedi MonitoringReportArchiver): ogni documento generato (contratto,
+ * preventivo, ...) non resta solo nello storage interno di
+ * document_versions, ma finisce anche nelle Cartelle del cliente
+ * (Documenti/{Tipo}/{anno}), cosi da poterlo controllare dal profilo
+ * cliente come qualunque altro file archiviato.
+ */
+class DocumentFolderArchiver
+{
+    private const TYPE_LABELS = [
+        'contract' => 'Contratti',
+        'quote' => 'Preventivi',
+    ];
+
+    public function __construct(
+        private readonly CustomerFolderManager $folders,
+        private readonly CustomerDriveDisk $drive,
+    ) {}
+
+    public function archive(DocumentVersion $version, string $pdf): CustomerFolderItem
+    {
+        $document = $version->document;
+        $customer = $document->customer;
+        $year = (string) ($version->generated_at ?? now())->year;
+
+        $parent = $this->folders->resolvePath($customer, ['Documenti', $this->typeLabel($document->type), $year]);
+        $stored = $this->drive->putContents($customer, $pdf, 'pdf', 'application/pdf');
+
+        return $this->folders->putFile($customer, $parent, $this->filename($document, $version), $stored, $version->generatedBy);
+    }
+
+    public function filename(Document $document, DocumentVersion $version): string
+    {
+        $number = $version->parameters['document_number'] ?? ('DOC-'.$document->id);
+
+        return Str::slug($number).'-v'.$version->version_number.'.pdf';
+    }
+
+    private function typeLabel(string $type): string
+    {
+        return self::TYPE_LABELS[$type] ?? Str::ucfirst($type);
+    }
+}

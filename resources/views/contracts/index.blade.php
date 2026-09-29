@@ -38,6 +38,9 @@
                         <td>{{ $version->workOrder ? '#'.$version->workOrder->id : '—' }}</td>
                         <td class="flex gap-2 py-2">
                             <a href="{{ route('documents.versions.download', [$document, $version]) }}" class="text-brand-600">PDF</a>
+                            @if ($version->folderItem && \Illuminate\Support\Facades\Gate::allows('view', $version->folderItem))
+                                <a href="{{ route('customer-folders.show', [$customer, $version->folderItem->parent_id]) }}" class="text-ink-500">Cartella</a>
+                            @endif
                             @can('documents.void')
                                 @if ($version->status !== \App\Enums\DocumentVersionStatus::Voided)
                                     <form method="POST" action="{{ route('documents.versions.void', [$document, $version]) }}" class="flex gap-1">@csrf<input name="reason" required placeholder="Motivo" class="rounded border border-ink-200 px-2 py-1 text-xs"><button class="text-danger-600">Annulla</button></form>
