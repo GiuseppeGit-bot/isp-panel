@@ -7,13 +7,14 @@ use Illuminate\Database\Eloquent\Model;
 
 class DocumentPlaceholder extends Model
 {
-    protected $fillable = ['key', 'category', 'label', 'source', 'default_value', 'is_required', 'is_active'];
+    protected $fillable = ['key', 'category', 'label', 'source', 'default_value', 'is_required', 'is_manual', 'is_active'];
 
     protected function casts(): array
     {
         return [
             'category' => PlaceholderCategory::class,
             'is_required' => 'boolean',
+            'is_manual' => 'boolean',
             'is_active' => 'boolean',
         ];
     }

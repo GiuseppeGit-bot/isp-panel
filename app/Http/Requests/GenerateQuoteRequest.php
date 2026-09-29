@@ -23,10 +23,8 @@ class GenerateQuoteRequest extends FormRequest
         return [
             'customer_site_id' => ['required', Rule::exists('customer_sites', 'id')],
             'document_template_id' => ['required', Rule::exists('document_templates', 'id')->where('is_active', true)],
-            'service_plan_id' => ['required', Rule::exists('service_plans', 'id')->where('is_active', true)],
-            'setup_price' => ['nullable', 'numeric', 'min:0', 'max:999999'],
-            'valid_until' => ['nullable', 'date'],
-            'notes' => ['nullable', 'string', 'max:2000'],
+            'manual' => ['array'],
+            'manual.*' => ['nullable', 'string', 'max:2000'],
         ];
     }
 

@@ -11,17 +11,43 @@
     @can('documents.create')
         @if ($sites->isEmpty())
             <p class="mt-6 rounded-2xl border border-ink-100 bg-white p-5 text-sm text-ink-500">Nessuna sede per questo cliente: creane una prima di generare un preventivo.</p>
+        @elseif ($templates->isEmpty())
+            <p class="mt-6 rounded-2xl border border-ink-100 bg-white p-5 text-sm text-ink-500">Nessun template attivo: crealo da "Template documenti".</p>
         @else
-            <form method="POST" action="{{ route('quotes.store', $customer) }}" class="mt-6 grid gap-3 rounded-2xl border border-ink-100 bg-white p-5 shadow-sm md:grid-cols-3">
-                @csrf
-                <select name="customer_site_id" required class="rounded-xl border border-ink-200 p-2.5"><option value="">Sede</option>@foreach($sites as $site)<option value="{{ $site->id }}" @selected(old('customer_site_id') == $site->id)>{{ $site->name }}</option>@endforeach</select>
-                <select name="document_template_id" required class="rounded-xl border border-ink-200 p-2.5"><option value="">Template</option>@foreach($templates as $template)<option value="{{ $template->id }}" @selected(old('document_template_id') == $template->id)>{{ $template->name }}</option>@endforeach</select>
-                <select name="service_plan_id" required class="rounded-xl border border-ink-200 p-2.5"><option value="">Piano/offerta</option>@foreach($servicePlans as $plan)<option value="{{ $plan->id }}" @selected(old('service_plan_id') == $plan->id)>{{ $plan->name }} — {{ $plan->service_type }}</option>@endforeach</select>
-                <input name="setup_price" type="number" step="0.01" min="0" value="{{ old('setup_price') }}" placeholder="Contributo attivazione (€)" class="rounded-xl border border-ink-200 p-2.5">
-                <input name="valid_until" type="date" value="{{ old('valid_until') }}" placeholder="Valido fino al" class="rounded-xl border border-ink-200 p-2.5">
-                <input name="notes" value="{{ old('notes') }}" placeholder="Note" class="rounded-xl border border-ink-200 p-2.5">
-                <button class="rounded-xl bg-brand-600 px-4 py-2.5 text-sm font-semibold text-white md:col-span-3">Genera preventivo</button>
-            </form>
+            <div
+                x-data="{
+                    templateId: '{{ old('document_template_id', '') }}',
+                    fields: {{ $templateFields->toJson() }},
+                    get selectedFields() { return this.fields[this.templateId] ?? [] },
+                }"
+                class="mt-6 rounded-2xl border border-ink-100 bg-white p-5 shadow-sm"
+            >
+                <form method="POST" action="{{ route('quotes.store', $customer) }}" class="grid gap-3 md:grid-cols-3">
+                    @csrf
+                    <select name="customer_site_id" required class="rounded-xl border border-ink-200 p-2.5"><option value="">Sede</option>@foreach($sites as $site)<option value="{{ $site->id }}" @selected(old('customer_site_id') == $site->id)>{{ $site->name }}</option>@endforeach</select>
+                    <select name="document_template_id" required x-model="templateId" class="rounded-xl border border-ink-200 p-2.5 md:col-span-2">
+                        <option value="">Tipo di preventivo (template)</option>
+                        @foreach($templates as $template)
+                            <option value="{{ $template->id }}">{{ $template->name }}</option>
+                        @endforeach
+                    </select>
+
+                    <template x-if="templateId === ''">
+                        <p class="text-sm text-ink-400 md:col-span-3">Scegli un template per vedere i campi da compilare.</p>
+                    </template>
+
+                    <template x-for="field in selectedFields" :key="field.key">
+                        <input
+                            :name="'manual[' + field.key + ']'"
+                            :placeholder="field.label + (field.required ? ' *' : '')"
+                            :required="field.required"
+                            class="rounded-xl border border-ink-200 p-2.5"
+                        >
+                    </template>
+
+                    <button class="rounded-xl bg-brand-600 px-4 py-2.5 text-sm font-semibold text-white md:col-span-3">Genera preventivo</button>
+                </form>
+            </div>
         @endif
     @endcan
 
@@ -29,6 +55,9 @@
         @forelse ($documents as $document)
             <div class="rounded-2xl border border-ink-100 bg-white p-5 shadow-sm">
                 <h3 class="font-semibold text-ink-900">{{ $document->title }}</h3>
+                @if ($offerName = $document->versions->first()?->parameters['manual_values']['offer.name'] ?? null)
+                    <p class="text-sm text-ink-500">Offerta: {{ $offerName }}</p>
+                @endif
                 <table class="mt-4 w-full text-left text-sm">
                     <thead class="text-ink-500"><tr><th>Versione</th><th>Stato</th><th>Generato</th><th>Operatore</th><th></th></tr></thead>
                     <tbody>

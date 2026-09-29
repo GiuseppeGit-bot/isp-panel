@@ -93,7 +93,7 @@ class ContractGeneratorServiceTest extends TestCase
         $this->assertStringEndsWith('-v1.pdf', $folderItem->name);
         $this->assertSame((string) now()->year, $folderItem->parent->name);
         $this->assertSame('Contratti', $folderItem->parent->parent->name);
-        $this->assertSame('Documenti', $folderItem->parent->parent->parent->name);
+        $this->assertTrue($folderItem->parent->parent->parent->is_root);
 
         $stored = app(CustomerDriveDisk::class)->forCustomer($customer)->get($folderItem->disk_filename);
         $this->assertStringStartsWith('%PDF', $stored);

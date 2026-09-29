@@ -80,9 +80,7 @@ class QuoteGeneratorService
                     'parameters' => [
                         'template_id' => $request->template->id,
                         'template_checksum' => hash('sha256', $request->template->body),
-                        'service_plan_id' => $request->servicePlan->id,
-                        'setup_price' => $request->setupPrice,
-                        'valid_until' => $request->validUntil?->toDateString(),
+                        'manual_values' => $request->manualValues,
                         'document_number' => $context['document']['number'],
                     ],
                 ]);

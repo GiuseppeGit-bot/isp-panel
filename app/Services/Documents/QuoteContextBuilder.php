@@ -2,25 +2,29 @@
 
 namespace App\Services\Documents;
 
+use App\Models\DocumentPlaceholder;
 use App\Support\Documents\QuoteGenerationRequest;
+use Illuminate\Support\Arr;
 
 /**
  * Come PlaceholderContextBuilder, ma per un preventivo: non c'e' ancora un
- * servizio attivo (SiteAssignment), quindi l'offerta e i dati commerciali
- * vengono da un piano tariffario scelto a mano, non da un servizio esistente.
+ * servizio attivo (SiteAssignment). Cliente e sede vengono dedotti come al
+ * solito, il resto (offerta, prezzo, campi specifici della sottocategoria
+ * come "numero telecamere" o "interni VOIP") arriva a mano dall'operatore -
+ * ogni sottocategoria e' semplicemente un DocumentTemplate con il suo set
+ * di placeholder manual, non serve una tabella di tipi rigida.
  */
 class QuoteContextBuilder
 {
     /**
-     * @return array<string, array<string, mixed>>
+     * @return array<string, mixed>
      */
     public function build(QuoteGenerationRequest $request): array
     {
         $site = $request->site->loadMissing('customer');
         $customer = $site->customer;
-        $plan = $request->servicePlan;
 
-        return [
+        $context = [
             'customer' => [
                 'name' => $customer->name,
                 'vat_number' => $customer->vat_number,
@@ -35,18 +39,20 @@ class QuoteContextBuilder
                 'postal_code' => $site->postal_code,
                 'full_address' => $site->fullAddress(),
             ],
-            'offer' => [
-                'name' => $plan->name,
-                'service_type' => $plan->service_type,
-                'bandwidth_down_mbps' => $plan->bandwidth_down_mbps,
-                'bandwidth_up_mbps' => $plan->bandwidth_up_mbps,
-                'monthly_price' => number_format((float) $plan->monthly_price, 2, ',', '.'),
-            ],
-            'quote' => [
-                'setup_price' => $request->setupPrice !== null ? number_format($request->setupPrice, 2, ',', '.') : null,
-                'valid_until' => $request->validUntil?->format('d/m/Y'),
-                'notes' => $request->notes,
-            ],
         ];
+
+        // Solo i placeholder marcati "manual" possono essere popolati dal
+        // form: un utente non può iniettare un valore in customer.* o
+        // site.*, che restano sempre dedotti dai dati veri del cliente.
+        $manualKeys = DocumentPlaceholder::query()->where('is_manual', true)->where('is_active', true)->pluck('source', 'key');
+
+        foreach ($request->manualValues as $key => $value) {
+            $source = $manualKeys->get($key);
+            if ($source !== null && trim((string) $value) !== '') {
+                Arr::set($context, $source, trim((string) $value));
+            }
+        }
+
+        return $context;
     }
 }

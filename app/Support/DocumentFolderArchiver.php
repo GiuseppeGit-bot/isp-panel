@@ -12,8 +12,9 @@ use Illuminate\Support\Str;
  * (vedi MonitoringReportArchiver): ogni documento generato (contratto,
  * preventivo, ...) non resta solo nello storage interno di
  * document_versions, ma finisce anche nelle Cartelle del cliente
- * (Documenti/{Tipo}/{anno}), cosi da poterlo controllare dal profilo
- * cliente come qualunque altro file archiviato.
+ * ({Tipo}/{anno}, es. "Preventivi/2026" - stesso livello di "Report" in
+ * radice, richiesto esplicitamente il 29/09/2026), cosi da poterlo
+ * controllare dal profilo cliente come qualunque altro file archiviato.
  */
 class DocumentFolderArchiver
 {
@@ -33,7 +34,7 @@ class DocumentFolderArchiver
         $customer = $document->customer;
         $year = (string) ($version->generated_at ?? now())->year;
 
-        $parent = $this->folders->resolvePath($customer, ['Documenti', $this->typeLabel($document->type), $year]);
+        $parent = $this->folders->resolvePath($customer, [$this->typeLabel($document->type), $year]);
         $stored = $this->drive->putContents($customer, $pdf, 'pdf', 'application/pdf');
 
         return $this->folders->putFile($customer, $parent, $this->filename($document, $version), $stored, $version->generatedBy);
