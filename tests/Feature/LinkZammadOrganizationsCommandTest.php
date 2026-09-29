@@ -80,4 +80,28 @@ class LinkZammadOrganizationsCommandTest extends TestCase
 
         $this->assertNull($customer->fresh()->zammad_organization_id);
     }
+
+    public function test_a_manual_choice_wins_when_two_customers_point_to_the_same_organization(): void
+    {
+        $this->fakeZammad();
+        $chosen = Customer::factory()->create(['name' => 'Biocomp S.R.L.']);
+        $other = Customer::factory()->create(['name' => 'BIOCOMP SRL']);
+
+        $this->artisan("zammad:link-organizations --apply --map={$chosen->id}=1")->assertSuccessful();
+
+        $this->assertSame(1, $chosen->fresh()->zammad_organization_id);
+        $this->assertNull($other->fresh()->zammad_organization_id);
+    }
+
+    public function test_two_exact_customers_on_the_same_organization_are_both_left_unlinked(): void
+    {
+        $this->fakeZammad();
+        $first = Customer::factory()->create(['name' => 'Biocomp S.R.L.']);
+        $second = Customer::factory()->create(['name' => 'BIOCOMP SRL']);
+
+        $this->artisan('zammad:link-organizations --apply')->assertSuccessful();
+
+        $this->assertNull($first->fresh()->zammad_organization_id);
+        $this->assertNull($second->fresh()->zammad_organization_id);
+    }
 }

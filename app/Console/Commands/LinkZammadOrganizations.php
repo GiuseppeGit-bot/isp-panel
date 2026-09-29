@@ -87,14 +87,30 @@ class LinkZammadOrganizations extends Command
             }
         }
 
-        // Due clienti sulla stessa organizzazione: non si collega nessuno dei due.
+        // Due clienti sulla stessa organizzazione: se uno e stato scelto a
+        // mano vince quello, gli altri restano da decidere; senza una
+        // scelta manuale non si collega nessuno dei due.
         $duplicateTargets = array_keys(array_filter(array_count_values($usedOrganizationIds), fn (int $count): bool => $count > 1));
+        $manualTargets = array_column(array_filter($link, fn (array $row): bool => $row[3] === 'manuale'), 1);
 
-        foreach ($link as $customerId => [$customer, $organizationId, $organizationName]) {
-            if (in_array($organizationId, $duplicateTargets, true)) {
+        foreach ($link as $customerId => [$customer, $organizationId, $organizationName, $rule]) {
+            if (! in_array($organizationId, $duplicateTargets, true)) {
+                continue;
+            }
+
+            if ($rule === 'manuale' || ! in_array($organizationId, $manualTargets, true)) {
+                if ($rule === 'manuale') {
+                    continue;
+                }
+
                 $review[] = [$customer, "STESSA ORGANIZZAZIONE di un altro cliente ({$organizationName})", []];
                 unset($link[$customerId]);
+
+                continue;
             }
+
+            $review[] = [$customer, "ORGANIZZAZIONE GIA ASSEGNATA a mano a un altro cliente ({$organizationName})", []];
+            unset($link[$customerId]);
         }
 
         $this->line('COLLEGATI ('.count($link).')');
