@@ -67,7 +67,7 @@ class ZammadApiServiceTest extends TestCase
         $this->service()->syncOrganization($customer);
 
         Http::assertSent(function ($request) {
-            if ($request->method() !== 'POST') {
+            if ($request->method() !== 'POST' || ! str_ends_with($request->url(), '/organizations')) {
                 return false;
             }
 
@@ -102,7 +102,7 @@ class ZammadApiServiceTest extends TestCase
 
         $this->service()->syncOrganization($customer);
 
-        Http::assertSent(fn ($request) => $request->method() === 'POST' && $request['wi_sede_legale'] === $legal->fullAddress()
+        Http::assertSent(fn ($request) => $request->method() === 'POST' && str_ends_with($request->url(), '/organizations') && $request['wi_sede_legale'] === $legal->fullAddress()
             && $request['wi_sede_operativa'] === $operational->fullAddress());
     }
 
@@ -124,7 +124,7 @@ class ZammadApiServiceTest extends TestCase
 
         $this->service()->syncOrganization($customer);
 
-        Http::assertSent(fn ($request) => $request->method() === 'POST' && $request['wi_sede_legale'] === $legal->fullAddress()
+        Http::assertSent(fn ($request) => $request->method() === 'POST' && str_ends_with($request->url(), '/organizations') && $request['wi_sede_legale'] === $legal->fullAddress()
             && $request['wi_sede_operativa'] === $legal->fullAddress());
     }
 
@@ -192,6 +192,38 @@ class ZammadApiServiceTest extends TestCase
 
         Http::assertNotSent(fn ($request) => $request->method() === 'POST');
         $this->assertNull($customer->fresh()->zammad_organization_id);
+    }
+
+    public function test_creates_a_contact_user_together_with_a_new_organization(): void
+    {
+        config(['services.zammad.url' => 'https://wifire.zammad.example', 'services.zammad.token' => 'secret-token']);
+        $customer = Customer::factory()->create(['name' => 'Nuova Azienda', 'email' => 'info@nuova.example']);
+
+        Http::fake([
+            'https://wifire.zammad.example/api/v1/organizations?*' => Http::response([]),
+            'https://wifire.zammad.example/api/v1/organizations' => Http::response(['id' => 60, 'name' => 'Nuova Azienda'], 201),
+            'https://wifire.zammad.example/api/v1/users' => Http::response(['id' => 900], 201),
+        ]);
+
+        $this->service()->syncOrganization($customer);
+
+        Http::assertSent(fn ($request) => $request->url() === 'https://wifire.zammad.example/api/v1/users'
+            && $request['organization_id'] === 60
+            && $request['email'] === 'info@nuova.example'
+            && $request['firstname'] === 'Nuova Azienda'
+            && $request['roles'] === ['Customer']);
+    }
+
+    public function test_does_not_create_a_contact_when_only_linking_an_existing_organization(): void
+    {
+        config(['services.zammad.url' => 'https://wifire.zammad.example', 'services.zammad.token' => 'secret-token']);
+        $customer = Customer::factory()->create(['name' => 'Silan SRL', 'email' => 'info@silan.example']);
+
+        Http::fake(['https://wifire.zammad.example/api/v1/organizations?*' => Http::response([['id' => 7, 'name' => 'Silan s.r.l']])]);
+
+        $this->service()->syncOrganization($customer);
+
+        Http::assertNotSent(fn ($request) => str_contains($request->url(), '/users'));
     }
 
     public function test_never_throws_when_zammad_is_unreachable(): void

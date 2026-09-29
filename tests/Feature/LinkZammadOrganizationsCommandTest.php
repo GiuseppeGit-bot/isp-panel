@@ -122,7 +122,7 @@ class LinkZammadOrganizationsCommandTest extends TestCase
         $this->assertSame(1, $existing->fresh()->zammad_organization_id);
         $this->assertSame(50, $first->fresh()->zammad_organization_id);
         $this->assertSame(50, $second->fresh()->zammad_organization_id);
-        Http::assertSentCount(2);
+        Http::assertSent(fn ($request) => $request->method() === 'POST' && $request->url() === 'https://wifire.zammad.example/api/v1/organizations' && $request['name'] === 'Marco Prota');
     }
 
     public function test_sync_command_dry_run_sends_nothing(): void

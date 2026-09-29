@@ -116,6 +116,10 @@ class ZammadApiService
                 $this->organizationCache[] = $response;
             }
 
+            if (! $customer->zammad_organization_id && isset($response['id'])) {
+                $this->createContactFor($customer, (int) $response['id']);
+            }
+
             $customer->forceFill([
                 'zammad_organization_id' => $response['id'] ?? $customer->zammad_organization_id,
                 'zammad_synced_at' => now(),
@@ -126,6 +130,34 @@ class ZammadApiService
                 'exception' => $exception::class,
             ]);
         }
+    }
+
+    /**
+     * Su un'organizzazione appena creata non c'e nessun utente: senza,
+     * i ticket aperti dall'assistente vocale falliscono e a mano non si ha
+     * un contatto da scegliere. Si crea un contatto con il nome dell'azienda
+     * e l'email del cliente (anche da Danea). Se l'email manca o e gia usata
+     * da un altro utente Zammad non si fa nulla: mai spostare un utente
+     * esistente su un'altra organizzazione.
+     */
+    private function createContactFor(Customer $customer, int $organizationId): void
+    {
+        $profile = $customer->daneaProfile;
+        $email = $customer->email ?: $profile?->email;
+
+        if (blank($email)) {
+            return;
+        }
+
+        $this->createUser([
+            'firstname' => $customer->name,
+            'lastname' => '',
+            'email' => $email,
+            'phone' => $customer->phone ?: $profile?->phone ?: $profile?->mobile,
+            'address' => $customer->operationalSite()?->fullAddress(),
+            'organization_id' => $organizationId,
+            'roles' => ['Customer'],
+        ]);
     }
 
     /**
