@@ -12,8 +12,7 @@ use Illuminate\Support\Str;
 /**
  * Per ogni cliente già collegato a un'Organizzazione Zammad
  * (Customer::zammad_organization_id), crea un contatto cliente su Zammad
- * (nome = ragione sociale del cliente, non più "Segreteria" - richiesto
- * esplicitamente) con gli stessi dati dell'Organizzazione (indirizzo) ed
+ * (nome "Segreteria", cognome = ragione sociale del cliente) con gli stessi dati dell'Organizzazione (indirizzo) ed
  * email/telefono - se il cliente non li ha, si va a prendere quelli dal
  * profilo Danea importato (Customer::daneaProfile).
  *
@@ -58,6 +57,12 @@ class CreateZammadSecretaryContacts extends Command
                 continue;
             }
 
+            if ($zammad->organizationHasMembers((int) $customer->zammad_organization_id)) {
+                $skipped[] = "{$customer->name}: l'organizzazione ha già un utente su Zammad.";
+
+                continue;
+            }
+
             $phone = $customer->phone ?: $customer->daneaProfile?->phone ?: $customer->daneaProfile?->mobile;
             $address = $customer->operationalSite()?->fullAddress();
             $password = Str::password(20);
@@ -69,8 +74,8 @@ class CreateZammadSecretaryContacts extends Command
             }
 
             $result = $zammad->createUser([
-                'firstname' => $customer->name,
-                'lastname' => '',
+                'firstname' => 'Segreteria',
+                'lastname' => $customer->name,
                 'email' => $email,
                 'phone' => $phone,
                 'address' => $address,

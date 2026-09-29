@@ -210,7 +210,8 @@ class ZammadApiServiceTest extends TestCase
         Http::assertSent(fn ($request) => $request->url() === 'https://wifire.zammad.example/api/v1/users'
             && $request['organization_id'] === 60
             && $request['email'] === 'info@nuova.example'
-            && $request['firstname'] === 'Nuova Azienda'
+            && $request['firstname'] === 'Segreteria'
+            && $request['lastname'] === 'Nuova Azienda'
             && $request['roles'] === ['Customer']);
     }
 

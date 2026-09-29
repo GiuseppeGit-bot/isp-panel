@@ -135,8 +135,8 @@ class ZammadApiService
     /**
      * Su un'organizzazione appena creata non c'e nessun utente: senza,
      * i ticket aperti dall'assistente vocale falliscono e a mano non si ha
-     * un contatto da scegliere. Si crea un contatto con il nome dell'azienda
-     * e l'email del cliente (anche da Danea). Se l'email manca o e gia usata
+     * un contatto da scegliere. Si crea un contatto
+     * e l'email del cliente (anche da Danea): nome "Segreteria", cognome = ragione sociale. Se l'email manca o e gia usata
      * da un altro utente Zammad non si fa nulla: mai spostare un utente
      * esistente su un'altra organizzazione.
      */
@@ -150,8 +150,8 @@ class ZammadApiService
         }
 
         $this->createUser([
-            'firstname' => $customer->name,
-            'lastname' => '',
+            'firstname' => 'Segreteria',
+            'lastname' => $customer->name,
             'email' => $email,
             'phone' => $customer->phone ?: $profile?->phone ?: $profile?->mobile,
             'address' => $customer->operationalSite()?->fullAddress(),
@@ -242,6 +242,14 @@ class ZammadApiService
     public function organization(int $organizationId): ?array
     {
         return $this->call('get', "organizations/{$organizationId}", []);
+    }
+
+    /** Se l'elenco non e leggibile si considera "ha utenti": meglio non creare che duplicare. */
+    public function organizationHasMembers(int $organizationId): bool
+    {
+        $organization = $this->organization($organizationId);
+
+        return $organization === null || ($organization['member_ids'] ?? []) !== [];
     }
 
     /** @param  array<string, mixed>  $payload

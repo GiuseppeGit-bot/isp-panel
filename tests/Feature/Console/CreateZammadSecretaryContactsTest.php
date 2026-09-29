@@ -49,8 +49,8 @@ class CreateZammadSecretaryContactsTest extends TestCase
      * un altro).
      */
     /**
-     * Il nome del contatto è la ragione sociale del cliente ("De Vivo
-     * S.r.l."), non più "Segreteria" - cambiato su richiesta esplicita.
+     * Nome "Segreteria", cognome = ragione sociale del cliente ("De Vivo
+     * S.r.l."): cosi si vede in Zammad.
      */
     public function test_creates_a_contact_named_after_the_company_with_a_random_password_using_the_organization_address(): void
     {
@@ -59,14 +59,17 @@ class CreateZammadSecretaryContactsTest extends TestCase
         CustomerSite::factory()->for($customer)->create([
             'site_type' => 'operational', 'address' => 'Via Roma 1', 'postal_code' => '80100', 'city' => 'Napoli', 'province' => 'NA', 'country' => 'Italia',
         ]);
-        Http::fake(['https://zammad.example/api/v1/users' => Http::response(['id' => 9], 201)]);
+        Http::fake([
+            'https://zammad.example/api/v1/organizations/42' => Http::response(['id' => 42, 'member_ids' => []]),
+            'https://zammad.example/api/v1/users' => Http::response(['id' => 9], 201),
+        ]);
 
         $this->artisan('zammad:create-secretary-contacts')->assertSuccessful();
 
         Http::assertSent(function ($request) {
             return $request->url() === 'https://zammad.example/api/v1/users'
-                && $request['firstname'] === 'De Vivo S.r.l.'
-                && $request['lastname'] === ''
+                && $request['firstname'] === 'Segreteria'
+                && $request['lastname'] === 'De Vivo S.r.l.'
                 && $request['email'] === 'info@devivo.example'
                 && $request['phone'] === '0811234567'
                 && $request['address'] === 'Via Roma 1, 80100, Napoli, NA, Italia'
@@ -82,11 +85,14 @@ class CreateZammadSecretaryContactsTest extends TestCase
         $customer = Customer::factory()->create(['name' => 'Cliente Danea', 'email' => null, 'phone' => null]);
         $customer->forceFill(['zammad_organization_id' => 7])->saveQuietly();
         DaneaCustomerProfile::factory()->for($customer)->create(['email' => 'danea@example.test', 'phone' => '0912345678']);
-        Http::fake(['https://zammad.example/api/v1/users' => Http::response(['id' => 10], 201)]);
+        Http::fake([
+            'https://zammad.example/api/v1/organizations/7' => Http::response(['id' => 7, 'member_ids' => []]),
+            'https://zammad.example/api/v1/users' => Http::response(['id' => 10], 201),
+        ]);
 
         $this->artisan('zammad:create-secretary-contacts')->assertSuccessful();
 
-        Http::assertSent(fn ($request) => $request['email'] === 'danea@example.test' && $request['phone'] === '0912345678');
+        Http::assertSent(fn ($request) => $request->method() === 'POST' && $request['email'] === 'danea@example.test' && $request['phone'] === '0912345678');
     }
 
     public function test_skips_a_customer_with_no_email_anywhere(): void
@@ -104,8 +110,21 @@ class CreateZammadSecretaryContactsTest extends TestCase
         $customer = Customer::factory()->create(['email' => 'x@example.test']);
         $customer->forceFill(['zammad_organization_id' => 7])->saveQuietly();
 
+        Http::fake(['https://zammad.example/api/v1/organizations/7' => Http::response(['id' => 7, 'member_ids' => []])]);
+
         $this->artisan('zammad:create-secretary-contacts --dry-run')->assertSuccessful();
 
-        Http::assertNothingSent();
+        Http::assertNotSent(fn ($request) => $request->method() === 'POST');
+    }
+
+    public function test_skips_an_organization_that_already_has_a_user(): void
+    {
+        $customer = Customer::factory()->create(['email' => 'x@example.test']);
+        $customer->forceFill(['zammad_organization_id' => 7])->saveQuietly();
+        Http::fake(['https://zammad.example/api/v1/organizations/7' => Http::response(['id' => 7, 'member_ids' => [3]])]);
+
+        $this->artisan('zammad:create-secretary-contacts')->assertSuccessful();
+
+        Http::assertNotSent(fn ($request) => $request->method() === 'POST');
     }
 }
