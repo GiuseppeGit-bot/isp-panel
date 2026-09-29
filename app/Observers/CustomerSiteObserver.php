@@ -3,6 +3,7 @@
 namespace App\Observers;
 
 use App\Jobs\GeocodeCustomerSiteJob;
+use App\Jobs\SyncCustomerToZammadJob;
 use App\Models\CustomerSite;
 
 /**
@@ -22,6 +23,8 @@ class CustomerSiteObserver
      */
     public function created(CustomerSite $customerSite): void
     {
+        SyncCustomerToZammadJob::dispatch($customerSite->customer_id);
+
         if ($customerSite->hasCoordinates()) {
             return;
         }
@@ -38,8 +41,15 @@ class CustomerSiteObserver
         // rilanciare una geolocalizzazione ogni volta che si salva il form
         // per un motivo che non c'entra con la posizione (es. cambio nome).
         if (! $customerSite->wasChanged(self::ADDRESS_FIELDS)) {
+            if ($customerSite->wasChanged('site_type')) {
+                SyncCustomerToZammadJob::dispatch($customerSite->customer_id);
+            }
+
             return;
         }
+
+        // Le sedi (legale e operativa) finiscono anche sull'Organizzazione Zammad.
+        SyncCustomerToZammadJob::dispatch($customerSite->customer_id);
 
         // Una posizione impostata a mano non va mai toccata da qui.
         if ($customerSite->position_source === 'manual') {

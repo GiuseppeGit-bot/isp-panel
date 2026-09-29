@@ -223,6 +223,32 @@ class ZammadApiServiceTest extends TestCase
         $this->assertNull(ZammadApiService::firstValidEmail(null));
     }
 
+    public function test_updates_only_the_segreteria_contact_with_the_current_customer_data(): void
+    {
+        config(['services.zammad.url' => 'https://wifire.zammad.example', 'services.zammad.token' => 'secret-token']);
+        $customer = Customer::factory()->create(['name' => 'De Vivo S.r.l.', 'email' => 'nuova@devivo.example', 'phone' => '0819999999']);
+        $customer->forceFill(['zammad_organization_id' => 42])->saveQuietly();
+
+        Http::fake([
+            'https://wifire.zammad.example/api/v1/organizations/42' => Http::response(['id' => 42, 'member_ids' => [5, 6]]),
+            'https://wifire.zammad.example/api/v1/users/5' => Http::sequence()
+                ->push(['id' => 5, 'firstname' => 'Mario', 'lastname' => 'Rossi'])
+                ->push(['id' => 5], 200),
+            'https://wifire.zammad.example/api/v1/users/6' => Http::sequence()
+                ->push(['id' => 6, 'firstname' => 'Segreteria', 'lastname' => 'De Vivo'])
+                ->push(['id' => 6], 200),
+        ]);
+
+        $this->service()->syncSecretaryContact($customer);
+
+        Http::assertSent(fn ($request) => $request->method() === 'PUT'
+            && $request->url() === 'https://wifire.zammad.example/api/v1/users/6'
+            && $request['email'] === 'nuova@devivo.example'
+            && $request['phone'] === '0819999999'
+            && $request['lastname'] === 'De Vivo S.r.l.');
+        Http::assertNotSent(fn ($request) => $request->method() === 'PUT' && str_ends_with($request->url(), '/users/5'));
+    }
+
     public function test_does_not_create_a_contact_when_only_linking_an_existing_organization(): void
     {
         config(['services.zammad.url' => 'https://wifire.zammad.example', 'services.zammad.token' => 'secret-token']);

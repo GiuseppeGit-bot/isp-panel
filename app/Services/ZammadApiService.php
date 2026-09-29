@@ -142,22 +142,75 @@ class ZammadApiService
      */
     private function createContactFor(Customer $customer, int $organizationId): void
     {
+        $payload = $this->contactPayload($customer);
+
+        if ($payload === null) {
+            return;
+        }
+
+        $this->createUser($payload + ['organization_id' => $organizationId, 'roles' => ['Customer']]);
+    }
+
+    /**
+     * Tiene allineato il contatto "Segreteria" (creato da noi: nome
+     * "Segreteria") con i dati attuali del cliente. Si tocca solo un utente
+     * con quel nome dentro l'organizzazione del cliente: i contatti creati a
+     * mano o con altri nomi non vengono mai modificati.
+     */
+    public function syncSecretaryContact(Customer $customer): void
+    {
+        if (! $this->isConfigured() || ! $customer->zammad_organization_id) {
+            return;
+        }
+
+        $payload = $this->contactPayload($customer);
+
+        if ($payload === null) {
+            return;
+        }
+
+        try {
+            $organization = $this->organization((int) $customer->zammad_organization_id);
+
+            foreach (array_map('intval', $organization['member_ids'] ?? []) as $memberId) {
+                $user = $this->user($memberId);
+
+                if (is_array($user) && mb_strtolower(trim((string) ($user['firstname'] ?? ''))) === 'segreteria') {
+                    $this->call('put', "users/{$memberId}", $payload);
+
+                    return;
+                }
+            }
+        } catch (Throwable $exception) {
+            Log::warning('Aggiornamento del contatto Segreteria su Zammad fallito.', [
+                'customer_id' => $customer->id,
+                'exception' => $exception::class,
+            ]);
+        }
+    }
+
+    /**
+     * Dati del contatto "Segreteria": null se il cliente non ha nessuna
+     * email valida (senza email Zammad non crea l'utente).
+     *
+     * @return array<string, string>|null
+     */
+    private function contactPayload(Customer $customer): ?array
+    {
         $profile = $customer->daneaProfile;
         $email = self::firstValidEmail($customer->email) ?? self::firstValidEmail($profile?->email);
 
         if ($email === null) {
-            return;
+            return null;
         }
 
-        $this->createUser([
+        return array_filter([
             'firstname' => 'Segreteria',
             'lastname' => $customer->name,
             'email' => $email,
             'phone' => $customer->phone ?: $profile?->phone ?: $profile?->mobile,
             'address' => $customer->operationalSite()?->fullAddress(),
-            'organization_id' => $organizationId,
-            'roles' => ['Customer'],
-        ]);
+        ], fn ($value): bool => filled($value));
     }
 
     /**
