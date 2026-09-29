@@ -4,12 +4,54 @@ namespace App\Services\Documents;
 
 use App\Models\DocumentPlaceholder;
 use App\Support\Documents\HtmlSanitizer;
+use Illuminate\Support\Arr;
 
 class PlaceholderRenderer
 {
     private const TAG_PATTERN = '/\{\{\s*([a-z0-9_.]+)\s*\}\}/i';
 
-    public function __construct(private HtmlSanitizer $sanitizer) {}
+    public function __construct(private HtmlSanitizer $sanitizer, private SafeFormulaEvaluator $calculator) {}
+
+    /**
+     * Applica i placeholder "calcolati" (calc_formula) al contesto, come i
+     * ruoli Costo/Canone/Sconto/Totale del vecchio sistema: una formula
+     * aritmetica che referenzia altri placeholder per chiave. Una formula
+     * che non può essere calcolata (dati mancanti) viene semplicemente
+     * saltata - se il placeholder risultante è required, la mancanza verrà
+     * segnalata come sempre da render().
+     *
+     * @param  array<string, mixed>  $context
+     * @return array<string, mixed>
+     */
+    public function applyCalculations(array $context): array
+    {
+        $placeholders = DocumentPlaceholder::query()->where('is_active', true)->get();
+
+        $variables = [];
+        foreach ($placeholders as $placeholder) {
+            $value = data_get($context, $placeholder->source);
+            if (is_numeric($value)) {
+                $variables[$placeholder->key] = (float) str_replace(',', '.', (string) $value);
+            }
+        }
+
+        foreach ($placeholders as $placeholder) {
+            if ($placeholder->calc_formula === null || $placeholder->calc_formula === '') {
+                continue;
+            }
+
+            try {
+                $result = $this->calculator->evaluate($placeholder->calc_formula, $variables);
+            } catch (\InvalidArgumentException) {
+                continue;
+            }
+
+            $variables[$placeholder->key] = $result;
+            Arr::set($context, $placeholder->source, number_format($result, 2, ',', '.'));
+        }
+
+        return $context;
+    }
 
     /**
      * Chiavi dei tag `{{chiave}}` presenti nel template.

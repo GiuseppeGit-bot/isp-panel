@@ -104,6 +104,20 @@
                     'active' => request()->routeIs('document-templates.*'),
                     'permission' => 'documents.templates_manage',
                 ],
+                [
+                    'label' => 'Sezioni di Contratto',
+                    'icon' => 'document',
+                    'href' => route('settings.contract-sections.index'),
+                    'active' => request()->routeIs('settings.contract-sections.*'),
+                    'permission' => 'documents.templates_manage',
+                ],
+                [
+                    'label' => 'Documenti non associati',
+                    'icon' => 'document',
+                    'href' => route('documents.unassigned'),
+                    'active' => request()->routeIs('documents.unassigned', 'documents.upload*'),
+                    'permission' => 'documents.create',
+                ],
             ],
         ],
         [

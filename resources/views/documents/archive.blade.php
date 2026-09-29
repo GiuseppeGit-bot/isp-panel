@@ -3,8 +3,18 @@
 @section('title', 'Documenti')
 
 @section('content')
-    <h2 class="text-xl font-semibold text-ink-900">Documenti</h2>
-    <p class="text-sm text-ink-500">Archivio di tutti i documenti generati: contratti, preventivi, rapporti di intervento.</p>
+    <div class="flex flex-wrap items-center justify-between gap-3">
+        <div>
+            <h2 class="text-xl font-semibold text-ink-900">Documenti</h2>
+            <p class="text-sm text-ink-500">Archivio di tutti i documenti generati: contratti, preventivi, ordini, schemi, rapporti di intervento.</p>
+        </div>
+        <div class="flex gap-2">
+            @if ($unassignedCount > 0)
+                <a href="{{ route('documents.unassigned') }}" class="rounded-xl border border-warning-200 bg-warning-50 px-3.5 py-2 text-sm font-medium text-warning-700">{{ $unassignedCount }} non associati</a>
+            @endif
+            <a href="{{ route('documents.upload.create') }}" class="rounded-xl bg-brand-600 px-4 py-2.5 text-sm font-semibold text-white">Carica documento</a>
+        </div>
+    </div>
 
     <div class="mt-6 grid grid-cols-2 gap-4 sm:grid-cols-4">
         <div class="rounded-2xl border border-ink-100 bg-white p-4 shadow-sm">

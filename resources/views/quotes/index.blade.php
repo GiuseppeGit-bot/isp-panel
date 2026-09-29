@@ -25,7 +25,11 @@
                 <form method="POST" action="{{ route('quotes.store', $customer) }}" class="grid gap-3 md:grid-cols-3">
                     @csrf
                     <select name="customer_site_id" required class="rounded-xl border border-ink-200 p-2.5"><option value="">Sede</option>@foreach($sites as $site)<option value="{{ $site->id }}" @selected(old('customer_site_id') == $site->id)>{{ $site->name }}</option>@endforeach</select>
-                    <select name="document_template_id" required x-model="templateId" class="rounded-xl border border-ink-200 p-2.5 md:col-span-2">
+                    <select name="document_type" class="rounded-xl border border-ink-200 p-2.5">
+                        <option value="quote">Preventivo</option>
+                        <option value="purchase_order">Ordine di acquisto</option>
+                    </select>
+                    <select name="document_template_id" required x-model="templateId" class="rounded-xl border border-ink-200 p-2.5">
                         <option value="">Tipo di preventivo (template)</option>
                         @foreach($templates as $template)
                             <option value="{{ $template->id }}">{{ $template->name }}</option>
@@ -54,7 +58,10 @@
     <div class="mt-6 space-y-4">
         @forelse ($documents as $document)
             <div class="rounded-2xl border border-ink-100 bg-white p-5 shadow-sm">
-                <h3 class="font-semibold text-ink-900">{{ $document->title }}</h3>
+                <h3 class="font-semibold text-ink-900">
+                    {{ $document->title }}
+                    <span class="wf-badge bg-ink-100 text-ink-600">{{ $document->type === 'purchase_order' ? 'Ordine di acquisto' : 'Preventivo' }}</span>
+                </h3>
                 @if ($offerName = $document->versions->first()?->parameters['manual_values']['offer.name'] ?? null)
                     <p class="text-sm text-ink-500">Offerta: {{ $offerName }}</p>
                 @endif
@@ -67,16 +74,28 @@
                             <td>{{ $version->status->label() }}@if($version->void_reason) — {{ $version->void_reason }}@endif</td>
                             <td>{{ $version->generated_at->format('d/m/Y H:i') }}</td>
                             <td>{{ $version->generatedBy?->name }}</td>
-                            <td class="flex gap-2 py-2">
+                            <td class="py-2">
+                              <div class="flex flex-wrap items-center gap-2">
                                 <a href="{{ route('documents.versions.download', [$document, $version]) }}" class="text-brand-600">PDF</a>
                                 @if ($version->folderItem && \Illuminate\Support\Facades\Gate::allows('view', $version->folderItem))
                                     <a href="{{ route('customer-folders.show', [$customer, $version->folderItem->parent_id]) }}" class="text-ink-500">Cartella</a>
                                 @endif
+                                @can('documents.create')
+                                    <div x-data="{ emailing: false }">
+                                        <button type="button" @click="emailing = !emailing" class="text-ink-500">Email</button>
+                                        <form x-show="emailing" x-cloak method="POST" action="{{ route('documents.versions.email', [$document, $version]) }}" class="mt-1 flex gap-1">
+                                            @csrf
+                                            <input name="to" type="email" required value="{{ $customer->email }}" class="rounded border border-ink-200 px-2 py-1 text-xs">
+                                            <button class="text-xs text-brand-600">Invia</button>
+                                        </form>
+                                    </div>
+                                @endcan
                                 @can('documents.void')
                                     @if ($version->status !== \App\Enums\DocumentVersionStatus::Voided)
                                         <form method="POST" action="{{ route('documents.versions.void', [$document, $version]) }}" class="flex gap-1">@csrf<input name="reason" required placeholder="Motivo" class="rounded border border-ink-200 px-2 py-1 text-xs"><button class="text-danger-600">Annulla</button></form>
                                     @endif
                                 @endcan
+                              </div>
                             </td>
                         </tr>
                     @endforeach

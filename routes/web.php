@@ -18,6 +18,7 @@ use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\DiagnosticsController;
 use App\Http\Controllers\DocumentsController;
 use App\Http\Controllers\DocumentTemplateController;
+use App\Http\Controllers\DocumentUploadController;
 use App\Http\Controllers\FreeRadiusSettingsController;
 use App\Http\Controllers\InfrastructureLinkController;
 use App\Http\Controllers\InfrastructureNodeController;
@@ -36,6 +37,7 @@ use App\Http\Controllers\NotificationsController;
 use App\Http\Controllers\ProfileController;
 use App\Http\Controllers\QuoteController;
 use App\Http\Controllers\ServiceControlController;
+use App\Http\Controllers\Settings\ContractSectionsController;
 use App\Http\Controllers\Settings\CustomerSitePositionsController;
 use App\Http\Controllers\SystemAlertWorkOrderController;
 use App\Http\Controllers\TicketsController;
@@ -226,17 +228,29 @@ Route::middleware(['auth', 'verified'])->group(function () {
     });
 
     Route::get('/documents', [DocumentsController::class, 'index'])->middleware('permission:documents.view')->name('documents.index');
+    Route::get('/documents/upload', [DocumentUploadController::class, 'create'])->middleware('permission:documents.create')->name('documents.upload.create');
+    Route::post('/documents/upload', [DocumentUploadController::class, 'store'])->middleware('permission:documents.create')->name('documents.upload.store');
+    Route::get('/documents/unassigned', [DocumentUploadController::class, 'unassigned'])->middleware('permission:documents.create')->name('documents.unassigned');
+    Route::post('/documents/{document}/associate', [DocumentUploadController::class, 'associate'])->middleware('permission:documents.create')->name('documents.associate');
 
     Route::prefix('/documents/{document}')->name('documents.')->scopeBindings()->group(function () {
         Route::post('/regenerate', [ContractController::class, 'regenerate'])->middleware('permission:documents.create')->name('regenerate');
         Route::get('/versions/{version}/download', [ContractController::class, 'download'])->middleware('permission:documents.view')->name('versions.download');
         Route::post('/versions/{version}/void', [ContractController::class, 'void'])->middleware('permission:documents.void')->name('versions.void');
+        Route::post('/versions/{version}/email', [ContractController::class, 'email'])->middleware('permission:documents.create')->name('versions.email');
     });
 
     Route::prefix('/document-templates')->name('document-templates.')->middleware('permission:documents.templates_manage')->group(function () {
         Route::get('/', [DocumentTemplateController::class, 'index'])->name('index');
         Route::post('/', [DocumentTemplateController::class, 'store'])->name('store');
         Route::put('/{template}', [DocumentTemplateController::class, 'update'])->name('update');
+    });
+
+    Route::prefix('/settings/contract-sections')->name('settings.contract-sections.')->middleware('permission:documents.templates_manage')->group(function () {
+        Route::get('/', [ContractSectionsController::class, 'index'])->name('index');
+        Route::post('/', [ContractSectionsController::class, 'store'])->name('store');
+        Route::put('/{section}', [ContractSectionsController::class, 'update'])->name('update');
+        Route::delete('/{section}', [ContractSectionsController::class, 'destroy'])->name('destroy');
     });
 
     Route::post('/work-orders', [WorkOrdersController::class, 'store'])

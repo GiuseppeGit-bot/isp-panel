@@ -2,6 +2,7 @@
 
 namespace App\Support\Documents;
 
+use App\Models\Document;
 use App\Models\DocumentTemplate;
 use App\Models\SiteAssignment;
 use App\Models\User;
@@ -14,5 +15,6 @@ final readonly class ContractGenerationRequest
         public SiteAssignment $assignment,
         public User $operator,
         public ?WorkOrder $workOrder = null,
+        public ?Document $sourceQuote = null,
     ) {}
 }

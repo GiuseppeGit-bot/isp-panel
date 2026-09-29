@@ -20,14 +20,14 @@ class QuoteController extends Controller
 {
     public function index(Customer $customer, PlaceholderRenderer $renderer): View
     {
-        $templates = DocumentTemplate::query()->where('is_active', true)->orderBy('name')->get();
+        $templates = DocumentTemplate::query()->where('is_active', true)->with('sections')->orderBy('name')->get();
         $manualPlaceholders = DocumentPlaceholder::query()->where('is_manual', true)->where('is_active', true)->get();
 
         // Per ogni template, solo i placeholder manual che il template usa
-        // davvero: il form di generazione mostra esattamente i campi di
-        // quella sottocategoria, non l'intero catalogo.
+        // davvero (corpo + sezioni composte): il form di generazione mostra
+        // esattamente i campi di quella sottocategoria, non l'intero catalogo.
         $templateFields = $templates->mapWithKeys(function (DocumentTemplate $template) use ($renderer, $manualPlaceholders) {
-            $tags = $renderer->tagsIn($template->body);
+            $tags = $renderer->tagsIn($template->fullBody());
             $fields = $manualPlaceholders->whereIn('key', $tags)->map(fn (DocumentPlaceholder $p) => [
                 'key' => $p->key,
                 'label' => $p->label,
@@ -39,7 +39,7 @@ class QuoteController extends Controller
 
         return view('quotes.index', [
             'customer' => $customer,
-            'documents' => Document::query()->where('customer_id', $customer->id)->where('type', 'quote')
+            'documents' => Document::query()->where('customer_id', $customer->id)->whereIn('type', ['quote', 'purchase_order'])
                 ->with(['template', 'versions.generatedBy', 'versions.folderItem'])
                 ->latest()->get(),
             'templates' => $templates,
@@ -56,12 +56,13 @@ class QuoteController extends Controller
                 CustomerSite::query()->findOrFail($request->integer('customer_site_id')),
                 $request->user(),
                 (array) $request->input('manual', []),
+                $request->string('document_type', 'quote')->toString(),
             ));
         } catch (MissingPlaceholderDataException|InvalidArgumentException $e) {
             return back()->withErrors(['quote' => $e->getMessage()])->withInput();
         }
 
         return redirect()->route('quotes.index', $customer)
-            ->with('status', "Preventivo generato ({$version->document->title}).");
+            ->with('status', "Documento generato ({$version->document->title}).");
     }
 }

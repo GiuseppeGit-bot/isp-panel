@@ -14,7 +14,7 @@ class Document extends Model
     /** @use HasFactory<DocumentFactory> */
     use HasFactory;
 
-    protected $fillable = ['customer_id', 'document_template_id', 'site_assignment_id', 'title', 'type', 'path', 'archived_at'];
+    protected $fillable = ['customer_id', 'customer_site_id', 'document_template_id', 'source_document_id', 'site_assignment_id', 'title', 'type', 'path', 'archived_at'];
 
     protected function casts(): array
     {
@@ -34,6 +34,26 @@ class Document extends Model
     public function siteAssignment(): BelongsTo
     {
         return $this->belongsTo(SiteAssignment::class);
+    }
+
+    public function customerSite(): BelongsTo
+    {
+        return $this->belongsTo(CustomerSite::class);
+    }
+
+    /**
+     * Il documento da cui questo è nato (es. il preventivo di partenza di un
+     * contratto) - stesso principio dei "document_source_links" del vecchio
+     * sistema, semplificato a un singolo riferimento diretto.
+     */
+    public function sourceDocument(): BelongsTo
+    {
+        return $this->belongsTo(self::class, 'source_document_id');
+    }
+
+    public function generatedDocuments(): HasMany
+    {
+        return $this->hasMany(self::class, 'source_document_id');
     }
 
     public function interventionReport(): HasOne

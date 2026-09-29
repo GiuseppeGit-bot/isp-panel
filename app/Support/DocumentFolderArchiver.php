@@ -21,6 +21,11 @@ class DocumentFolderArchiver
     private const TYPE_LABELS = [
         'contract' => 'Contratti',
         'quote' => 'Preventivi',
+        'purchase_order' => 'Ordini di acquisto',
+        'network_diagram' => 'Schemi funzionali',
+        'invoice' => 'Fatture',
+        'intervention_report' => 'Rapporti intervento',
+        'other' => 'Altri documenti',
     ];
 
     public function __construct(
@@ -28,23 +33,23 @@ class DocumentFolderArchiver
         private readonly CustomerDriveDisk $drive,
     ) {}
 
-    public function archive(DocumentVersion $version, string $pdf): CustomerFolderItem
+    public function archive(DocumentVersion $version, string $contents, string $extension = 'pdf', string $mimeType = 'application/pdf'): CustomerFolderItem
     {
         $document = $version->document;
         $customer = $document->customer;
         $year = (string) ($version->generated_at ?? now())->year;
 
         $parent = $this->folders->resolvePath($customer, [$this->typeLabel($document->type), $year]);
-        $stored = $this->drive->putContents($customer, $pdf, 'pdf', 'application/pdf');
+        $stored = $this->drive->putContents($customer, $contents, $extension, $mimeType);
 
-        return $this->folders->putFile($customer, $parent, $this->filename($document, $version), $stored, $version->generatedBy);
+        return $this->folders->putFile($customer, $parent, $this->filename($document, $version, $extension), $stored, $version->generatedBy);
     }
 
-    public function filename(Document $document, DocumentVersion $version): string
+    public function filename(Document $document, DocumentVersion $version, string $extension = 'pdf'): string
     {
         $number = $version->parameters['document_number'] ?? ('DOC-'.$document->id);
 
-        return Str::slug($number).'-v'.$version->version_number.'.pdf';
+        return Str::slug($number).'-v'.$version->version_number.'.'.$extension;
     }
 
     private function typeLabel(string $type): string

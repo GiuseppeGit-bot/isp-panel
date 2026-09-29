@@ -2,8 +2,10 @@
 
 namespace App\Http\Controllers;
 
+use App\Http\Requests\EmailDocumentVersionRequest;
 use App\Http\Requests\GenerateContractRequest;
 use App\Http\Requests\VoidDocumentVersionRequest;
+use App\Mail\DocumentVersionMail;
 use App\Models\Customer;
 use App\Models\CustomerSite;
 use App\Models\Document;
@@ -15,6 +17,7 @@ use App\Services\Documents\ContractGeneratorService;
 use App\Services\Documents\MissingPlaceholderDataException;
 use App\Support\Documents\ContractGenerationRequest;
 use Illuminate\Http\RedirectResponse;
+use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\View\View;
 use InvalidArgumentException;
@@ -31,9 +34,10 @@ class ContractController extends Controller
             'site' => $site,
             'assignment' => $assignment,
             'documents' => Document::query()->where('site_assignment_id', $assignment->id)->where('type', 'contract')
-                ->with(['template', 'versions.generatedBy', 'versions.workOrder', 'versions.folderItem'])->get(),
+                ->with(['template', 'versions.generatedBy', 'versions.workOrder', 'versions.folderItem', 'sourceDocument'])->get(),
             'templates' => DocumentTemplate::query()->where('is_active', true)->orderBy('name')->get(),
             'workOrders' => WorkOrder::query()->where('customer_site_id', $site->id)->latest()->limit(50)->get(),
+            'sourceQuotes' => Document::query()->where('customer_id', $customer->id)->where('type', 'quote')->latest()->limit(50)->get(),
         ]);
     }
 
@@ -48,6 +52,7 @@ class ContractController extends Controller
                 $assignment,
                 $request->user(),
                 $request->filled('work_order_id') ? WorkOrder::query()->findOrFail($request->integer('work_order_id')) : null,
+                $request->filled('source_document_id') ? Document::query()->findOrFail($request->integer('source_document_id')) : null,
             ),
             $customer, $site, $assignment,
         );
@@ -75,7 +80,16 @@ class ContractController extends Controller
     {
         abort_unless(Storage::disk('local')->exists($version->path), 404);
 
-        return Storage::disk('local')->download($version->path, sprintf('contratto-%d-v%d.pdf', $document->id, $version->version_number));
+        return Storage::disk('local')->download($version->path, sprintf('%s-%d-v%d.pdf', $document->type, $document->id, $version->version_number));
+    }
+
+    public function email(EmailDocumentVersionRequest $request, Document $document, DocumentVersion $version): RedirectResponse
+    {
+        abort_unless(Storage::disk('local')->exists($version->path), 404);
+
+        Mail::to($request->string('to')->toString())->send(new DocumentVersionMail($version, $request->string('note')->toString() ?: null));
+
+        return back()->with('status', "Documento inviato a {$request->input('to')}.");
     }
 
     public function void(VoidDocumentVersionRequest $request, Document $document, DocumentVersion $version, ContractGeneratorService $generator): RedirectResponse

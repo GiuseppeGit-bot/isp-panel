@@ -50,7 +50,11 @@ class ContractGeneratorService
         if ($request->workOrder !== null && $request->workOrder->customer_site_id !== $site->id) {
             throw new InvalidArgumentException('L\'ordine di lavoro non appartiene alla sede del servizio.');
         }
+        if ($request->sourceQuote !== null && $request->sourceQuote->customer_id !== $customer->id) {
+            throw new InvalidArgumentException('Il preventivo di origine non appartiene a questo cliente.');
+        }
 
+        $request->template->loadMissing('sections');
         $context = $this->contextBuilder->build($assignment);
 
         $storedPath = null;
@@ -62,7 +66,12 @@ class ContractGeneratorService
                     'document_template_id' => $request->template->id,
                     'site_assignment_id' => $assignment->id,
                     'type' => 'contract',
-                ], ['title' => $request->template->name.' - '.$assignment->site->name, 'path' => '']);
+                ], [
+                    'title' => $request->template->name.' - '.$assignment->site->name,
+                    'path' => '',
+                    'customer_site_id' => $assignment->customer_site_id,
+                    'source_document_id' => $request->sourceQuote?->id,
+                ]);
 
                 // Il lock sulla riga serializza le generazioni concorrenti: niente numeri di versione duplicati.
                 $document = Document::query()->lockForUpdate()->findOrFail($document->id);
@@ -76,7 +85,9 @@ class ContractGeneratorService
                     'operator' => $request->operator->name,
                 ];
 
-                $html = $this->renderer->render($request->template->body, $context);
+                $fullBody = $request->template->fullBody();
+                $context = $this->renderer->applyCalculations($context);
+                $html = $this->renderer->render($fullBody, $context);
                 $pdf = $this->renderPdf($html);
 
                 $storedPath = sprintf('contracts/%d/%d-v%d-%s.pdf', $document->customer_id, $document->id, $versionNumber, Str::random(8));
@@ -96,9 +107,10 @@ class ContractGeneratorService
                     'generated_at' => $generatedAt,
                     'parameters' => [
                         'template_id' => $request->template->id,
-                        'template_checksum' => hash('sha256', $request->template->body),
+                        'template_checksum' => hash('sha256', $fullBody),
                         'site_assignment_id' => $assignment->id,
                         'work_order_id' => $request->workOrder?->id,
+                        'source_document_id' => $request->sourceQuote?->id,
                         'document_number' => $context['document']['number'],
                     ],
                 ]);

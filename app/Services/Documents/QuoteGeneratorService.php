@@ -41,29 +41,37 @@ class QuoteGeneratorService
         if ($request->site->customer === null) {
             throw new InvalidArgumentException('La sede non è collegata a un cliente.');
         }
+        if (! in_array($request->documentType, ['quote', 'purchase_order'], true)) {
+            throw new InvalidArgumentException('Tipo di documento non valido.');
+        }
 
+        $request->template->loadMissing('sections');
         $context = $this->contextBuilder->build($request);
         $storedPath = null;
+        $numberPrefix = $request->documentType === 'purchase_order' ? 'ORD' : 'PRV';
 
         try {
-            $version = DB::transaction(function () use ($request, $context, &$storedPath): DocumentVersion {
+            $version = DB::transaction(function () use ($request, $context, $numberPrefix, &$storedPath): DocumentVersion {
                 $document = Document::query()->create([
                     'customer_id' => $request->site->customer_id,
+                    'customer_site_id' => $request->site->id,
                     'document_template_id' => $request->template->id,
-                    'type' => 'quote',
+                    'type' => $request->documentType,
                     'title' => $request->template->name.' - '.$request->site->name,
                     'path' => '',
                 ]);
 
                 $generatedAt = now();
                 $context['document'] = [
-                    'number' => sprintf('PRV-%s-%06d', $generatedAt->format('Y'), $document->id),
+                    'number' => sprintf('%s-%s-%06d', $numberPrefix, $generatedAt->format('Y'), $document->id),
                     'version' => 1,
                     'date' => $generatedAt->format('d/m/Y'),
                     'operator' => $request->operator->name,
                 ];
 
-                $html = $this->renderer->render($request->template->body, $context);
+                $fullBody = $request->template->fullBody();
+                $context = $this->renderer->applyCalculations($context);
+                $html = $this->renderer->render($fullBody, $context);
                 $pdf = $this->renderPdf($html);
 
                 $storedPath = sprintf('quotes/%d/%d-v1-%s.pdf', $document->customer_id, $document->id, Str::random(8));
@@ -79,7 +87,7 @@ class QuoteGeneratorService
                     'generated_at' => $generatedAt,
                     'parameters' => [
                         'template_id' => $request->template->id,
-                        'template_checksum' => hash('sha256', $request->template->body),
+                        'template_checksum' => hash('sha256', $fullBody),
                         'manual_values' => $request->manualValues,
                         'document_number' => $context['document']['number'],
                     ],

@@ -7,7 +7,7 @@ use Illuminate\Database\Eloquent\Model;
 
 class DocumentPlaceholder extends Model
 {
-    protected $fillable = ['key', 'category', 'label', 'source', 'default_value', 'is_required', 'is_manual', 'is_active'];
+    protected $fillable = ['key', 'category', 'label', 'source', 'default_value', 'calc_formula', 'is_required', 'is_manual', 'is_active'];
 
     protected function casts(): array
     {

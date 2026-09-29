@@ -2,9 +2,11 @@
 
 namespace App\Http\Requests;
 
+use App\Models\ContractSection;
 use App\Models\DocumentTemplate;
 use App\Services\Documents\PlaceholderRenderer;
 use Illuminate\Foundation\Http\FormRequest;
+use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\Validator;
 
@@ -29,6 +31,7 @@ class StoreDocumentTemplateRequest extends FormRequest
             'contract_type' => ['required', 'string', 'max:40'],
             'body' => ['required', 'string', 'max:200000'],
             'is_active' => ['sometimes', 'boolean'],
+            'sections' => ['nullable', 'string', 'max:1000'],
         ];
     }
 
@@ -46,6 +49,23 @@ class StoreDocumentTemplateRequest extends FormRequest
             if ($unknown !== []) {
                 $validator->errors()->add('body', 'Placeholder sconosciuti: '.implode(', ', $unknown));
             }
+
+            $missingSlugs = array_diff($this->sectionSlugs(), ContractSection::query()->pluck('slug')->all());
+            if ($missingSlugs !== []) {
+                $validator->errors()->add('sections', 'Sezioni sconosciute: '.implode(', ', $missingSlugs));
+            }
         }];
+    }
+
+    /**
+     * @return list<string>
+     */
+    public function sectionSlugs(): array
+    {
+        return collect(explode(',', (string) $this->input('sections', '')))
+            ->map(fn (string $slug) => Str::slug(trim($slug)))
+            ->filter()
+            ->values()
+            ->all();
     }
 }

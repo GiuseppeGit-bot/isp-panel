@@ -18,6 +18,7 @@
                         <input name="contract_type" value="{{ $template->contract_type }}" class="rounded-xl border border-ink-200 p-2.5">
                     </div>
                     <textarea name="body" rows="8" class="mt-3 w-full rounded-xl border border-ink-200 p-2.5 font-mono text-xs">{{ $template->body }}</textarea>
+                    <input name="sections" value="{{ $template->sections->pluck('slug')->implode(',') }}" placeholder="Sezioni (slug separati da virgola, nell'ordine desiderato)" class="mt-3 w-full rounded-xl border border-ink-200 p-2.5 text-sm">
                     <label class="mt-2 flex items-center gap-2 text-sm"><input type="checkbox" name="is_active" value="1" @checked($template->is_active)> Attivo</label>
                     <button class="mt-3 rounded-lg bg-ink-800 px-3 py-2 text-sm text-white">Salva</button>
                 </form>
@@ -31,6 +32,7 @@
                     <input name="contract_type" value="connectivity" class="rounded-xl border border-ink-200 p-2.5">
                 </div>
                 <textarea name="body" rows="6" placeholder="HTML con i placeholder elencati a destra" class="mt-3 w-full rounded-xl border border-ink-200 p-2.5 font-mono text-xs"></textarea>
+                <input name="sections" placeholder="Sezioni (slug separati da virgola, nell'ordine desiderato)" class="mt-3 w-full rounded-xl border border-ink-200 p-2.5 text-sm">
                 <button class="mt-3 rounded-lg bg-ink-800 px-3 py-2 text-sm text-white">Crea</button>
             </form>
         </div>
@@ -40,6 +42,14 @@
                 <h4 class="mt-4 text-xs font-semibold uppercase text-ink-500">{{ $category }}</h4>
                 <ul class="mt-1 space-y-1 text-sm">@foreach ($items as $item)<li><code>@verbatim{{@endverbatim{{ $item->key }}@verbatim}}@endverbatim</code> <span class="text-ink-500">{{ $item->label }}@if($item->is_required) *@endif</span></li>@endforeach</ul>
             @endforeach
+
+            <h3 class="mt-6 font-semibold text-ink-900">Sezioni di contratto</h3>
+            <p class="mt-1 text-xs text-ink-500">Capitoli riusabili (es. "Condizioni generali", "SLA") da comporre nei template sopra. <a href="{{ route('settings.contract-sections.index') }}" class="text-brand-600">Gestiscile qui</a>.</p>
+            <ul class="mt-2 space-y-1 text-sm">
+                @foreach ($sections as $section)
+                    <li><code>{{ $section->slug }}</code> <span class="text-ink-500">{{ $section->title }}</span></li>
+                @endforeach
+            </ul>
         </aside>
     </div>
 @endsection

@@ -4,6 +4,7 @@ namespace Tests\Unit;
 
 use App\Services\Documents\MissingPlaceholderDataException;
 use App\Services\Documents\PlaceholderRenderer;
+use App\Services\Documents\SafeFormulaEvaluator;
 use App\Support\Documents\HtmlSanitizer;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
@@ -14,7 +15,7 @@ class PlaceholderRendererTest extends TestCase
 
     private function renderer(): PlaceholderRenderer
     {
-        return new PlaceholderRenderer(new HtmlSanitizer);
+        return new PlaceholderRenderer(new HtmlSanitizer, new SafeFormulaEvaluator);
     }
 
     public function test_it_replaces_placeholders_from_the_context_tolerating_whitespace(): void

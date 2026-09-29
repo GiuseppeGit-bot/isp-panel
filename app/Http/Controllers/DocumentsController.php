@@ -11,6 +11,8 @@ class DocumentsController extends Controller
     private const TYPE_LABELS = [
         'contract' => 'Contratto',
         'quote' => 'Preventivo',
+        'purchase_order' => 'Ordine di acquisto',
+        'network_diagram' => 'Schema funzionale',
         'intervention_report' => 'Rapporto intervento',
         'invoice' => 'Fattura',
         'other' => 'Altro',
@@ -39,6 +41,7 @@ class DocumentsController extends Controller
         return view('documents.archive', [
             'documents' => $documents,
             'kpis' => $kpis,
+            'unassignedCount' => Document::query()->whereNull('customer_id')->count(),
             'typeLabels' => self::TYPE_LABELS,
             'filters' => $request->only('q', 'type'),
         ]);
