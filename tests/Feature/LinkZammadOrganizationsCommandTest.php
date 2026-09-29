@@ -104,4 +104,34 @@ class LinkZammadOrganizationsCommandTest extends TestCase
         $this->assertNull($first->fresh()->zammad_organization_id);
         $this->assertNull($second->fresh()->zammad_organization_id);
     }
+
+    public function test_sync_command_creates_missing_organizations_once_and_links_existing_ones(): void
+    {
+        config(['services.zammad.url' => 'https://wifire.zammad.example', 'services.zammad.token' => 'secret-token']);
+        Http::fake([
+            'https://wifire.zammad.example/api/v1/organizations?*' => Http::response([['id' => 1, 'name' => 'Biocomp']]),
+            'https://wifire.zammad.example/api/v1/organizations' => Http::sequence()
+                ->push(['id' => 50, 'name' => 'Marco Prota'], 201),
+        ]);
+        $existing = Customer::factory()->create(['name' => 'Biocomp S.R.L.']);
+        $first = Customer::factory()->create(['name' => 'Marco Prota']);
+        $second = Customer::factory()->create(['name' => 'Marco Prota']);
+
+        $this->artisan('zammad:sync-organizations --apply')->assertSuccessful();
+
+        $this->assertSame(1, $existing->fresh()->zammad_organization_id);
+        $this->assertSame(50, $first->fresh()->zammad_organization_id);
+        $this->assertSame(50, $second->fresh()->zammad_organization_id);
+        Http::assertSentCount(2);
+    }
+
+    public function test_sync_command_dry_run_sends_nothing(): void
+    {
+        $this->fakeZammad();
+        Customer::factory()->create(['name' => 'Nuovo Cliente']);
+
+        $this->artisan('zammad:sync-organizations')->assertSuccessful();
+
+        Http::assertNothingSent();
+    }
 }

@@ -22,6 +22,22 @@ use Throwable;
  */
 class ZammadApiService
 {
+    /** @var list<array<string, mixed>>|null */
+    private ?array $organizationCache = null;
+
+    /**
+     * Per le sincronizzazioni in blocco: l'elenco delle organizzazioni si
+     * legge una volta sola e ogni organizzazione creata viene aggiunta a
+     * mano, cosi due clienti con lo stesso nome non ne creano due.
+     */
+    public function cacheOrganizations(): bool
+    {
+        $this->organizationCache = null;
+        $this->organizationCache = $this->organizationsOrNull();
+
+        return $this->organizationCache !== null;
+    }
+
     public function isConfigured(): bool
     {
         return filled(config('services.zammad.url')) && filled(config('services.zammad.token'));
@@ -61,7 +77,7 @@ class ZammadApiService
                 // note e campi già compilati lì. Con più corrispondenze, o
                 // se l'elenco non è leggibile, NON si crea nulla: meglio un
                 // cliente non ancora collegato che un duplicato.
-                $organizations = $this->organizationsOrNull();
+                $organizations = $this->organizationCache ?? $this->organizationsOrNull();
 
                 if ($organizations === null) {
                     return;
@@ -94,6 +110,10 @@ class ZammadApiService
 
             if ($response === null) {
                 return;
+            }
+
+            if ($this->organizationCache !== null && isset($response['id'], $response['name'])) {
+                $this->organizationCache[] = $response;
             }
 
             $customer->forceFill([
