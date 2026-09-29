@@ -3,6 +3,7 @@
 namespace App\Services;
 
 use App\Models\Customer;
+use App\Support\Zammad\OrganizationMatcher;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
@@ -53,24 +54,45 @@ class ZammadApiService
         ];
 
         try {
+            if (! $customer->zammad_organization_id) {
+                // Prima di creare, si cerca fra le organizzazioni già
+                // esistenti (regole in OrganizationMatcher): un'esatta viene
+                // solo collegata, senza riscriverla, per non sovrascrivere
+                // note e campi già compilati lì. Con più corrispondenze, o
+                // se l'elenco non è leggibile, NON si crea nulla: meglio un
+                // cliente non ancora collegato che un duplicato.
+                $organizations = $this->organizationsOrNull();
+
+                if ($organizations === null) {
+                    return;
+                }
+
+                $matches = OrganizationMatcher::match($customer->name, $organizations)['exact'];
+
+                if (count($matches) > 1) {
+                    Log::warning('Più organizzazioni Zammad corrispondono al cliente: collegamento manuale necessario.', [
+                        'customer_id' => $customer->id,
+                        'organization_ids' => array_column($matches, 'id'),
+                    ]);
+
+                    return;
+                }
+
+                if (count($matches) === 1) {
+                    $customer->forceFill([
+                        'zammad_organization_id' => (int) $matches[0]['id'],
+                        'zammad_synced_at' => now(),
+                    ])->saveQuietly();
+
+                    return;
+                }
+            }
+
             $response = $customer->zammad_organization_id
                 ? $this->call('put', "organizations/{$customer->zammad_organization_id}", $payload)
                 : $this->call('post', 'organizations', $payload);
 
             if ($response === null) {
-                // La creazione può fallire perché su Zammad esiste già
-                // un'organizzazione con lo stesso nome (creata a mano:
-                // "Name has already been taken"). La si collega e basta,
-                // senza riscriverla, per non sovrascrivere note e campi
-                // già compilati lì.
-                if (! $customer->zammad_organization_id
-                    && ($existingId = $this->findOrganizationIdByName($customer->name)) !== null) {
-                    $customer->forceFill([
-                        'zammad_organization_id' => $existingId,
-                        'zammad_synced_at' => now(),
-                    ])->saveQuietly();
-                }
-
                 return;
             }
 
@@ -87,23 +109,31 @@ class ZammadApiService
     }
 
     /**
-     * Id dell'organizzazione Zammad con esattamente questo nome (senza
-     * distinguere maiuscole/minuscole), se esiste già.
+     * Tutte le organizzazioni Zammad (paginate), o null se una chiamata
+     * fallisce: un elenco parziale farebbe credere che un'organizzazione
+     * non esista e porterebbe a crearne un duplicato.
+     *
+     * @return list<array<string, mixed>>|null
      */
-    private function findOrganizationIdByName(string $name): ?int
+    public function organizationsOrNull(): ?array
     {
-        $needle = mb_strtolower(trim($name));
-        $found = $this->call('get', 'organizations/search', ['query' => $name, 'limit' => 20]) ?? [];
+        $all = [];
 
-        foreach ($found as $organization) {
-            if (is_array($organization)
-                && isset($organization['id'], $organization['name'])
-                && mb_strtolower(trim((string) $organization['name'])) === $needle) {
-                return (int) $organization['id'];
+        for ($page = 1; $page <= 50; $page++) {
+            $batch = $this->call('get', 'organizations', ['page' => $page, 'per_page' => 100]);
+
+            if ($batch === null) {
+                return null;
+            }
+
+            $all = array_merge($all, array_values(array_filter($batch, 'is_array')));
+
+            if (count($batch) < 100) {
+                break;
             }
         }
 
-        return null;
+        return $all;
     }
 
     /**

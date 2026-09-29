@@ -329,7 +329,7 @@ class VoiceAssistantControllerTest extends TestCase
         [$customer, $site] = $this->customerWithSite();
         $customer->forceFill(['name' => 'DE VIVO S.R.L.'])->save();
         Http::fake([
-            'zammad.example/api/v1/organizations/search*' => Http::response([
+            'zammad.example/api/v1/organizations?*' => Http::response([
                 ['id' => 77, 'name' => 'De Vivo S.R.L.'],
                 ['id' => 78, 'name' => 'De Vivo Smart S.R.L.'],
             ]),
