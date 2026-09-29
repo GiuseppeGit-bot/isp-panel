@@ -117,6 +117,17 @@ class LinkZammadOrganizations extends Command
         $this->line('NESSUNA CORRISPONDENZA - verrebbero creati come nuovi ('.count($create).')');
         $this->table(['ID', 'Cliente'], array_map(fn (Customer $customer): array => [$customer->id, $customer->name], $create));
 
+        $linkedIds = array_merge(
+            array_column($link, 1),
+            Customer::query()->whereNotNull('zammad_organization_id')
+                ->when($this->option('reset'), fn ($query) => $query->whereRaw('1 = 0'))
+                ->pluck('zammad_organization_id')->map(fn ($id): int => (int) $id)->all(),
+        );
+        $unused = $organizationsById->reject(fn (array $organization, int $id): bool => in_array($id, $linkedIds, true));
+
+        $this->line('ORGANIZZAZIONI ZAMMAD SENZA CLIENTE ('.$unused->count().') - se e un cliente sotto, usa --map');
+        $this->table(['ID org', 'Nome su Zammad'], $unused->map(fn (array $organization): array => [$organization['id'], $organization['name']])->values()->all());
+
         if (! $this->option('apply')) {
             $this->info('Simulazione: nessuna modifica salvata. Rilancia con --apply per collegare.');
 

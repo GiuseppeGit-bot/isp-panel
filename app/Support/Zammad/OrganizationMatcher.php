@@ -8,8 +8,8 @@ use Illuminate\Support\Str;
  * Regole con cui un cliente del gestionale viene abbinato a
  * un'Organizzazione già presente su Zammad, per non creare duplicati.
  *
- * "Esatta" = stessa chiave normalizzata (maiuscole, accenti, punteggiatura
- * e forma giuridica ignorati: "Silan s.r.l" = "Silan SRL", "O.T.M." = "OTM").
+ * "Esatta" = stessa chiave normalizzata (maiuscole, accenti, punteggiatura,
+ * forma giuridica e ordine delle parole ignorati: "Silan s.r.l" = "Silan SRL", "O.T.M." = "OTM").
  * "Simile" = una chiave contiene l'altra o sono quasi uguali: mai collegata
  * in automatico, va decisa a mano.
  */
@@ -27,7 +27,9 @@ class OrganizationMatcher
             ->replaceMatches('/[^a-z0-9]+/', ' ')
             ->trim()
             ->explode(' ')
-            ->reject(fn (string $token): bool => $token === '' || in_array($token, self::LEGAL_FORMS, true));
+            ->reject(fn (string $token): bool => $token === '' || in_array($token, self::LEGAL_FORMS, true))
+            ->sort()
+            ->values();
 
         return $clean->implode(' ');
     }
@@ -69,7 +71,10 @@ class OrganizationMatcher
 
     private static function isSimilar(string $a, string $b): bool
     {
-        if (str_contains(" {$a} ", " {$b} ") || str_contains(" {$b} ", " {$a} ")) {
+        $tokensA = explode(' ', $a);
+        $tokensB = explode(' ', $b);
+
+        if (array_diff($tokensA, $tokensB) === [] || array_diff($tokensB, $tokensA) === []) {
             return true;
         }
 
