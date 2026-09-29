@@ -215,6 +215,14 @@ class ZammadApiServiceTest extends TestCase
             && $request['roles'] === ['Customer']);
     }
 
+    public function test_uses_only_the_first_valid_email_when_the_customer_has_several(): void
+    {
+        $this->assertSame('a@x.it', ZammadApiService::firstValidEmail('a@x.it; b@x.it'));
+        $this->assertSame('b@x.it', ZammadApiService::firstValidEmail('non-valida ; b@x.it,'));
+        $this->assertNull(ZammadApiService::firstValidEmail('senza chiocciola'));
+        $this->assertNull(ZammadApiService::firstValidEmail(null));
+    }
+
     public function test_does_not_create_a_contact_when_only_linking_an_existing_organization(): void
     {
         config(['services.zammad.url' => 'https://wifire.zammad.example', 'services.zammad.token' => 'secret-token']);

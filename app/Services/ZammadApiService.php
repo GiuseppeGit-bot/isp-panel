@@ -143,9 +143,9 @@ class ZammadApiService
     private function createContactFor(Customer $customer, int $organizationId): void
     {
         $profile = $customer->daneaProfile;
-        $email = $customer->email ?: $profile?->email;
+        $email = self::firstValidEmail($customer->email) ?? self::firstValidEmail($profile?->email);
 
-        if (blank($email)) {
+        if ($email === null) {
             return;
         }
 
@@ -242,6 +242,21 @@ class ZammadApiService
     public function organization(int $organizationId): ?array
     {
         return $this->call('get', "organizations/{$organizationId}", []);
+    }
+
+    /**
+     * Su Danea il campo email puo contenere piu indirizzi ("a@x.it; b@x.it"):
+     * Zammad ne vuole uno solo, si prende il primo valido.
+     */
+    public static function firstValidEmail(?string $value): ?string
+    {
+        foreach (preg_split('/[\s;,]+/', (string) $value, -1, PREG_SPLIT_NO_EMPTY) as $candidate) {
+            if (filter_var($candidate, FILTER_VALIDATE_EMAIL)) {
+                return $candidate;
+            }
+        }
+
+        return null;
     }
 
     /** Se l'elenco non e leggibile si considera "ha utenti": meglio non creare che duplicare. */

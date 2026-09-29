@@ -50,8 +50,8 @@ class CreateZammadSecretaryContacts extends Command
         $skipped = [];
 
         foreach ($customers as $customer) {
-            $email = $customer->email ?: $customer->daneaProfile?->email;
-            if (blank($email)) {
+            $email = ZammadApiService::firstValidEmail($customer->email) ?? ZammadApiService::firstValidEmail($customer->daneaProfile?->email);
+            if ($email === null) {
                 $skipped[] = "{$customer->name}: nessuna email (né nel gestionale né su Danea), impossibile creare un contatto Zammad senza email.";
 
                 continue;
