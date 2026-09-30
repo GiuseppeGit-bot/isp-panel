@@ -30,6 +30,7 @@ class OpenVoiceTicket
         string $summary,
         string $transcript,
         bool $isGeneralInternetOutage,
+        ?string $origin = null,
     ): array {
         if (! $this->zammad->isConfigured()) {
             return ['error' => 'zammad_not_configured'];
@@ -51,7 +52,7 @@ class OpenVoiceTicket
         $config = config('services.voice_ai');
 
         $payload = [
-            'title' => $this->title($customer, $site, $isGeneralInternetOutage),
+            'title' => $this->title($customer, $site, $isGeneralInternetOutage, $origin),
             'group' => $config['zammad_group'],
             'customer_id' => $contactId,
             'organization_id' => $organizationId,
@@ -59,7 +60,7 @@ class OpenVoiceTicket
             'state' => 'open',
             'article' => [
                 'subject' => 'Chiamata assistente vocale',
-                'body' => $this->body($customer, $site, $summary),
+                'body' => $this->body($customer, $summary),
                 'content_type' => 'text/plain',
                 'type' => 'note',
                 'sender' => 'Customer',
@@ -154,20 +155,18 @@ class OpenVoiceTicket
         return null;
     }
 
-    private function title(Customer $customer, ?CustomerSite $site, bool $isGeneralInternetOutage): string
+    private function title(Customer $customer, ?CustomerSite $site, bool $isGeneralInternetOutage, ?string $origin): string
     {
         $subject = $isGeneralInternetOutage ? 'Problema internet' : 'Richiesta assistenza';
         $place = $site?->name ?: $site?->city;
+        $tag = $origin === 'operatore' ? 'chiamata registrata' : 'chiamata AI';
 
-        return trim("{$subject} (chiamata AI) - {$customer->name}".($place ? " - {$place}" : ''));
+        return trim("{$subject} ({$tag}) - {$customer->name}".($place ? " - {$place}" : ''));
     }
 
-    private function body(Customer $customer, ?CustomerSite $site, string $summary): string
+    private function body(Customer $customer, string $summary): string
     {
         $lines = [$summary, '', 'Cliente: '.$customer->name];
-        if ($site !== null) {
-            $lines[] = 'Sede: '.($site->name ?: '').' '.($site->fullAddress() ?? '');
-        }
         $lines[] = 'Ticket aperto automaticamente dall\'assistente vocale il '.now()->format('d/m/Y H:i').'.';
 
         return trim(implode("\n", $lines));

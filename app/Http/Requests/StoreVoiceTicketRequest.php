@@ -28,6 +28,10 @@ class StoreVoiceTicketRequest extends FormRequest
             'summary' => ['required', 'string', 'max:5000'],
             'transcript' => ['required', 'string', 'max:100000'],
             'general_internet_outage' => ['required', 'boolean'],
+            // 'operatore' per le chiamate registrate con un operatore umano
+            // (registra-chiamate); assente/altro = assistente vocale AI.
+            // Cambia solo il titolo del ticket, nient'altro nel flusso.
+            'origin' => ['nullable', 'string', 'max:50'],
         ];
     }
 }

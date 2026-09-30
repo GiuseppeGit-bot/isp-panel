@@ -120,6 +120,7 @@ class VoiceAssistantController extends Controller
             $request->string('summary')->toString(),
             $request->string('transcript')->toString(),
             $request->boolean('general_internet_outage'),
+            $request->filled('origin') ? $request->string('origin')->toString() : null,
         );
 
         if (isset($result['error'])) {
