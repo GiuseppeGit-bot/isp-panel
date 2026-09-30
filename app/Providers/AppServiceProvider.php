@@ -2,6 +2,7 @@
 
 namespace App\Providers;
 
+use App\Contracts\NasSessionReader;
 use App\Contracts\NasTrafficReader;
 use App\Contracts\NetworkDeviceProbe;
 use App\Contracts\PingRunner;
@@ -14,6 +15,7 @@ use App\Observers\CustomerSiteObserver;
 use App\Observers\UserObserver;
 use App\Observers\WorkOrderObserver;
 use App\Services\Network\RouterosApiProbe;
+use App\Services\Network\RouterosSessionReader;
 use App\Services\Network\RouterosTrafficReader;
 use App\Services\Network\SystemPingRunner;
 use Illuminate\Database\Connection;
@@ -28,6 +30,7 @@ class AppServiceProvider extends ServiceProvider
     {
         $this->app->bind(NetworkDeviceProbe::class, RouterosApiProbe::class);
         $this->app->bind(NasTrafficReader::class, RouterosTrafficReader::class);
+        $this->app->bind(NasSessionReader::class, RouterosSessionReader::class);
         $this->app->bind(PingRunner::class, SystemPingRunner::class);
         //
     }

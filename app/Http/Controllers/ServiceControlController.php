@@ -11,7 +11,7 @@ use Symfony\Component\HttpFoundation\StreamedResponse;
 
 /**
  * Pagina "Controllo servizi" di un cliente: per ogni servizio, stato PPPoE, sessioni del mese,
- * ping e traffico in tempo reale. Le azioni sono chiamate JSON usate dalla pagina.
+ * ping, traffico in tempo reale e check tecnico completo. Le azioni sono chiamate JSON usate dalla pagina.
  */
 class ServiceControlController extends Controller
 {
@@ -58,6 +58,11 @@ class ServiceControlController extends Controller
     public function ping(Customer $customer, SiteAssignment $assignment): JsonResponse
     {
         return $this->json($this->control->ping($this->owned($customer, $assignment)));
+    }
+
+    public function check(Customer $customer, SiteAssignment $assignment): JsonResponse
+    {
+        return $this->json($this->control->check($this->owned($customer, $assignment)));
     }
 
     public function traffic(Customer $customer, SiteAssignment $assignment): JsonResponse

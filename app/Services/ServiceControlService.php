@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use App\Contracts\NasSessionReader;
 use App\Contracts\NasTrafficReader;
 use App\Contracts\PingRunner;
 use App\Models\NetworkAccessServer;
@@ -13,7 +14,8 @@ use Throwable;
 
 /**
  * Controllo operativo di un servizio del cliente: stato PPPoE e sessioni (FreeRADIUS,
- * sola lettura), ping dal server e traffico istantaneo letto dal BRAS.
+ * sola lettura), ping dal server e traffico istantaneo letto dal BRAS,
+ * più il check tecnico completo che interroga direttamente il BRAS.
  *
  * Ogni metodo restituisce sempre un array con `ok`, `status` e `message`: un guasto
  * dell'integrazione non è mai un'eccezione fino alla pagina.
@@ -24,6 +26,7 @@ class ServiceControlService
         private readonly FreeRadiusService $radius,
         private readonly PingRunner $pinger,
         private readonly NasTrafficReader $traffic,
+        private readonly NasSessionReader $nasSession,
     ) {}
 
     public function pppoeUsername(SiteAssignment $assignment): ?string
@@ -162,15 +165,130 @@ class ServiceControlService
             return ['ok' => false, 'status' => 'nas_no_credentials', 'nas' => $nas->name, 'message' => "Il BRAS {$nas->name} non ha credenziali API configurate."];
         }
 
+        return $this->trafficFromNas($nas, (string) $status['nas_ip'], $status['username']);
+    }
+
+    /**
+     * Check tecnico completo di un servizio: sessione e ping letti direttamente dal BRAS
+     * (con ripiego su FreeRADIUS e sul ping del server), traffico istantaneo e stato Radius.
+     *
+     * @return array<string, mixed>
+     */
+    public function check(SiteAssignment $assignment): array
+    {
+        $radius = $this->status($assignment);
+        $username = $this->pppoeUsername($assignment);
+        if ($username === null) {
+            return ['ok' => false, 'status' => 'missing_username', 'message' => 'Il servizio non ha una username PPPoE.'];
+        }
+
+        $nasIp = $radius['nas_ip'] ?? $this->lastNasIp($username);
+        $nas = $nasIp !== null ? $this->nasForIp($nasIp) : null;
+        $usable = $nas !== null && filled($nas->api_username) && filled($nas->api_password);
+        $unavailable = match (true) {
+            $nasIp === null => 'BRAS sconosciuto: nessuna sessione recente su FreeRADIUS.',
+            $nas === null => "Nessun BRAS registrato con l'IP di gestione {$nasIp}.",
+            ! $usable => "Il BRAS {$nas->name} non ha credenziali API configurate.",
+            default => null,
+        };
+
+        $pppoe = $this->checkPppoe($nas, $nasIp, $usable, $unavailable, $username, $radius);
+        $online = ($pppoe['status'] ?? null) === 'online';
+        $ip = $pppoe['address'] ?? $radius['framed_ip'] ?? $assignment->ipAssignment?->ipAddress?->address;
+
+        return [
+            'ok' => true,
+            'status' => 'ok',
+            'username' => $username,
+            'nas' => ['name' => $nas?->name, 'ip' => $nasIp],
+            'pppoe' => $pppoe,
+            'traffic' => $usable && $online
+                ? $this->trafficFromNas($nas, (string) $nasIp, $username)
+                : ['ok' => false, 'status' => 'offline', 'message' => $usable ? 'Nessuna sessione PPPoE attiva: niente traffico da leggere.' : (string) $unavailable],
+            'ping' => $this->checkPing($assignment, $nas, $nasIp, $usable, $ip),
+            'radius' => $radius,
+        ];
+    }
+
+    /**
+     * @param  array<string, mixed>  $radius
+     * @return array<string, mixed>
+     */
+    private function checkPppoe(?NetworkAccessServer $nas, ?string $nasIp, bool $usable, ?string $unavailable, string $username, array $radius): array
+    {
+        if (! $usable) {
+            // Senza BRAS interrogabile resta solo quello che dice FreeRADIUS.
+            return ['ok' => false, 'status' => $radius['status'] ?? 'unavailable', 'source' => 'freeradius', 'address' => $radius['framed_ip'] ?? null, 'message' => $unavailable];
+        }
+
+        try {
+            $session = $this->nasSession->pppoeSession($nasIp, $nas->api_port ?: ($nas->api_ssl ? 8729 : 8728), $nas->api_username, $nas->api_password, $nas->api_ssl, $username);
+        } catch (NetworkProbeException $e) {
+            return ['ok' => false, 'status' => 'error', 'source' => 'bras', 'message' => $e->getMessage()];
+        }
+
+        if ($session === []) {
+            return ['ok' => true, 'status' => 'offline', 'source' => 'bras', 'message' => 'Nessuna sessione PPPoE attiva.'];
+        }
+
+        return ['ok' => true, 'status' => 'online', 'source' => 'bras', 'message' => 'Sessione PPPoE attiva.', ...$session];
+    }
+
+    /**
+     * Ping dal BRAS; se non è interrogabile, dal server.
+     *
+     * @return array<string, mixed>
+     */
+    private function checkPing(SiteAssignment $assignment, ?NetworkAccessServer $nas, ?string $nasIp, bool $usable, ?string $ip): array
+    {
+        if ($ip === null || filter_var($ip, FILTER_VALIDATE_IP, FILTER_FLAG_IPV4) === false) {
+            return ['ok' => false, 'status' => 'missing_ip', 'message' => 'IP del servizio non disponibile (né sessione attiva né IP assegnato).'];
+        }
+        if (! $usable) {
+            return [...$this->ping($assignment), 'source' => 'server'];
+        }
+
+        try {
+            $result = $this->nasSession->ping((string) $nasIp, $nas->api_port ?: ($nas->api_ssl ? 8729 : 8728), $nas->api_username, $nas->api_password, $nas->api_ssl, $ip);
+        } catch (NetworkProbeException $e) {
+            return ['ok' => false, 'status' => 'error', 'source' => 'bras', 'ip' => $ip, 'message' => $e->getMessage()];
+        }
+
+        $ok = $result['received'] > 0;
+
+        return ['ok' => $ok, 'status' => $ok ? 'ok' : 'error', 'source' => 'bras', 'ip' => $ip, ...$result, 'message' => $ok ? "Ping da {$nas->name} riuscito." : "Ping da {$nas->name} non riuscito."];
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private function trafficFromNas(NetworkAccessServer $nas, string $nasIp, string $username): array
+    {
         try {
             $reading = $this->traffic->pppoeTraffic(
-                (string) $status['nas_ip'], $nas->api_port ?: ($nas->api_ssl ? 8729 : 8728), $nas->api_username, $nas->api_password, $nas->api_ssl, $status['username'],
+                $nasIp, $nas->api_port ?: ($nas->api_ssl ? 8729 : 8728), $nas->api_username, $nas->api_password, $nas->api_ssl, $username,
             );
         } catch (NetworkProbeException $e) {
             return ['ok' => false, 'status' => 'error', 'reason' => $e->reason, 'nas' => $nas->name, 'message' => $e->getMessage()];
         }
 
         return ['ok' => true, 'status' => 'ok', 'nas' => $nas->name, ...$reading, 'message' => 'Traffico letto dal BRAS.'];
+    }
+
+    /** IP del BRAS dell'ultima sessione (anche chiusa) degli ultimi 30 giorni. */
+    private function lastNasIp(string $username): ?string
+    {
+        if (! $this->radius->isEnabled()) {
+            return null;
+        }
+
+        try {
+            return $this->radius->sessionsForUsernameFrom($username, now()->subDays(30), 1)->first()['nas_ip'] ?? null;
+        } catch (Throwable $e) {
+            report($e);
+
+            return null;
+        }
     }
 
     /** IP su cui fare ping: quello della sessione attiva, altrimenti l'IP assegnato al servizio. */

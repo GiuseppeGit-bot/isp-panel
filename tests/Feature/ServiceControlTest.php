@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Contracts\NasSessionReader;
 use App\Contracts\NasTrafficReader;
 use App\Contracts\PingRunner;
 use App\Models\Customer;
@@ -249,5 +250,99 @@ class ServiceControlTest extends TestCase
 
         $this->actingAs($viewer)->get(route('clients.show', $customer))->assertOk()->assertDontSee('Controllo servizi');
         $this->actingAs($this->operator)->get(route('clients.show', $customer))->assertOk()->assertSee('Controllo servizi');
+    }
+
+    private function fakeSessionReader(): object
+    {
+        $reader = new class implements NasSessionReader
+        {
+            public array $session = ['name' => 'wf000123', 'address' => '100.64.7.7', 'caller_id' => 'AA:BB:CC:DD:EE:FF', 'uptime' => '3h2m1s', 'service' => 'pppoe'];
+
+            public array $pinged = [];
+
+            public ?NetworkProbeException $failure = null;
+
+            public function pppoeSession(string $host, int $port, string $apiUser, string $apiPassword, bool $tls, string $pppoeUsername, float $timeout = 4.0): array
+            {
+                if ($this->failure) {
+                    throw $this->failure;
+                }
+
+                return $this->session;
+            }
+
+            public function ping(string $host, int $port, string $apiUser, string $apiPassword, bool $tls, string $ip, int $count = 4, float $timeout = 8.0): array
+            {
+                $this->pinged[] = [$host, $ip];
+
+                return ['sent' => 4, 'received' => 4, 'packet_loss' => 0, 'min_ms' => 11.0, 'avg_ms' => 12.0, 'max_ms' => 13.0];
+            }
+        };
+        $this->app->instance(NasSessionReader::class, $reader);
+        $this->app->instance(NasTrafficReader::class, new class implements NasTrafficReader
+        {
+            public function pppoeTraffic(string $host, int $port, string $apiUser, string $apiPassword, bool $tls, string $pppoeUsername, float $timeout = 4.0): array
+            {
+                return ['interface' => "<pppoe-{$pppoeUsername}>", 'download_bps' => 25_000_000, 'upload_bps' => 4_000_000];
+            }
+        });
+
+        return $reader;
+    }
+
+    public function test_the_technical_check_reads_session_ping_and_traffic_from_the_bras(): void
+    {
+        $reader = $this->fakeSessionReader();
+        [$customer, $service] = $this->pppoeService();
+        $this->radacct([]);
+        $nas = NetworkAccessServer::factory()->create(['name' => 'BRAS-NA', 'management_ip' => '10.0.0.1', 'api_username' => 'api', 'api_password' => 'S3cret']);
+
+        $this->actingAs($this->operator)->postJson(route('clients.control.check', [$customer, $service]))->assertOk()
+            ->assertJsonPath('nas.name', 'BRAS-NA')
+            ->assertJsonPath('pppoe.status', 'online')->assertJsonPath('pppoe.source', 'bras')->assertJsonPath('pppoe.caller_id', 'AA:BB:CC:DD:EE:FF')->assertJsonPath('pppoe.uptime', '3h2m1s')
+            ->assertJsonPath('ping.source', 'bras')->assertJsonPath('ping.ok', true)->assertJsonPath('ping.avg_ms', 12)->assertJsonPath('ping.ip', '100.64.7.7')
+            ->assertJsonPath('traffic.download_bps', 25_000_000)
+            ->assertJsonPath('radius.status', 'online');
+        $this->assertSame([['10.0.0.1', '100.64.7.7']], $reader->pinged);
+
+        $reader->session = [];
+        $this->actingAs($this->operator)->postJson(route('clients.control.check', [$customer, $service]))->assertOk()
+            ->assertJsonPath('pppoe.status', 'offline')->assertJsonPath('traffic.status', 'offline');
+
+        $reader->failure = new NetworkProbeException('Autenticazione rifiutata.');
+        $this->actingAs($this->operator)->postJson(route('clients.control.check', [$customer, $service]))->assertOk()
+            ->assertJsonPath('pppoe.status', 'error')->assertJsonPath('pppoe.message', 'Autenticazione rifiutata.');
+        $this->assertNotNull($nas);
+    }
+
+    public function test_the_technical_check_falls_back_to_freeradius_and_server_ping_without_a_usable_bras(): void
+    {
+        $this->fakeSessionReader();
+        $this->app->instance(PingRunner::class, new class implements PingRunner
+        {
+            public function ping(string $ip): array
+            {
+                return ['ok' => true, 'latency_ms' => 4.2, 'packet_loss' => 0, 'raw' => 'ok', 'available' => true];
+            }
+        });
+        [$customer, $service] = $this->pppoeService();
+        $this->radacct([]);
+
+        $this->actingAs($this->operator)->postJson(route('clients.control.check', [$customer, $service]))->assertOk()
+            ->assertJsonPath('pppoe.source', 'freeradius')->assertJsonPath('pppoe.status', 'online')
+            ->assertJsonPath('pppoe.message', "Nessun BRAS registrato con l'IP di gestione 10.0.0.1.")
+            ->assertJsonPath('ping.source', 'server')->assertJsonPath('ping.latency_ms', 4.2);
+    }
+
+    public function test_the_technical_check_needs_a_username_and_the_control_permission(): void
+    {
+        [$customer, $service] = $this->pppoeService();
+        $service->ipAssignment->update(['pppoe_username' => null]);
+
+        $this->actingAs($this->operator)->postJson(route('clients.control.check', [$customer, $service]))->assertStatus(422)->assertJson(['status' => 'missing_username']);
+
+        $nobody = User::factory()->create(['role' => 'user']);
+        $nobody->givePermissionTo('clients.view');
+        $this->actingAs($nobody)->postJson(route('clients.control.check', [$customer, $service]))->assertForbidden();
     }
 }

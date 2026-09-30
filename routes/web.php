@@ -361,6 +361,7 @@ Route::middleware(['auth', 'verified'])->group(function () {
         Route::get('/services/{assignment}/sessions/export', [ServiceControlController::class, 'exportSessions'])->name('sessions.export');
         Route::post('/services/{assignment}/ping', [ServiceControlController::class, 'ping'])->name('ping');
         Route::get('/services/{assignment}/traffic', [ServiceControlController::class, 'traffic'])->name('traffic');
+        Route::post('/services/{assignment}/check', [ServiceControlController::class, 'check'])->name('check');
     });
 
     Route::get('/clients/{customer}/diagnostics', [DiagnosticsController::class, 'show'])
