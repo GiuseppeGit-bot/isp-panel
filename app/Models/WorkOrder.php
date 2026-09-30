@@ -192,6 +192,12 @@ class WorkOrder extends Model
         return $closed + $running;
     }
 
+    /** Eliminabile se non è legato a un ticket, oppure il ticket è annullato. */
+    public function isDeletable(): bool
+    {
+        return $this->zammad_ticket_id === null || mb_strtolower((string) $this->zammad_state) === 'annullato';
+    }
+
     public function technicianDisplayName(): ?string
     {
         return $this->technician?->name ?? $this->technician_name;

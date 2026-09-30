@@ -52,6 +52,7 @@ class PermissionCatalog
                     'assign' => 'Creare e assegnare (tecnico, data, sede)',
                     'move_status' => 'Spostare tra pianificato/in corso/annullato',
                     'complete' => 'Segnare come completato',
+                    'delete' => 'Eliminare (solo senza ticket o con ticket annullato)',
                 ],
             ],
             'tickets' => [

@@ -69,7 +69,7 @@
             };
             $sortMark = fn (string $column) => ($filters['sort'] ?? null) === $column ? (($filters['dir'] ?? 'asc') === 'asc' ? '↑' : '↓') : '↕';
             $iconButton = 'inline-flex h-8 w-8 items-center justify-center rounded-lg text-white shadow-sm transition hover:brightness-110';
-            $formatSeconds = fn (?int $seconds) => $seconds ? intdiv($seconds, 3600).'h '.str_pad((string) intdiv($seconds % 3600, 60), 2, '0', STR_PAD_LEFT).'m' : '—';
+            $formatSeconds = fn (?int $seconds) => $seconds ? intdiv($seconds, 3600).'h '.str_pad((string) intdiv($seconds % 3600, 60), 2, '0', STR_PAD_LEFT).'m' : '0h 00m';
             $control = 'rounded-xl border border-ink-200 bg-white px-3 py-2 text-sm text-ink-700 focus:border-brand-400 focus:outline-none focus:ring-4 focus:ring-brand-100';
         @endphp
 
@@ -139,24 +139,27 @@
                 <a href="{{ route('work-orders.index') }}" title="Azzera i filtri" aria-label="Azzera i filtri" class="inline-flex items-center rounded-xl border border-ink-200 px-3 text-sm text-ink-600 hover:bg-ink-50">✕</a>
             </div>
         </form>
+        @if (session('delete_error'))
+            <p class="mb-3 rounded-xl border border-critical-200 bg-critical-50 px-4 py-3 text-sm text-critical-700">{{ session('delete_error') }}</p>
+        @endif
         @if ($errors->has('to') || $errors->has('from'))
             <p class="mb-3 text-sm text-critical-700">{{ $errors->first('to') ?: $errors->first('from') }}</p>
         @endif
 
         <div data-tour="workorders-list" class="overflow-hidden rounded-2xl border border-ink-100 bg-white shadow-sm shadow-ink-900/5">
             <div class="overflow-x-auto">
-                <table class="w-full min-w-[1080px] text-left text-sm">
+                <table class="w-full min-w-[1180px] text-left text-sm">
                     <thead>
                         <tr class="border-b border-ink-100 bg-ink-50/60 text-xs font-semibold uppercase tracking-wide text-ink-500">
-                            <th class="px-4 py-3"><a href="{{ $sortUrl('code') }}" class="hover:text-ink-800">Codice <span class="text-ink-400">{{ $sortMark('code') }}</span></a></th>
-                            <th class="px-4 py-3"><a href="{{ $sortUrl('title') }}" class="hover:text-ink-800">Intervento <span class="text-ink-400">{{ $sortMark('title') }}</span></a></th>
-                            <th class="px-4 py-3"><a href="{{ $sortUrl('customer') }}" class="hover:text-ink-800">Cliente / Sede <span class="text-ink-400">{{ $sortMark('customer') }}</span></a></th>
-                            <th class="px-4 py-3"><a href="{{ $sortUrl('priority') }}" class="hover:text-ink-800">Priorità <span class="text-ink-400">{{ $sortMark('priority') }}</span></a></th>
-                            <th class="px-4 py-3"><a href="{{ $sortUrl('status') }}" class="hover:text-ink-800">Stato <span class="text-ink-400">{{ $sortMark('status') }}</span></a></th>
-                            <th class="px-4 py-3"><a href="{{ $sortUrl('technician') }}" class="hover:text-ink-800">Tecnico <span class="text-ink-400">{{ $sortMark('technician') }}</span></a></th>
-                            <th class="px-4 py-3"><a href="{{ $sortUrl('scheduled_start') }}" class="hover:text-ink-800">Pianificato <span class="text-ink-400">{{ $sortMark('scheduled_start') }}</span></a></th>
-                            <th class="px-4 py-3">Tempo</th>
-                            <th class="px-4 py-3 text-right">Azioni</th>
+                            <th class="whitespace-nowrap px-4 py-3 align-middle"><a href="{{ $sortUrl('code') }}" class="hover:text-ink-800">Codice <span class="text-ink-400">{{ $sortMark('code') }}</span></a></th>
+                            <th class="whitespace-nowrap px-4 py-3 align-middle"><a href="{{ $sortUrl('title') }}" class="hover:text-ink-800">Intervento <span class="text-ink-400">{{ $sortMark('title') }}</span></a></th>
+                            <th class="whitespace-nowrap px-4 py-3 align-middle"><a href="{{ $sortUrl('customer') }}" class="hover:text-ink-800">Cliente / Sede <span class="text-ink-400">{{ $sortMark('customer') }}</span></a></th>
+                            <th class="whitespace-nowrap px-4 py-3 align-middle"><a href="{{ $sortUrl('priority') }}" class="hover:text-ink-800">Priorità <span class="text-ink-400">{{ $sortMark('priority') }}</span></a></th>
+                            <th class="whitespace-nowrap px-4 py-3 align-middle"><a href="{{ $sortUrl('status') }}" class="hover:text-ink-800">Stato <span class="text-ink-400">{{ $sortMark('status') }}</span></a></th>
+                            <th class="whitespace-nowrap px-4 py-3 align-middle"><a href="{{ $sortUrl('technician') }}" class="hover:text-ink-800">Tecnico <span class="text-ink-400">{{ $sortMark('technician') }}</span></a></th>
+                            <th class="whitespace-nowrap px-4 py-3 align-middle"><a href="{{ $sortUrl('scheduled_start') }}" class="hover:text-ink-800">Pianificato <span class="text-ink-400">{{ $sortMark('scheduled_start') }}</span></a></th>
+                            <th class="whitespace-nowrap px-4 py-3 align-middle">Tempo</th>
+                            <th class="whitespace-nowrap px-4 py-3 text-right align-middle">Azioni</th>
                         </tr>
                     </thead>
                     <tbody class="divide-y divide-ink-100">
@@ -167,7 +170,7 @@
                                 $isOpen = in_array($workOrder->status, ['scheduled', 'in_progress'], true);
                                 $timerRunning = in_array($workOrder->id, $runningTimerIds, true);
                             @endphp
-                            <tr @class(['align-top hover:bg-ink-50/60', 'bg-critical-50/40' => $isOverdue])>
+                            <tr @class(['align-middle hover:bg-ink-50/60', 'bg-critical-50/40' => $isOverdue])>
                                 <td class="px-4 py-3"><a href="{{ route('work-orders.show', $workOrder) }}" class="font-mono text-xs font-semibold text-brand-600 hover:underline">{{ $workOrder->code }}</a></td>
                                 <td class="px-4 py-3">
                                     <a href="{{ route('work-orders.show', $workOrder) }}" class="font-medium text-ink-900 hover:text-brand-600 hover:underline">{{ $workOrder->title }}</a>
@@ -200,11 +203,11 @@
                                         {{ $workOrder->zammad_state ? ucfirst($workOrder->zammad_state) : ($statusMeta[$workOrder->status]['label'] ?? ucfirst($workOrder->status)) }}
                                     </span>
                                 </td>
-                                <td class="px-4 py-3 text-ink-600">{{ $workOrder->technicianDisplayName() ?? 'Da assegnare' }}</td>
-                                <td class="px-4 py-3 text-ink-600">{{ $workOrder->scheduled_start->translatedFormat('d M, H:i') }}</td>
-                                <td class="px-4 py-3 text-xs text-ink-600">{{ $formatSeconds((int) $workOrder->worked_seconds) }} @if ($timerRunning)<span class="wf-badge bg-success-50 text-success-700">timer attivo</span>@endif</td>
-                                <td class="px-4 py-3">
-                                    <div class="flex flex-wrap items-center justify-end gap-1.5">
+                                <td class="whitespace-nowrap px-4 py-3 text-ink-600">{{ $workOrder->technicianDisplayName() ?? 'Da assegnare' }}</td>
+                                <td class="whitespace-nowrap px-4 py-3 text-ink-600">{{ $workOrder->scheduled_start->translatedFormat('d M, H:i') }}</td>
+                                <td class="whitespace-nowrap px-4 py-3 text-xs text-ink-600">{{ $formatSeconds((int) $workOrder->worked_seconds) }} @if ($timerRunning)<span class="wf-badge bg-success-50 text-success-700">timer attivo</span>@endif</td>
+                                <td class="whitespace-nowrap px-4 py-3">
+                                    <div class="flex flex-nowrap items-center justify-end gap-1.5">
                                         <a href="{{ route('work-orders.show', $workOrder) }}" title="Dettaglio, note e cronologia" aria-label="Dettaglio, note e cronologia" class="{{ $iconButton }} bg-sky-500"><x-icon name="info" class="h-4 w-4" /></a>
 
                                         @if ($canMoveStatus && $isOpen)
@@ -233,6 +236,13 @@
                                         @can('intervention_reports.create')
                                             <a href="{{ route('intervention-reports.create', $workOrder) }}" title="{{ $workOrder->interventionReport ? 'Vedi rapporto' : 'Compila rapporto' }}" aria-label="{{ $workOrder->interventionReport ? 'Vedi rapporto' : 'Compila rapporto' }}" class="{{ $iconButton }} bg-neutral-900"><x-icon name="document" class="h-4 w-4" /></a>
                                         @endcan
+
+                                        @if ($canDelete && $workOrder->isDeletable())
+                                            <form method="POST" action="{{ route('work-orders.destroy', $workOrder) }}" onsubmit="return confirm('Eliminare definitivamente l\'ordine {{ $workOrder->code }}?')">
+                                                @csrf @method('DELETE')
+                                                <button title="Elimina" aria-label="Elimina" class="{{ $iconButton }} bg-critical-500"><x-icon name="trash" class="h-4 w-4" /></button>
+                                            </form>
+                                        @endif
 
                                         @if ($canAssign)
                                             <button type="button" @click="openEdit({{ $workOrder->id }})" title="Assegna / Modifica" aria-label="Assegna / Modifica" class="{{ $iconButton }} bg-blue-500"><x-icon name="edit" class="h-4 w-4" /></button>

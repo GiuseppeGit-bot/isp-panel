@@ -590,4 +590,44 @@ class WorkOrdersControllerTest extends TestCase
             ->assertOk()
             ->assertSee('id="workOrdersCalendar"', false);
     }
+
+    public function test_a_work_order_without_a_ticket_can_be_deleted(): void
+    {
+        $root = User::factory()->create(['role' => 'root']);
+        $workOrder = WorkOrder::factory()->create();
+
+        $this->actingAs($root)->delete(route('work-orders.destroy', $workOrder))->assertRedirect(route('work-orders.index'));
+
+        $this->assertModelMissing($workOrder);
+    }
+
+    public function test_a_work_order_with_a_cancelled_ticket_can_be_deleted(): void
+    {
+        $root = User::factory()->create(['role' => 'root']);
+        $workOrder = WorkOrder::factory()->create(['zammad_ticket_id' => 42, 'status' => 'cancelled', 'zammad_state' => 'annullato']);
+
+        $this->actingAs($root)->delete(route('work-orders.destroy', $workOrder))->assertRedirect(route('work-orders.index'));
+
+        $this->assertModelMissing($workOrder);
+    }
+
+    public function test_a_work_order_with_a_live_ticket_cannot_be_deleted(): void
+    {
+        $root = User::factory()->create(['role' => 'root']);
+        $workOrder = WorkOrder::factory()->create(['zammad_ticket_id' => 42, 'status' => 'scheduled', 'zammad_state' => 'open']);
+
+        $this->actingAs($root)->delete(route('work-orders.destroy', $workOrder))->assertSessionHas('delete_error');
+
+        $this->assertModelExists($workOrder);
+    }
+
+    public function test_deleting_requires_the_delete_permission(): void
+    {
+        $user = User::factory()->create(['role' => 'user']);
+        $workOrder = WorkOrder::factory()->create(['technician_id' => $user->id]);
+
+        $this->actingAs($user)->delete(route('work-orders.destroy', $workOrder))->assertForbidden();
+
+        $this->assertModelExists($workOrder);
+    }
 }

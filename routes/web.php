@@ -271,6 +271,11 @@ Route::middleware(['auth', 'verified'])->group(function () {
         ->middleware('permission:work_orders.assign')
         ->name('work-orders.store');
 
+    Route::delete('/work-orders/{workOrder}', [WorkOrdersController::class, 'destroy'])
+        ->whereNumber('workOrder')
+        ->middleware('permission:work_orders.delete')
+        ->name('work-orders.destroy');
+
     Route::patch('/work-orders/{workOrder}', [WorkOrdersController::class, 'update'])
         ->middleware('permission:work_orders.assign')
         ->name('work-orders.update');

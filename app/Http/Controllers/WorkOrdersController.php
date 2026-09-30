@@ -40,6 +40,7 @@ class WorkOrdersController extends Controller
             'canAssign' => $user->can('work_orders.assign'),
             'canMoveStatus' => $user->can('work_orders.move_status'),
             'canComplete' => $user->can('work_orders.complete'),
+            'canDelete' => $user->can('work_orders.delete'),
             'canLog' => $user->can('work_orders.log'),
             'customerSites' => CustomerSite::query()
                 ->with('customer:id,name')
@@ -155,6 +156,20 @@ class WorkOrdersController extends Controller
         $this->audit->recordChanges($workOrder, $before);
 
         return back()->with('status', 'Stato aggiornato.');
+    }
+
+    /** Elimina un ordine di lavoro senza ticket o con ticket annullato. */
+    public function destroy(WorkOrder $workOrder): RedirectResponse
+    {
+        $this->abortUnlessVisible($workOrder);
+
+        if (! $workOrder->isDeletable()) {
+            return back()->with('delete_error', 'L\'ordine è collegato a un ticket Zammad non annullato: annulla prima il ticket.');
+        }
+
+        $workOrder->delete();
+
+        return redirect()->route('work-orders.index')->with('status', 'Ordine di lavoro eliminato.');
     }
 
     /**
