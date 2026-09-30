@@ -453,6 +453,25 @@ class VoiceAssistantControllerTest extends TestCase
             ->assertJsonPath('warnings', []);
     }
 
+    public function test_secretary_ticket_puts_the_dictated_description_in_the_body(): void
+    {
+        [$customer] = $this->customerWithSite();
+        $this->fakeZammad();
+
+        $this->withToken('voice-token')
+            ->postJson(route('api.voice.secretary-tickets'), [
+                'customer_id' => $customer->id,
+                'title' => 'Attivazione nuova linea',
+                'description' => 'Il cliente vuole la fibra nella sede nuova entro fine mese',
+            ])
+            ->assertCreated()
+            ->assertJsonPath('warnings', []);
+
+        Http::assertSent(fn ($request): bool => $request->url() === 'https://zammad.example/api/v1/tickets'
+            && ! array_key_exists('owner_id', $request->data())
+            && str_contains($request['article']['body'], 'Il cliente vuole la fibra nella sede nuova entro fine mese'));
+    }
+
     public function test_secretary_ticket_fails_fast_for_an_unknown_customer(): void
     {
         $this->withToken('voice-token')

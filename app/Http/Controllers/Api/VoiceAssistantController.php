@@ -88,7 +88,7 @@ class VoiceAssistantController extends Controller
             : ['status' => 'found', 'operator' => $operator]);
     }
 
-    /** Ticket dettato dal segretario vocale: titolo e proprietario a voce, cliente cercato in anagrafica. */
+    /** Ticket dettato dal segretario vocale: titolo e descrizione a voce, cliente cercato in anagrafica. */
     public function storeSecretaryTicket(StoreSecretaryTicketRequest $request, OpenSecretaryTicket $openTicket): JsonResponse
     {
         $customer = Customer::query()->findOrFail($request->integer('customer_id'));
@@ -97,6 +97,7 @@ class VoiceAssistantController extends Controller
             $customer,
             $request->string('title')->toString(),
             $request->filled('owner_name') ? $request->string('owner_name')->toString() : null,
+            $request->filled('description') ? $request->string('description')->toString() : null,
         );
 
         if (isset($result['error'])) {

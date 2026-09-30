@@ -20,6 +20,7 @@ class StoreSecretaryTicketRequest extends FormRequest
         return [
             'customer_id' => ['required', 'integer', 'exists:customers,id'],
             'title' => ['required', 'string', 'max:255'],
+            'description' => ['nullable', 'string', 'max:5000'],
             'owner_name' => ['nullable', 'string', 'max:255'],
         ];
     }

@@ -9,10 +9,12 @@ use Throwable;
 
 /**
  * Apre su Zammad il ticket dettato da un operatore d'ufficio al "segretario"
- * vocale: titolo detto dall'operatore, cliente cercato sul gestionale (primo
- * contatto attivo dell'organizzazione, come per l'assistente clienti) e
- * proprietario scelto a voce dall'operatore (nome cercato tra gli utenti
- * Zammad). Non crea mai clienti o organizzazioni nuovi su Zammad.
+ * vocale: titolo e descrizione detti dall'operatore (la descrizione va nel
+ * corpo del ticket), cliente cercato sul gestionale (primo contatto attivo
+ * dell'organizzazione, come per l'assistente clienti). Il proprietario a voce
+ * (nome cercato tra gli utenti Zammad) resta accettato ma facoltativo: il
+ * segretario non lo chiede più. Non crea mai clienti o organizzazioni nuovi
+ * su Zammad.
  */
 class OpenSecretaryTicket
 {
@@ -25,6 +27,7 @@ class OpenSecretaryTicket
         Customer $customer,
         string $title,
         ?string $ownerName,
+        ?string $description = null,
     ): array {
         if (! $this->zammad->isConfigured()) {
             return ['error' => 'zammad_not_configured'];
@@ -54,7 +57,9 @@ class OpenSecretaryTicket
             'state' => 'open',
             'article' => [
                 'subject' => 'Ticket aperto dal segretario vocale',
-                'body' => "{$title}\n\nCliente: {$customer->name}\nTicket aperto dal segretario vocale il ".now()->format('d/m/Y H:i').'.',
+                'body' => $title
+                    .($description !== null ? "\n\n{$description}" : '')
+                    ."\n\nCliente: {$customer->name}\nTicket aperto dal segretario vocale il ".now()->format('d/m/Y H:i').'.',
                 'content_type' => 'text/plain',
                 'type' => 'note',
                 'sender' => 'Customer',
