@@ -472,6 +472,75 @@ class VoiceAssistantControllerTest extends TestCase
             && str_contains($request['article']['body'], 'Il cliente vuole la fibra nella sede nuova entro fine mese'));
     }
 
+    public function test_secretary_remote_mode_sets_the_choice_as_a_list_and_leaves_the_ticket_open(): void
+    {
+        [$customer] = $this->customerWithSite();
+        $this->fakeZammad();
+
+        $this->withToken('voice-token')
+            ->postJson(route('api.voice.secretary-tickets'), [
+                'customer_id' => $customer->id,
+                'title' => 'Attivazione nuova linea',
+                'intervention_mode' => 'remoto',
+            ])
+            ->assertCreated()
+            ->assertJsonPath('warnings', []);
+
+        Http::assertSent(fn ($request): bool => $request->url() === 'https://zammad.example/api/v1/tickets'
+            && $request['wi_modalita_intervento'] === ['remoto']
+            && $request['state'] === 'open');
+    }
+
+    public function test_secretary_on_site_mode_puts_the_ticket_in_progress(): void
+    {
+        [$customer] = $this->customerWithSite();
+        $this->fakeZammad();
+
+        $this->withToken('voice-token')
+            ->postJson(route('api.voice.secretary-tickets'), [
+                'customer_id' => $customer->id,
+                'title' => 'Attivazione nuova linea',
+                'intervention_mode' => 'in_sede',
+            ])
+            ->assertCreated()
+            ->assertJsonPath('warnings', []);
+
+        Http::assertSent(fn ($request): bool => $request->url() === 'https://zammad.example/api/v1/tickets'
+            && $request['wi_modalita_intervento'] === ['in_sede']
+            && $request['state'] === 'In lavorazione');
+    }
+
+    public function test_secretary_ticket_without_a_mode_keeps_the_default_state_and_no_mode_field(): void
+    {
+        [$customer] = $this->customerWithSite();
+        $this->fakeZammad();
+
+        $this->withToken('voice-token')
+            ->postJson(route('api.voice.secretary-tickets'), [
+                'customer_id' => $customer->id,
+                'title' => 'Attivazione nuova linea',
+            ])
+            ->assertCreated();
+
+        Http::assertSent(fn ($request): bool => $request->url() === 'https://zammad.example/api/v1/tickets'
+            && $request['state'] === 'open'
+            && ! array_key_exists('wi_modalita_intervento', $request->data()));
+    }
+
+    public function test_secretary_ticket_rejects_an_unknown_intervention_mode(): void
+    {
+        [$customer] = $this->customerWithSite();
+
+        $this->withToken('voice-token')
+            ->postJson(route('api.voice.secretary-tickets'), [
+                'customer_id' => $customer->id,
+                'title' => 'Attivazione nuova linea',
+                'intervention_mode' => 'telefonico',
+            ])
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors('intervention_mode');
+    }
+
     public function test_secretary_ticket_fails_fast_for_an_unknown_customer(): void
     {
         $this->withToken('voice-token')

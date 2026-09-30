@@ -98,6 +98,7 @@ class VoiceAssistantController extends Controller
             $request->string('title')->toString(),
             $request->filled('owner_name') ? $request->string('owner_name')->toString() : null,
             $request->filled('description') ? $request->string('description')->toString() : null,
+            $request->filled('intervention_mode') ? $request->string('intervention_mode')->toString() : null,
         );
 
         if (isset($result['error'])) {

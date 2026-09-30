@@ -75,6 +75,10 @@ return [
         'ticket_type' => env('VOICE_AI_TICKET_TYPE', 'Internet'),
         'zammad_mode_field' => env('VOICE_AI_ZAMMAD_MODE_FIELD'),
         'intervention_mode' => env('VOICE_AI_INTERVENTION_MODE', 'Remoto'),
+        // Stato del ticket del segretario vocale in base alla modalità scelta
+        // a voce: da remoto resta aperto, in sede passa in lavorazione.
+        'state_remote' => env('VOICE_AI_STATE_REMOTE', 'open'),
+        'state_on_site' => env('VOICE_AI_STATE_ON_SITE', 'In lavorazione'),
     ],
 
     'relay' => [

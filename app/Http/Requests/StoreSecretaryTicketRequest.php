@@ -22,6 +22,7 @@ class StoreSecretaryTicketRequest extends FormRequest
             'title' => ['required', 'string', 'max:255'],
             'description' => ['nullable', 'string', 'max:5000'],
             'owner_name' => ['nullable', 'string', 'max:255'],
+            'intervention_mode' => ['nullable', 'string', 'in:remoto,in_sede'],
         ];
     }
 }
