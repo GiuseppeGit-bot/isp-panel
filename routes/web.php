@@ -356,12 +356,14 @@ Route::middleware(['auth', 'verified'])->group(function () {
 
     Route::prefix('/clients/{customer}/control')->name('clients.control.')->middleware('permission:services.control')->group(function () {
         Route::get('/', [ServiceControlController::class, 'index'])->name('index');
+        Route::get('/services', [ServiceControlController::class, 'services'])->name('services');
         Route::get('/services/{assignment}/pppoe-status', [ServiceControlController::class, 'pppoeStatus'])->name('pppoe-status');
         Route::get('/services/{assignment}/sessions', [ServiceControlController::class, 'sessions'])->name('sessions');
         Route::get('/services/{assignment}/sessions/export', [ServiceControlController::class, 'exportSessions'])->name('sessions.export');
         Route::post('/services/{assignment}/ping', [ServiceControlController::class, 'ping'])->name('ping');
         Route::get('/services/{assignment}/traffic', [ServiceControlController::class, 'traffic'])->name('traffic');
         Route::post('/services/{assignment}/check', [ServiceControlController::class, 'check'])->name('check');
+        Route::get('/services/{assignment}/zabbix', [ServiceControlController::class, 'zabbix'])->name('zabbix');
     });
 
     Route::get('/clients/{customer}/diagnostics', [DiagnosticsController::class, 'show'])

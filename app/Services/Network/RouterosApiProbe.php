@@ -153,10 +153,11 @@ class RouterosApiProbe implements NetworkDeviceProbe
 
     /**
      * @param  list<list<string>>  $sentences
-     * @return array<string, string>
+     * @return list<array<string, string>> Una riga per ogni frase "!re".
      */
-    protected function firstRow(array $sentences): array
+    protected function rows(array $sentences): array
     {
+        $rows = [];
         foreach ($sentences as $sentence) {
             if (($sentence[0] ?? '') !== '!re') {
                 continue;
@@ -167,10 +168,18 @@ class RouterosApiProbe implements NetworkDeviceProbe
                     $row[substr($word, 1, $pos - 1)] = substr($word, $pos + 1);
                 }
             }
-
-            return $row;
+            $rows[] = $row;
         }
 
-        return [];
+        return $rows;
+    }
+
+    /**
+     * @param  list<list<string>>  $sentences
+     * @return array<string, string>
+     */
+    protected function firstRow(array $sentences): array
+    {
+        return $this->rows($sentences)[0] ?? [];
     }
 }

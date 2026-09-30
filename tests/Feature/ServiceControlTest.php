@@ -18,6 +18,7 @@ use App\Services\Network\NetworkProbeException;
 use App\Services\Network\RouterosTrafficReader;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Schema;
 use ReflectionMethod;
 use Tests\TestCase;
@@ -181,7 +182,7 @@ class ServiceControlTest extends TestCase
                     throw $this->failure;
                 }
 
-                return ['interface' => "<pppoe-{$pppoeUsername}>", 'download_bps' => 25_000_000, 'upload_bps' => 4_000_000];
+                return ['interface' => "<pppoe-{$pppoeUsername}>", 'download_bps' => 25_000_000, 'upload_bps' => 4_000_000, 'download_pps' => 2100, 'upload_pps' => 900];
             }
         };
         $this->app->instance(NasTrafficReader::class, $reader);
@@ -200,7 +201,7 @@ class ServiceControlTest extends TestCase
 
         $nas->update(['api_username' => 'api', 'api_password' => 'S3cret', 'api_ssl' => true]);
         $this->actingAs($this->operator)->getJson($url)->assertOk()
-            ->assertJson(['ok' => true, 'nas' => 'BRAS-NA', 'download_bps' => 25_000_000, 'upload_bps' => 4_000_000]);
+            ->assertJson(['ok' => true, 'nas' => 'BRAS-NA', 'download_bps' => 25_000_000, 'upload_bps' => 4_000_000, 'download_pps' => 2100, 'upload_pps' => 900]);
         $this->assertSame(['10.0.0.1', 8729, 'api', 'S3cret', true, 'wf000123'], $reader->call);
 
         $reader->failure = new NetworkProbeException('Sessione PPPoE wf000123 non trovata sul BRAS.');
@@ -283,7 +284,7 @@ class ServiceControlTest extends TestCase
         {
             public function pppoeTraffic(string $host, int $port, string $apiUser, string $apiPassword, bool $tls, string $pppoeUsername, float $timeout = 4.0): array
             {
-                return ['interface' => "<pppoe-{$pppoeUsername}>", 'download_bps' => 25_000_000, 'upload_bps' => 4_000_000];
+                return ['interface' => "<pppoe-{$pppoeUsername}>", 'download_bps' => 25_000_000, 'upload_bps' => 4_000_000, 'download_pps' => 2100, 'upload_pps' => 900];
             }
         });
 
@@ -301,7 +302,7 @@ class ServiceControlTest extends TestCase
             ->assertJsonPath('nas.name', 'BRAS-NA')
             ->assertJsonPath('pppoe.status', 'online')->assertJsonPath('pppoe.source', 'bras')->assertJsonPath('pppoe.caller_id', 'AA:BB:CC:DD:EE:FF')->assertJsonPath('pppoe.uptime', '3h2m1s')
             ->assertJsonPath('ping.source', 'bras')->assertJsonPath('ping.ok', true)->assertJsonPath('ping.avg_ms', 12)->assertJsonPath('ping.ip', '100.64.7.7')
-            ->assertJsonPath('traffic.download_bps', 25_000_000)
+            ->assertJsonPath('traffic.download_bps', 25_000_000)->assertJsonPath('traffic.download_pps', 2100)
             ->assertJsonPath('radius.status', 'online');
         $this->assertSame([['10.0.0.1', '100.64.7.7']], $reader->pinged);
 
@@ -344,5 +345,83 @@ class ServiceControlTest extends TestCase
         $nobody = User::factory()->create(['role' => 'user']);
         $nobody->givePermissionTo('clients.view');
         $this->actingAs($nobody)->postJson(route('clients.control.check', [$customer, $service]))->assertForbidden();
+    }
+
+    public function test_the_services_list_groups_services_by_site_with_the_action_urls(): void
+    {
+        [$customer, $service] = $this->pppoeService();
+
+        $this->actingAs($this->operator)->getJson(route('clients.control.services', $customer))->assertOk()
+            ->assertJsonPath('customer.name', $customer->name)
+            ->assertJsonPath('sites.0.services.0.id', $service->id)
+            ->assertJsonPath('sites.0.services.0.username', 'wf000123')
+            ->assertJsonPath('sites.0.services.0.ip', '79.16.100.5')
+            ->assertJsonPath('sites.0.services.0.check_url', route('clients.control.check', [$customer, $service]));
+
+        $nobody = User::factory()->create(['role' => 'user']);
+        $nobody->givePermissionTo('clients.view');
+        $this->actingAs($nobody)->getJson(route('clients.control.services', $customer))->assertForbidden();
+    }
+
+    public function test_zabbix_status_and_traffic_are_matched_by_the_pppoe_username_and_stale_values_are_not_online(): void
+    {
+        [$customer, $service] = $this->pppoeService();
+        $url = route('clients.control.zabbix', [$customer, $service]);
+
+        // Sede senza Zabbix: nessun errore, solo "non configurato".
+        $this->actingAs($this->operator)->getJson($url)->assertOk()->assertJson(['is_configured' => false, 'status' => 'not_configured']);
+
+        $service->site->update(['zabbix_url' => 'https://zabbix.test/api_jsonrpc.php', 'zabbix_auth_token' => 'tok', 'zabbix_host_group' => 'Clienti']);
+        $items = [
+            ['name' => 'PPPoE status wf000123', 'key_' => 'pppoe.status[wf000123]', 'lastvalue' => '1', 'lastclock' => (string) now()->timestamp, 'units' => ''],
+            ['name' => 'Traffico in wf000123', 'key_' => 'net.if.in[<pppoe-wf000123>]', 'lastvalue' => '25000000', 'lastclock' => (string) now()->timestamp, 'units' => 'bps'],
+        ];
+        Http::fake(function ($request) use (&$items) {
+            return Http::response(['jsonrpc' => '2.0', 'id' => 1, 'result' => match ($request['method']) {
+                'hostgroup.get' => [['groupid' => '7', 'name' => 'Clienti']],
+                'host.get' => [['hostid' => '100']],
+                'item.get' => $items,
+            }]);
+        });
+
+        $this->actingAs($this->operator)->getJson($url)->assertOk()
+            ->assertJson(['ok' => true, 'status' => 'online'])
+            ->assertJsonPath('traffic.0.units', 'bps')->assertJsonPath('traffic.0.stale', false);
+
+        $items[0]['lastvalue'] = '0';
+        $this->actingAs($this->operator)->getJson($url)->assertJson(['status' => 'offline']);
+
+        // Un valore fermo da ore non prova niente: stato incerto.
+        $items[0]['lastvalue'] = '1';
+        $items[0]['lastclock'] = (string) now()->subHours(3)->timestamp;
+        $this->actingAs($this->operator)->getJson($url)->assertJson(['status' => 'unknown']);
+
+        // Nessun item riferito a questa username: mapping mancante, non un falso stato.
+        $items = [];
+        $this->actingAs($this->operator)->getJson($url)->assertJson(['ok' => false, 'status' => 'missing_mapping']);
+    }
+
+    public function test_the_pppoe_interface_is_resolved_by_name_then_by_type_and_comment(): void
+    {
+        $reader = new RouterosTrafficReader;
+        $encode = new ReflectionMethod($reader, 'encodeLength');
+        $sentence = fn (array $words) => implode('', array_map(fn (string $word) => $encode->invoke($reader, strlen($word)).$word, $words))."\x00";
+        $resolve = new ReflectionMethod($reader, 'resolveInterface');
+
+        // Trovata per nome esatto.
+        [$client, $server] = stream_socket_pair(STREAM_PF_INET, STREAM_SOCK_STREAM, STREAM_IPPROTO_IP);
+        fwrite($server, $sentence(['!re', '=name=<pppoe-wf000123>']).$sentence(['!done']));
+        $this->assertSame('<pppoe-wf000123>', $resolve->invoke($reader, $client, 'wf000123'));
+
+        // Nome diverso dal predefinito: la trova tra le interfacce PPPoE dal commento.
+        [$client, $server] = stream_socket_pair(STREAM_PF_INET, STREAM_SOCK_STREAM, STREAM_IPPROTO_IP);
+        fwrite($server, $sentence(['!done']).$sentence(['!done'])
+            .$sentence(['!re', '=name=<pppoe-altro>', '=comment=Cliente X']).$sentence(['!re', '=name=<pppoe-legacy-7>', '=comment=WF000123 sede Napoli']).$sentence(['!done']));
+        $this->assertSame('<pppoe-legacy-7>', $resolve->invoke($reader, $client, 'wf000123'));
+
+        // Nessuna interfaccia: null (il chiamante mostra un errore chiaro).
+        [$client, $server] = stream_socket_pair(STREAM_PF_INET, STREAM_SOCK_STREAM, STREAM_IPPROTO_IP);
+        fwrite($server, $sentence(['!done']).$sentence(['!done']).$sentence(['!re', '=name=<pppoe-altro>', '=comment=x']).$sentence(['!done']));
+        $this->assertNull($resolve->invoke($reader, $client, 'wf000123'));
     }
 }

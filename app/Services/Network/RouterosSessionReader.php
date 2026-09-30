@@ -59,12 +59,8 @@ class RouterosSessionReader extends RouterosApiProbe implements NasSessionReader
         }
 
         // Ogni "!re" è un pacchetto con i contatori cumulativi: l'ultimo è il riepilogo.
-        $last = [];
-        foreach ($reply as $sentence) {
-            if (($sentence[0] ?? '') === '!re') {
-                $last = $this->rowOf($sentence);
-            }
-        }
+        $rows = $this->rows($reply);
+        $last = $rows === [] ? [] : $rows[array_key_last($rows)];
 
         $sent = (int) ($last['sent'] ?? $count);
 
@@ -76,22 +72,6 @@ class RouterosSessionReader extends RouterosApiProbe implements NasSessionReader
             'avg_ms' => $this->milliseconds($last['avg-rtt'] ?? null),
             'max_ms' => $this->milliseconds($last['max-rtt'] ?? null),
         ];
-    }
-
-    /**
-     * @param  list<string>  $sentence
-     * @return array<string, string>
-     */
-    private function rowOf(array $sentence): array
-    {
-        $row = [];
-        foreach (array_slice($sentence, 1) as $word) {
-            if (str_starts_with($word, '=') && ($pos = strpos($word, '=', 1)) !== false) {
-                $row[substr($word, 1, $pos - 1)] = substr($word, $pos + 1);
-            }
-        }
-
-        return $row;
     }
 
     /** RouterOS restituisce "12ms" (o "1ms234us" nelle versioni recenti). */

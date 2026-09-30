@@ -137,6 +137,9 @@
                                     @can('map.view')
                                         <a href="{{ route('map', ['q' => $customer->name]) }}" title="Mostra sulla mappa" aria-label="Mostra sulla mappa" class="{{ $iconButton }} bg-teal-500"><x-icon name="map" class="h-4.5 w-4.5" /></a>
                                     @endcan
+                                    @can('services.control')
+                                        <button type="button" @click="$dispatch('technical-check-open', { name: @js($customer->name), servicesUrl: @js(route('clients.control.services', $customer)) })" title="Check tecnico" aria-label="Check tecnico" class="{{ $iconButton }} bg-violet-500"><x-icon name="check-circle" class="h-4.5 w-4.5" /></button>
+                                    @endcan
                                     @can('clients.edit')
                                         <a href="{{ route('clients.edit', $customer) }}" title="Modifica cliente" aria-label="Modifica cliente" class="{{ $iconButton }} bg-blue-500"><x-icon name="edit" class="h-4.5 w-4.5" /></a>
                                     @endcan
@@ -184,5 +187,9 @@
             </div>
         @endif
     </div>
+
+@can('services.control')
+    @include('clients.partials.technical-check-modal')
+@endcan
 
 @endsection

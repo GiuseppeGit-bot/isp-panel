@@ -30,7 +30,6 @@
                                 statusUrl: @js(route('clients.control.pppoe-status', [$customer, $assignment])),
                                 sessionsUrl: @js(route('clients.control.sessions', [$customer, $assignment])),
                                 pingUrl: @js(route('clients.control.ping', [$customer, $assignment])),
-                                checkUrl: @js(route('clients.control.check', [$customer, $assignment])),
                                 trafficUrl: @js(route('clients.control.traffic', [$customer, $assignment])),
                                 hasUsername: @js(filled($username)),
                             })"
@@ -49,78 +48,12 @@
                                 <div class="flex items-center gap-2">
                                     <span class="wf-badge" :class="badgeClass()" x-text="badgeLabel()"></span>
                                     <button type="button" @click="loadStatus()" title="Aggiorna stato PPPoE" aria-label="Aggiorna stato PPPoE" class="inline-flex h-9 w-9 items-center justify-center rounded-lg bg-sky-500 text-white transition hover:brightness-110"><x-icon name="refresh-cw" class="h-4 w-4" /></button>
-                                    <button type="button" @click="runCheck()" title="Check tecnico" aria-label="Check tecnico" class="inline-flex h-9 w-9 items-center justify-center rounded-lg bg-violet-500 text-white transition hover:brightness-110"><x-icon name="check-circle" class="h-4 w-4" /></button>
+                                    <button type="button" @click="$dispatch('technical-check-open', { name: @js($customer->name), servicesUrl: @js(route('clients.control.services', $customer)), assignmentId: {{ $assignment->id }} })" title="Check tecnico" aria-label="Check tecnico" class="inline-flex h-9 w-9 items-center justify-center rounded-lg bg-violet-500 text-white transition hover:brightness-110"><x-icon name="check-circle" class="h-4 w-4" /></button>
                                     <button type="button" @click="loadSessions()" title="Sessioni del mese" aria-label="Sessioni del mese" class="inline-flex h-9 w-9 items-center justify-center rounded-lg bg-green-500 text-white transition hover:brightness-110"><x-icon name="list" class="h-4 w-4" /></button>
                                     <button type="button" @click="runPing()" title="Ping dal server" aria-label="Ping dal server" class="inline-flex h-9 w-9 items-center justify-center rounded-lg bg-teal-500 text-white transition hover:brightness-110"><x-icon name="signal" class="h-4 w-4" /></button>
                                     <button type="button" @click="toggleTraffic()" :class="trafficOn ? 'bg-critical-500' : 'bg-amber-500'" title="Traffico in tempo reale" aria-label="Traffico in tempo reale" class="inline-flex h-9 w-9 items-center justify-center rounded-lg text-white transition hover:brightness-110"><x-icon name="bolt" class="h-4 w-4" /></button>
                                 </div>
                             </div>
-
-                            <template x-teleport="body">
-                                <div x-show="checkOpen" x-cloak @keydown.escape.window="checkOpen = false" class="fixed inset-0 z-50 flex items-center justify-center bg-ink-900/50 p-4">
-                                    <div @click.outside="checkOpen = false" class="max-h-[90vh] w-full max-w-4xl overflow-auto rounded-2xl bg-white shadow-xl">
-                                        <div class="flex items-start justify-between gap-3 border-b border-ink-100 px-6 py-4">
-                                            <div>
-                                                <p class="text-xs text-ink-500">Check tecnico servizio</p>
-                                                <h3 class="text-lg font-semibold text-ink-900">{{ $assignment->label ?? $assignment->service_type }}@if ($username) · <span class="font-mono text-sm">{{ $username }}</span>@endif</h3>
-                                            </div>
-                                            <div class="flex gap-2">
-                                                <button type="button" @click="runCheck()" class="rounded-lg border border-ink-200 px-3 py-1.5 text-sm font-medium text-ink-700 hover:bg-ink-50">Riesegui</button>
-                                                <button type="button" @click="checkOpen = false" class="rounded-lg bg-ink-900 px-3 py-1.5 text-sm font-medium text-white">Chiudi</button>
-                                            </div>
-                                        </div>
-                                        <div class="p-6">
-                                            <p x-show="checking" class="text-sm text-ink-500">Check in corso… (il ping dal BRAS richiede qualche secondo)</p>
-                                            <p x-show="check && ! check.ok" x-text="check ? check.message : ''" class="text-sm text-critical-700"></p>
-                                            <div x-show="check && check.ok" class="grid gap-4 md:grid-cols-2">
-                                                <section class="rounded-xl border border-ink-100 p-4 text-sm">
-                                                    <h4 class="mb-2 flex items-center justify-between font-semibold text-ink-900">A. Stato PPPoE <span class="wf-badge" :class="check && check.pppoe.status === 'online' ? 'bg-success-50 text-success-700' : 'bg-warning-50 text-warning-700'" x-text="check ? (check.pppoe.status === 'online' ? 'Online' : (check.pppoe.status === 'offline' ? 'Offline' : 'Attenzione')) : ''"></span></h4>
-                                                    <dl class="grid grid-cols-[9rem_1fr] gap-y-1">
-                                                        <dt class="text-ink-500">Fonte</dt><dd x-text="check ? (check.pppoe.source === 'bras' ? 'BRAS ' + (check.nas.name ?? '') : 'FreeRADIUS') : ''"></dd>
-                                                        <dt class="text-ink-500">Username</dt><dd class="font-mono" x-text="check ? check.username : ''"></dd>
-                                                        <dt class="text-ink-500">IP sessione</dt><dd class="font-mono" x-text="check?.pppoe.address ?? '—'"></dd>
-                                                        <dt class="text-ink-500">Caller-id / MAC</dt><dd class="font-mono" x-text="check?.pppoe.caller_id ?? '—'"></dd>
-                                                        <dt class="text-ink-500">Uptime</dt><dd x-text="check?.pppoe.uptime ?? '—'"></dd>
-                                                        <dt class="text-ink-500">Servizio</dt><dd x-text="check?.pppoe.service ?? '—'"></dd>
-                                                        <dt class="text-ink-500">BRAS interrogato</dt><dd class="font-mono" x-text="check?.nas.ip ?? '—'"></dd>
-                                                    </dl>
-                                                    <p class="mt-2 text-ink-600" x-text="check?.pppoe.message ?? ''"></p>
-                                                </section>
-                                                <section class="rounded-xl border border-ink-100 p-4 text-sm">
-                                                    <h4 class="mb-2 flex items-center justify-between font-semibold text-ink-900">B. Traffico live <span class="wf-badge" :class="check && check.traffic.ok ? 'bg-success-50 text-success-700' : 'bg-warning-50 text-warning-700'" x-text="check ? (check.traffic.ok ? 'OK' : 'Attenzione') : ''"></span></h4>
-                                                    <dl class="grid grid-cols-[9rem_1fr] gap-y-1">
-                                                        <dt class="text-ink-500">Interfaccia</dt><dd class="font-mono" x-text="check?.traffic.interface ?? '—'"></dd>
-                                                        <dt class="text-ink-500">Download</dt><dd x-text="check?.traffic.ok ? bps(check.traffic.download_bps) : '—'"></dd>
-                                                        <dt class="text-ink-500">Upload</dt><dd x-text="check?.traffic.ok ? bps(check.traffic.upload_bps) : '—'"></dd>
-                                                    </dl>
-                                                    <p class="mt-2 text-ink-600" x-text="check?.traffic.message ?? ''"></p>
-                                                </section>
-                                                <section class="rounded-xl border border-ink-100 p-4 text-sm">
-                                                    <h4 class="mb-2 flex items-center justify-between font-semibold text-ink-900">C. Ping IP connettività <span class="wf-badge" :class="check && check.ping.ok ? 'bg-success-50 text-success-700' : 'bg-warning-50 text-warning-700'" x-text="check ? (check.ping.ok ? 'OK' : 'Attenzione') : ''"></span></h4>
-                                                    <dl class="grid grid-cols-[9rem_1fr] gap-y-1">
-                                                        <dt class="text-ink-500">Eseguito da</dt><dd x-text="check?.ping.source === 'bras' ? 'BRAS ' + (check.nas.name ?? '') : 'Server'"></dd>
-                                                        <dt class="text-ink-500">Target</dt><dd class="font-mono" x-text="check?.ping.ip ?? '—'"></dd>
-                                                        <dt class="text-ink-500">Pacchetti</dt><dd x-text="check?.ping.sent !== undefined ? (check.ping.received + ' / ' + check.ping.sent) : '—'"></dd>
-                                                        <dt class="text-ink-500">Perdita</dt><dd x-text="check?.ping.packet_loss != null ? check.ping.packet_loss + '%' : '—'"></dd>
-                                                        <dt class="text-ink-500">Latenza min/media/max</dt><dd x-text="check?.ping.avg_ms != null ? (check.ping.min_ms + ' / ' + check.ping.avg_ms + ' / ' + check.ping.max_ms + ' ms') : (check?.ping.latency_ms != null ? check.ping.latency_ms + ' ms (media)' : '—')"></dd>
-                                                    </dl>
-                                                    <p class="mt-2 text-ink-600" x-text="check?.ping.message ?? ''"></p>
-                                                </section>
-                                                <section class="rounded-xl border border-ink-100 p-4 text-sm">
-                                                    <h4 class="mb-2 flex items-center justify-between font-semibold text-ink-900">D. Radius <span class="wf-badge" :class="check && check.radius.ok ? 'bg-success-50 text-success-700' : 'bg-warning-50 text-warning-700'" x-text="check ? (check.radius.ok ? 'OK' : 'Attenzione') : ''"></span></h4>
-                                                    <dl class="grid grid-cols-[9rem_1fr] gap-y-1">
-                                                        <dt class="text-ink-500">Stato</dt><dd x-text="check?.radius.status ?? '—'"></dd>
-                                                        <dt class="text-ink-500">IP (Framed-IP)</dt><dd class="font-mono" x-text="check?.radius.framed_ip ?? '—'"></dd>
-                                                        <dt class="text-ink-500">NAS</dt><dd class="font-mono" x-text="check?.radius.nas_ip ?? '—'"></dd>
-                                                        <dt class="text-ink-500">Sessione dal</dt><dd x-text="check?.radius.started_at ?? '—'"></dd>
-                                                    </dl>
-                                                    <p class="mt-2 text-ink-600" x-text="check?.radius.message ?? ''"></p>
-                                                </section>
-                                            </div>
-                                        </div>
-                                    </div>
-                                </div>
-                            </template>
 
                             <p x-show="status && status.message" x-text="status.message" class="mt-3 text-sm text-ink-600"></p>
 
@@ -138,9 +71,10 @@
 
                             <div x-show="traffic" x-cloak class="mt-4 rounded-xl bg-ink-50 px-4 py-3 text-sm">
                                 <template x-if="traffic && traffic.ok">
-                                    <div class="grid gap-3 sm:grid-cols-3">
+                                    <div class="grid gap-3 sm:grid-cols-4">
                                         <div><p class="text-xs text-ink-500">Download</p><p class="text-lg font-semibold text-ink-900" x-text="bps(traffic.download_bps)"></p></div>
                                         <div><p class="text-xs text-ink-500">Upload</p><p class="text-lg font-semibold text-ink-900" x-text="bps(traffic.upload_bps)"></p></div>
+                                        <div><p class="text-xs text-ink-500">Pacchetti/s</p><p class="font-medium" x-text="'↓ ' + pps(traffic.download_pps) + ' · ↑ ' + pps(traffic.upload_pps)"></p></div>
                                         <div><p class="text-xs text-ink-500">BRAS</p><p class="font-medium" x-text="traffic.nas + ' · ' + traffic.interface"></p></div>
                                     </div>
                                 </template>
@@ -179,6 +113,8 @@
         @endforelse
     </div>
 
+    @include('clients.partials.technical-check-modal')
+
     <script>
         document.addEventListener('alpine:init', () => {
             const call = async (url, method = 'GET') => {
@@ -191,16 +127,10 @@
             Alpine.data('serviceControl', (config) => ({
                 ...config,
                 status: null, sessions: null, ping: null, traffic: null, trafficOn: false, timer: null,
-                check: null, checking: false, checkOpen: false,
 
                 async loadStatus() { this.status = await call(this.statusUrl); },
                 async loadSessions() { this.sessions = null; this.sessions = await call(this.sessionsUrl); },
                 async runPing() { this.ping = { ok: false, message: 'Ping in corso…' }; this.ping = await call(this.pingUrl, 'POST'); },
-                async runCheck() {
-                    this.checkOpen = true; this.checking = true; this.check = null;
-                    this.check = await call(this.checkUrl, 'POST');
-                    this.checking = false;
-                },
                 async readTraffic() { this.traffic = await call(this.trafficUrl); },
                 toggleTraffic() {
                     this.trafficOn = ! this.trafficOn;
@@ -228,6 +158,7 @@
                     while (value >= 1024 && i < units.length - 1) { value /= 1024; i++; }
                     return value.toFixed(i === 0 ? 0 : 2) + ' ' + units[i];
                 },
+                pps(value) { return Number(value || 0).toLocaleString('it-IT') + ' pps'; },
                 bps(value) {
                     value = Number(value || 0);
                     const units = ['bit/s', 'Kbit/s', 'Mbit/s', 'Gbit/s'];

@@ -9,7 +9,7 @@ interface NasTrafficReader
     /**
      * Legge dal BRAS/NAS il traffico istantaneo della sessione PPPoE di una username.
      *
-     * @return array{interface: string, download_bps: int, upload_bps: int}
+     * @return array{interface: string, download_bps: int, upload_bps: int, download_pps: int, upload_pps: int}
      *
      * @throws NetworkProbeException
      */

@@ -1744,6 +1744,94 @@ class ZabbixApiService
         return null;
     }
 
+    /**
+     * Stato PPPoE e traffico di UN servizio, letti dagli item Zabbix degli host del
+     * gruppo della sede. Gli item si riconoscono per la username PPPoE nel nome o nella
+     * chiave (es. `pppoe.status[wf000123]`, `net.if.in[<pppoe-wf000123>]`): nessuna
+     * ricerca a tentoni su parole generiche come "session" o "bits", che in un gruppo con
+     * più apparati confondono un servizio con l'altro. Un valore fermo da troppo tempo
+     * (item non aggiornato) non è "online": è "unknown". Mai un'eccezione.
+     *
+     * @return array<string, mixed>
+     */
+    public function serviceMonitoring(CustomerSite $site, string $username): array
+    {
+        if (! $site->zabbix_url || ! $site->zabbix_host_group) {
+            return ['is_configured' => false, 'ok' => false, 'status' => 'not_configured', 'message' => 'Zabbix non configurato per questa sede.'];
+        }
+
+        try {
+            $groupId = $this->findGroupId($site, $site->zabbix_host_group);
+            $hosts = $groupId === null ? [] : $this->call($site, 'host.get', ['output' => ['hostid'], 'groupids' => [$groupId]]);
+            if ($groupId === null || $hosts === [] || $hosts === null) {
+                return ['is_configured' => true, 'ok' => false, 'status' => 'missing_mapping', 'message' => "Nessun host nel gruppo Zabbix \"{$site->zabbix_host_group}\"."];
+            }
+
+            $items = $this->call($site, 'item.get', [
+                'output' => ['itemid', 'name', 'key_', 'lastvalue', 'lastclock', 'units', 'value_type'],
+                'hostids' => array_column($hosts, 'hostid'),
+                'search' => ['name' => $username, 'key_' => $username],
+                'searchByAny' => true,
+                'limit' => 100,
+            ]);
+        } catch (Throwable $exception) {
+            Log::warning('Zabbix non raggiungibile per il check tecnico del servizio.', ['customer_site_id' => $site->id, 'error' => $exception->getMessage()]);
+
+            return ['is_configured' => true, 'ok' => false, 'status' => 'error', 'message' => 'Zabbix non raggiungibile.'];
+        }
+
+        $items = collect(is_array($items) ? $items : [])->map(fn (array $item): array => $this->serviceItemPayload($item));
+        if ($items->isEmpty()) {
+            return ['is_configured' => true, 'ok' => false, 'status' => 'missing_mapping', 'message' => "Nessun item Zabbix riferito a {$username} negli host del gruppo."];
+        }
+
+        $isTraffic = fn (array $item): bool => $item['units'] === 'bps' || preg_match('/net\.if|traffic|bits/i', $item['name'].' '.$item['key']) === 1;
+        $traffic = $items->filter($isTraffic)->values();
+        $state = $items->reject($isTraffic)->first(fn (array $item): bool => preg_match('/pppoe|session|online|status|state|active/i', $item['name'].' '.$item['key']) === 1);
+
+        $status = match (true) {
+            $state === null => 'unknown',
+            $state['stale'] => 'unknown',
+            $state['online'] => 'online',
+            default => 'offline',
+        };
+
+        return [
+            'is_configured' => true,
+            'ok' => true,
+            'status' => $status,
+            'message' => match ($status) {
+                'online' => 'PPPoE online secondo Zabbix.',
+                'offline' => 'PPPoE offline secondo Zabbix.',
+                default => $state === null ? 'Nessun item di stato PPPoE in Zabbix per questo servizio.' : 'Il valore Zabbix non si aggiorna da troppo tempo: stato non affidabile.',
+            },
+            'state' => $state,
+            'traffic' => $traffic->all(),
+        ];
+    }
+
+    /**
+     * @param  array<string, mixed>  $item
+     * @return array<string, mixed>
+     */
+    private function serviceItemPayload(array $item): array
+    {
+        $raw = trim((string) ($item['lastvalue'] ?? ''));
+        $clock = (int) ($item['lastclock'] ?? 0);
+        $units = (string) ($item['units'] ?? '');
+
+        return [
+            'name' => (string) ($item['name'] ?? ''),
+            'key' => (string) ($item['key_'] ?? ''),
+            'value' => $raw,
+            'units' => $units,
+            'human' => $units === 'bps' && is_numeric($raw) ? NetworkSpeedFormatter::format((float) $raw) : trim($raw.' '.$units),
+            'updated_at' => $clock > 0 ? Carbon::createFromTimestamp($clock)->toDateTimeString() : null,
+            'stale' => $clock === 0 || $clock < now()->subMinutes(15)->timestamp,
+            'online' => in_array(strtolower($raw), ['up', 'online', 'true', 'yes', 'active'], true) || (is_numeric($raw) && (float) $raw > 0),
+        ];
+    }
+
     private function findGroupId(CustomerSite $site, string $groupName): ?string
     {
         return Cache::remember(

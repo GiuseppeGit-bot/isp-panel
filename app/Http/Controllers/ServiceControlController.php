@@ -30,6 +30,42 @@ class ServiceControlController extends Controller
         ]);
     }
 
+    /**
+     * Servizi del cliente raggruppati per sede, con gli URL delle azioni: alimenta la modale
+     * "Check tecnico" (elenco servizi con pulsante Test).
+     */
+    public function services(Customer $customer): JsonResponse
+    {
+        $sites = $customer->sites()
+            ->with(['assignments' => fn ($q) => $q->where('status', '!=', 'released')->orderBy('service_type'), 'assignments.servicePlan:id,name', 'assignments.ipAssignment.ipAddress:id,address'])
+            ->orderBy('site_type')->orderBy('name')->get();
+
+        return response()->json([
+            'customer' => ['id' => $customer->id, 'name' => $customer->name],
+            'sites' => $sites->map(fn ($site) => [
+                'id' => $site->id,
+                'name' => $site->name,
+                'address' => collect([$site->address, $site->city])->filter()->implode(', '),
+                'services' => $site->assignments->map(fn (SiteAssignment $assignment) => [
+                    'id' => $assignment->id,
+                    'name' => $assignment->label ?? $assignment->service_type,
+                    'type' => $assignment->service_type,
+                    'plan' => $assignment->servicePlan?->name,
+                    'username' => $assignment->ipAssignment?->pppoe_username,
+                    'ip' => $assignment->ipAssignment?->ipAddress?->address,
+                    'check_url' => route('clients.control.check', [$customer, $assignment]),
+                    'traffic_url' => route('clients.control.traffic', [$customer, $assignment]),
+                    'zabbix_url' => route('clients.control.zabbix', [$customer, $assignment]),
+                ])->values(),
+            ])->filter(fn (array $site) => $site['services']->isNotEmpty())->values(),
+        ]);
+    }
+
+    public function zabbix(Customer $customer, SiteAssignment $assignment): JsonResponse
+    {
+        return $this->json($this->control->zabbixMonitoring($this->owned($customer, $assignment)));
+    }
+
     public function pppoeStatus(Customer $customer, SiteAssignment $assignment): JsonResponse
     {
         return $this->json($this->control->status($this->owned($customer, $assignment)));
