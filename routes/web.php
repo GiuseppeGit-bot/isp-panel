@@ -337,6 +337,10 @@ Route::middleware(['auth', 'verified'])->group(function () {
     Route::patch('/work-orders/{workOrder}/status', [WorkOrdersController::class, 'updateStatus'])
         ->name('work-orders.update-status');
 
+    // Come sopra: il permesso (move_status o complete) dipende dallo stato scelto.
+    Route::patch('/work-orders/{workOrder}/zammad-state', [WorkOrdersController::class, 'updateZammadState'])
+        ->name('work-orders.update-zammad-state');
+
     Route::get('/work-orders/{workOrder}/report/create', [InterventionReportsController::class, 'create'])
         ->middleware('permission:intervention_reports.create')
         ->name('intervention-reports.create');

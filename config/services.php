@@ -58,6 +58,9 @@ return [
         'token' => env('ZAMMAD_API_TOKEN'),
         'verify_ssl' => env('ZAMMAD_VERIFY_SSL', true),
         'ca_path' => env('ZAMMAD_CA_PATH'),
+        'webhook_token' => env('ZAMMAD_WEBHOOK_TOKEN'),
+        // Gruppo su cui aprire il ticket di un ordine di lavoro creato a mano.
+        'work_order_group' => env('ZAMMAD_WORK_ORDER_GROUP', 'Operatori::Supporto Tecnico'),
     ],
 
     // Assistente vocale AI (GUI-CHIAMATE): token bearer statico per gli

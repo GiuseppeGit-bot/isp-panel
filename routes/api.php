@@ -6,6 +6,7 @@ use App\Http\Controllers\Api\TechnicianShiftController;
 use App\Http\Controllers\Api\TechnicianWorkOrderAttachmentController;
 use App\Http\Controllers\Api\TechnicianWorkOrderController;
 use App\Http\Controllers\Api\VoiceAssistantController;
+use App\Http\Controllers\Api\ZammadWebhookController;
 use Illuminate\Support\Facades\Route;
 
 // Endpoint consumato dallo script Python esterno di importazione Danea.
@@ -38,6 +39,12 @@ Route::middleware('voice.token')->prefix('voice')->group(function (): void {
     Route::post('/secretary-tickets', [VoiceAssistantController::class, 'storeSecretaryTicket'])
         ->name('api.voice.secretary-tickets');
 });
+
+// Webhook di Zammad: a ogni creazione/modifica di un ticket crea o aggiorna
+// il suo ordine di lavoro. Protetto da 'zammad.token' (ZAMMAD_WEBHOOK_TOKEN).
+Route::post('/zammad/webhook', ZammadWebhookController::class)
+    ->middleware('zammad.token')
+    ->name('api.zammad.webhook');
 
 // API limitata all'app: il tecnico riceve esclusivamente gli ordini assegnati.
 Route::post('/technician/auth/login', [TechnicianAuthenticationController::class, 'login']);

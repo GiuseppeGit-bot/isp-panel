@@ -51,7 +51,7 @@
                         <div class="min-w-0 flex-1">
                             <p class="truncate text-sm font-medium text-ink-900">{{ $wo->title }}</p>
                             <p class="truncate text-xs text-ink-500">
-                                {{ $wo->site?->customer?->name ?? 'Cliente non disponibile' }} · {{ $wo->site?->name }}
+                                {{ $wo->site?->customer?->name ?? 'Cliente da associare' }} · {{ $wo->site?->name }}
                             </p>
                         </div>
                         <span class="shrink-0 text-xs {{ $isOverdue ? 'font-semibold text-critical-600' : 'text-ink-500' }}">

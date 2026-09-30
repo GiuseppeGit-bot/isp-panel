@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Http\Requests\StoreWorkOrderRequest;
 use App\Http\Requests\UpdateWorkOrderRequest;
 use App\Http\Requests\UpdateWorkOrderStatusRequest;
+use App\Http\Requests\UpdateWorkOrderZammadStateRequest;
 use App\Http\Requests\WorkOrderListRequest;
 use App\Models\Customer;
 use App\Models\CustomerSite;
@@ -14,6 +15,7 @@ use App\Models\WorkOrderTimeEntry;
 use App\Services\WorkOrderAuditLog;
 use App\Services\WorkOrderListService;
 use App\Services\WorkOrderVisibilityService;
+use App\Support\Zammad\WorkOrderStates;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Support\Facades\Auth;
@@ -150,6 +152,29 @@ class WorkOrdersController extends Controller
 
         $before = $workOrder->only(WorkOrderAuditLog::trackedFields());
         $workOrder->update($request->validated());
+        $this->audit->recordChanges($workOrder, $before);
+
+        return back()->with('status', 'Stato aggiornato.');
+    }
+
+    /**
+     * Cambia lo stato Zammad dell'ordine (tutti gli stati del ticket, anche
+     * per riaprire un ordine chiuso o annullato). Lo stato "grosso" dell'ordine
+     * lo aggiorna WorkOrderObserver e il ticket viene aggiornato in background.
+     * Serve work_orders.complete se lo spostamento tocca chiuso/annullato/completato.
+     */
+    public function updateZammadState(UpdateWorkOrderZammadStateRequest $request, WorkOrder $workOrder): RedirectResponse
+    {
+        $this->abortUnlessVisible($workOrder);
+
+        $newState = $request->validated('zammad_state');
+        $closing = fn (string $state): bool => WorkOrderStates::statusFor($state) !== 'scheduled' && WorkOrderStates::statusFor($state) !== 'in_progress';
+        $touchesClosed = $workOrder->status === 'completed' || $workOrder->status === 'cancelled' || $closing($newState);
+
+        abort_unless(Auth::user()->can($touchesClosed ? 'work_orders.complete' : 'work_orders.move_status'), 403);
+
+        $before = $workOrder->only(WorkOrderAuditLog::trackedFields());
+        $workOrder->update(['zammad_state' => $newState]);
         $this->audit->recordChanges($workOrder, $before);
 
         return back()->with('status', 'Stato aggiornato.');

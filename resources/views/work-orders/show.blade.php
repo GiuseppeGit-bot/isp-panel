@@ -17,7 +17,7 @@
             <h2 class="text-xl font-semibold text-ink-900">{{ $workOrder->title }}</h2>
             <p class="text-sm text-ink-500">{{ $workOrder->site?->customer?->name }} · {{ $workOrder->site?->name }} · {{ $workOrder->technicianDisplayName() ?? 'Da assegnare' }}</p>
         </div>
-        <span class="wf-badge bg-ink-100 text-ink-700">{{ $workOrder->status }}</span>
+        <span class="wf-badge bg-ink-100 text-ink-700">{{ $workOrder->zammad_state ?? $workOrder->status }}</span>
     </div>
 
     @if (session('status'))<div class="mt-4 rounded-xl border border-success-200 bg-success-50 px-4 py-3 text-sm text-success-700">{{ session('status') }}</div>@endif
@@ -75,6 +75,31 @@
         $transitions = ['scheduled' => ['in_progress' => 'Segna in corso', 'cancelled' => 'Annulla ordine'], 'in_progress' => ['scheduled' => 'Rimetti in pianificazione', 'completed' => 'Segna completato', 'cancelled' => 'Annulla ordine']][$workOrder->status] ?? [];
         $allowed = collect($transitions)->filter(fn ($label, $to) => $to === 'completed' ? $canComplete : $canMoveStatus);
     @endphp
+    @if ($canMoveStatus || $canComplete)
+        <section class="mt-6 rounded-2xl border border-ink-100 bg-white p-5 shadow-sm">
+            <h3 class="font-semibold text-ink-900">Stato Zammad</h3>
+            <p class="mt-1 text-xs text-ink-500">Lo stesso stato del ticket: cambiandolo qui si aggiorna anche Zammad, e viceversa.</p>
+            <form method="POST" action="{{ route('work-orders.update-zammad-state', $workOrder) }}" class="mt-3 flex flex-wrap gap-2">
+                @csrf @method('PATCH')
+                <select name="zammad_state" class="{{ $control }} max-w-xs">
+                    @foreach (\App\Support\Zammad\WorkOrderStates::ZAMMAD as $state)
+                        <option value="{{ $state }}" @selected(($workOrder->zammad_state ?? \App\Support\Zammad\WorkOrderStates::zammadStateFor($workOrder->status)) === $state)>{{ $state }}</option>
+                    @endforeach
+                </select>
+                <button class="{{ $button }}">Aggiorna stato</button>
+            </form>
+            @if ($workOrder->intervention_mode || $workOrder->zammad_group)
+                <p class="mt-3 text-xs text-ink-500">{{ $workOrder->intervention_mode }}@if ($workOrder->intervention_mode && $workOrder->zammad_group) · @endif{{ $workOrder->zammad_group }}</p>
+            @endif
+            @if ($workOrder->zammad_owner_email)
+                <p class="mt-3 rounded-lg border border-warning-200 bg-warning-50 px-3 py-2 text-xs text-warning-700">Su Zammad il ticket è assegnato a {{ $workOrder->zammad_owner_name }} ({{ $workOrder->zammad_owner_email }}), che non ha un utente nel gestionale: crealo per assegnargli l'ordine.</p>
+            @endif
+            @unless ($workOrder->customer_site_id)
+                <p class="mt-3 rounded-lg border border-warning-200 bg-warning-50 px-3 py-2 text-xs text-warning-700">Cliente da associare: modifica l'ordine dall'elenco e scegli la sede.</p>
+            @endunless
+        </section>
+    @endif
+
     @if ($allowed->isNotEmpty())
         <section class="mt-6 rounded-2xl border border-ink-100 bg-white p-5 shadow-sm">
             <h3 class="font-semibold text-ink-900">Stato dell'ordine</h3>

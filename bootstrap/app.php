@@ -4,6 +4,7 @@ use App\Http\Middleware\AuthenticateMobileToken;
 use App\Http\Middleware\EnsureUserIsRoot;
 use App\Http\Middleware\VerifyDaneaSyncToken;
 use App\Http\Middleware\VerifyVoiceAiToken;
+use App\Http\Middleware\VerifyZammadWebhookToken;
 use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\Exceptions;
 use Illuminate\Foundation\Configuration\Middleware;
@@ -21,6 +22,7 @@ return Application::configure(basePath: dirname(__DIR__))
         $middleware->alias([
             'danea.token' => VerifyDaneaSyncToken::class,
             'voice.token' => VerifyVoiceAiToken::class,
+            'zammad.token' => VerifyZammadWebhookToken::class,
             'root' => EnsureUserIsRoot::class,
             'mobile.token' => AuthenticateMobileToken::class,
             'permission' => PermissionMiddleware::class,

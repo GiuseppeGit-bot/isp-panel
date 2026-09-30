@@ -27,6 +27,11 @@ class WorkOrder extends Model
         'scheduled_start',
         'scheduled_end',
         'status',
+        'zammad_state',
+        'zammad_group',
+        'intervention_mode',
+        'zammad_owner_name',
+        'zammad_owner_email',
         'priority',
         'technician_name',
         'technician_id',
@@ -40,6 +45,9 @@ class WorkOrder extends Model
         'paused_at',
         'operation_closed_at',
     ];
+
+    /** Impostato dalla sincronizzazione: la modifica arriva da Zammad e non va rimandata indietro. */
+    public bool $skipZammadPush = false;
 
     protected function casts(): array
     {
@@ -109,7 +117,18 @@ class WorkOrder extends Model
         // Codice progressivo univoco e leggibile, derivato dall'id (mai riusato).
         static::created(function (WorkOrder $workOrder): void {
             $workOrder->forceFill(['code' => sprintf('WO-%s-%06d', now()->format('Y'), $workOrder->id)])->saveQuietly();
-            app(WorkOrderFolderService::class)->ensure($workOrder);
+
+            // Un ordine nato da un ticket Zammad può non avere ancora il cliente: il
+            // fascicolo si crea appena viene associato (vedi hook 'updated').
+            if ($workOrder->customer_site_id !== null) {
+                app(WorkOrderFolderService::class)->ensure($workOrder);
+            }
+        });
+
+        static::updated(function (WorkOrder $workOrder): void {
+            if ($workOrder->wasChanged('customer_site_id') && $workOrder->customer_site_id !== null) {
+                app(WorkOrderFolderService::class)->ensure($workOrder);
+            }
         });
 
         // Le FK eliminano le righe figlie, non i file su disco: senza questa

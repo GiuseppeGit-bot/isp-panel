@@ -33,7 +33,9 @@ class RouteAuthorizationAuditTest extends TestCase
         'verification.notice' => 'verifica email personale',
         'notifications.read-all' => 'notifiche personali',
         'notifications.open' => 'notifiche personali (filtrate per utente)',
+        'POST api/technician/auth/login' => 'login dell app tecnici: pubblico per definizione, limitato alle credenziali',
         // Autorizzazione dinamica dentro il controller.
+        'work-orders.update-zammad-state' => 'permesso work_orders.move_status/complete scelto in base allo stato Zammad di destinazione',
         'work-orders.update-status' => 'permesso work_orders.move_status/complete scelto in base allo stato di destinazione',
         'customer-folders.index' => 'permessi per cartella/elemento via FolderPermissionResolver',
         'customer-folders.show' => 'permessi per cartella via FolderPermissionResolver',
@@ -49,7 +51,7 @@ class RouteAuthorizationAuditTest extends TestCase
         'customer-folders.restore' => 'permessi per elemento via FolderPermissionResolver',
     ];
 
-    private const PROTECTION_PREFIXES = ['permission:', 'root', 'role:', 'can:', 'guest', 'danea.token', 'voice.token'];
+    private const PROTECTION_PREFIXES = ['permission:', 'root', 'role:', 'can:', 'guest', 'danea.token', 'voice.token', 'zammad.token', 'mobile.token'];
 
     /** @return list<LaravelRoute> */
     private function appRoutes(): array
@@ -95,7 +97,7 @@ class RouteAuthorizationAuditTest extends TestCase
         $exposed = [];
         foreach ($this->appRoutes() as $route) {
             $middleware = $route->gatherMiddleware();
-            $isPublic = $route->uri() === '/' || in_array('guest', $middleware, true) || $this->hasProtection(array_filter($middleware, fn ($m) => in_array($m, ['danea.token', 'voice.token'], true)));
+            $isPublic = $route->uri() === '/' || in_array('guest', $middleware, true) || $this->hasProtection(array_filter($middleware, fn ($m) => in_array($m, ['danea.token', 'voice.token', 'zammad.token', 'mobile.token'], true)));
             $authenticated = in_array('auth', $middleware, true) || in_array('root', $middleware, true);
             if (! $isPublic && ! $authenticated && ! str_starts_with($route->uri(), 'verify-email/') && $route->getName() !== null) {
                 $exposed[] = implode('|', $route->methods()).' '.$route->uri();

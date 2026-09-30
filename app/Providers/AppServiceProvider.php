@@ -8,8 +8,11 @@ use App\Contracts\PingRunner;
 use App\Models\Customer;
 use App\Models\CustomerSite;
 use App\Models\User;
+use App\Models\WorkOrder;
 use App\Observers\CustomerObserver;
 use App\Observers\CustomerSiteObserver;
+use App\Observers\UserObserver;
+use App\Observers\WorkOrderObserver;
 use App\Services\Network\RouterosApiProbe;
 use App\Services\Network\RouterosTrafficReader;
 use App\Services\Network\SystemPingRunner;
@@ -45,6 +48,11 @@ class AppServiceProvider extends ServiceProvider
         // Sincronizza ogni cliente come Organizzazione su Zammad (ticketing)
         // - vedi CustomerObserver/ZammadApiService.
         Customer::observe(CustomerObserver::class);
+
+        // Stato e assegnazione degli ordini di lavoro restano allineati ai
+        // ticket Zammad - vedi WorkOrderObserver/ZammadWorkOrderSync.
+        WorkOrder::observe(WorkOrderObserver::class);
+        User::observe(UserObserver::class);
 
         // Il "root" è l'unico ruolo fisso rimasto: bypassa ogni controllo
         // di permesso/azione (Gate::allows, @can, $user->can(...), middleware

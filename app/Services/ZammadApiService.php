@@ -285,6 +285,48 @@ class ZammadApiService
         return $this->call('get', "tickets/{$ticketId}", []);
     }
 
+    /**
+     * Ticket con i nomi (stato, gruppo, proprietario, organizzazione) oltre agli id.
+     *
+     * @return array<string, mixed>|null
+     */
+    public function ticketExpanded(int $ticketId): ?array
+    {
+        return $this->call('get', "tickets/{$ticketId}", ['expand' => 'true']);
+    }
+
+    /**
+     * Ultimi ticket modificati, con i nomi: serve al recupero periodico.
+     *
+     * @return list<array<string, mixed>>|null
+     */
+    public function recentTicketsExpanded(int $limit = 100): ?array
+    {
+        return $this->call('get', 'tickets/search', [
+            'query' => '*',
+            'sort_by' => 'updated_at',
+            'order_by' => 'desc',
+            'limit' => $limit,
+            'expand' => 'true',
+        ]);
+    }
+
+    /** Il primo contatto attivo che l'organizzazione ha già su Zammad. */
+    public function firstActiveContactId(int $organizationId): ?int
+    {
+        $organization = $this->organization($organizationId) ?? [];
+
+        foreach (array_map('intval', $organization['member_ids'] ?? []) as $memberId) {
+            $user = $this->user($memberId);
+
+            if (is_array($user) && isset($user['id']) && ($user['active'] ?? true)) {
+                return (int) $user['id'];
+            }
+        }
+
+        return null;
+    }
+
     /** @return array<string, mixed>|null */
     public function user(int $userId): ?array
     {

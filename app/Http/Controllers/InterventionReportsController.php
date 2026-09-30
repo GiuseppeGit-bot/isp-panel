@@ -19,6 +19,8 @@ class InterventionReportsController extends Controller
      */
     public function create(WorkOrder $workOrder): View
     {
+        abort_if($workOrder->customer_site_id === null, 422, 'Associa un cliente al work order prima di compilare il rapporto.');
+
         $workOrder->load('site.customer', 'interventionReport');
 
         return view('intervention-reports.create', [
@@ -34,6 +36,8 @@ class InterventionReportsController extends Controller
      */
     public function store(StoreInterventionReportRequest $request, WorkOrder $workOrder): Response
     {
+        abort_if($workOrder->customer_site_id === null, 422, 'Associa un cliente al work order prima di compilare il rapporto.');
+
         $validated = $request->validated();
         $details = $this->parseDetails($validated['details_json'] ?? '[]');
 

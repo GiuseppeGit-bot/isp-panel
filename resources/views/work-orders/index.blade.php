@@ -176,8 +176,8 @@
                                     @endif
                                 </td>
                                 <td class="px-4 py-3">
-                                    <p class="text-ink-700">{{ $workOrder->site?->customer?->name ?? 'Cliente non disponibile' }}</p>
-                                    <p class="text-xs text-ink-500">{{ $workOrder->site?->name ?? 'Sede non disponibile' }}</p>
+                                    <p class="text-ink-700">{{ $workOrder->site?->customer?->name ?? 'Cliente da associare' }}</p>
+                                    <p class="text-xs text-ink-500">{{ $workOrder->site?->name ?? 'Sede da associare' }}</p>
                                     @if ($services->isNotEmpty())
                                         <div class="mt-1.5 flex flex-wrap gap-1">
                                             @foreach ($services->take(3) as $service)
@@ -197,7 +197,7 @@
                                 <td class="px-4 py-3">
                                     <span class="wf-badge {{ $statusMeta[$workOrder->status]['class'] ?? 'bg-ink-100 text-ink-500' }}">
                                         <span class="h-1.5 w-1.5 rounded-full {{ $statusMeta[$workOrder->status]['dot'] ?? 'bg-ink-400' }}"></span>
-                                        {{ $statusMeta[$workOrder->status]['label'] ?? ucfirst($workOrder->status) }}
+                                        {{ $workOrder->zammad_state ? ucfirst($workOrder->zammad_state) : ($statusMeta[$workOrder->status]['label'] ?? ucfirst($workOrder->status)) }}
                                     </span>
                                 </td>
                                 <td class="px-4 py-3 text-ink-600">{{ $workOrder->technicianDisplayName() ?? 'Da assegnare' }}</td>
