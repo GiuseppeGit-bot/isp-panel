@@ -29,6 +29,22 @@ const checkIn = get<HTMLButtonElement>('#check-in');
 const startShift = get<HTMLButtonElement>('#start-shift');
 
 function headers(): HeadersInit { return { Accept: 'application/json', Authorization: `Bearer ${token}` }; }
+async function requestFirstLaunchPermissions(): Promise<void> {
+  const status = get('#connection');
+  const tracker = BackgroundGeolocation();
+  const steps: Array<[string, () => Promise<unknown>]> = [
+    ['fotocamera', () => Camera.requestPermissions({ permissions: ['camera'] })],
+    ['posizione', () => tracker.permissions.request()],
+    ['notifiche', () => tracker.permissions.requestNotifications()],
+    ['attività fisica', () => tracker.permissions.requestActivity()],
+    ['posizione in background', () => tracker.permissions.requestBackground()],
+  ];
+  const failed: string[] = [];
+  for (const [label, step] of steps) {
+    try { await step(); } catch { failed.push(label); }
+  }
+  status.textContent = failed.length === 0 ? 'Dispositivo configurato. Accedi per iniziare.' : `Consenti ${failed.join(', ')} per usare tutte le funzioni dell’app.`;
+}
 function position(): number { return workOrder === null ? -1 : states.indexOf(workOrder.field_status); }
 function resizeCanvas(): void { const ratio = devicePixelRatio || 1; for (const [target, targetContext] of [[canvas, context], [attendanceCanvas, attendanceContext]] as const) { const box = target.getBoundingClientRect(); target.width = box.width * ratio; target.height = box.height * ratio; targetContext.setTransform(ratio, 0, 0, ratio, 0, 0); targetContext.lineWidth = 2.5; targetContext.lineCap = 'round'; targetContext.lineJoin = 'round'; } }
 function syncCheckIn(): void { checkIn.disabled = !(signed && presencePhoto && gpsActive && workOrder); }
@@ -107,8 +123,12 @@ async function uploadPhoto(photo: CameraPhoto, eventId: number): Promise<void> {
 }
 async function sendPhotoEvent(type: string): Promise<void> { const photo = await capturePhoto(); if (!photo) return; const eventId = await sendEvent(type); if (eventId !== null) await uploadPhoto(photo, eventId); render(); }
 
-attendanceCanvas.addEventListener('pointerdown', event => { const box = attendanceCanvas.getBoundingClientRect(); attendanceCanvas.setPointerCapture(event.pointerId); attendanceContext.beginPath(); attendanceContext.moveTo(event.clientX - box.left, event.clientY - box.top); attendanceSigned = true; syncShiftStart(); });
-attendanceCanvas.addEventListener('pointermove', event => { if (!attendanceSigned) return; const box = attendanceCanvas.getBoundingClientRect(); attendanceContext.lineTo(event.clientX - box.left, event.clientY - box.top); attendanceContext.stroke(); });
+function startAttendanceSignature(clientX: number, clientY: number): void { const box = attendanceCanvas.getBoundingClientRect(); attendanceContext.beginPath(); attendanceContext.moveTo(clientX - box.left, clientY - box.top); attendanceContext.lineTo(clientX - box.left + 0.1, clientY - box.top + 0.1); attendanceContext.stroke(); attendanceSigned = true; syncShiftStart(); }
+function continueAttendanceSignature(clientX: number, clientY: number): void { if (!attendanceSigned) return; const box = attendanceCanvas.getBoundingClientRect(); attendanceContext.lineTo(clientX - box.left, clientY - box.top); attendanceContext.stroke(); }
+attendanceCanvas.addEventListener('touchstart', event => { event.preventDefault(); const touch = event.touches[0]; if (touch) startAttendanceSignature(touch.clientX, touch.clientY); }, { passive: false });
+attendanceCanvas.addEventListener('touchmove', event => { event.preventDefault(); const touch = event.touches[0]; if (touch) continueAttendanceSignature(touch.clientX, touch.clientY); }, { passive: false });
+attendanceCanvas.addEventListener('mousedown', event => startAttendanceSignature(event.clientX, event.clientY));
+attendanceCanvas.addEventListener('mousemove', event => { if (event.buttons === 1) continueAttendanceSignature(event.clientX, event.clientY); });
 get('#clear-attendance-signature').addEventListener('click', () => { attendanceContext.clearRect(0, 0, attendanceCanvas.width, attendanceCanvas.height); attendanceSigned = false; syncShiftStart(); });
 get('#take-attendance-photo').addEventListener('click', async () => { try { await Camera.requestPermissions(); const tracker = BackgroundGeolocation(); await tracker.permissions.request(); await tracker.permissions.requestBackground(); attendancePhoto = await capturePhoto(true); get('#attendance-photo-state').textContent = attendancePhoto ? 'Foto di presenza acquisita · accessi configurati' : 'Foto non acquisita'; } catch { get('#attendance-photo-state').textContent = 'Consenti fotocamera e posizione per iniziare il turno'; } syncShiftStart(); });
 startShift.addEventListener('click', async () => { if (!attendancePhoto?.webPath) return; const blob = await (await fetch(attendancePhoto.webPath)).blob(); const formData = new FormData(); formData.append('signature', attendanceCanvas.toDataURL('image/png')); formData.append('photo', blob, 'presenza-turno.jpg'); const response = await request('/shift/start', { method: 'POST', body: formData }); if (!response.ok) { get('#connection').textContent = 'Timbratura non registrata: riprova.'; return; } get('#connection').textContent = 'Turno avviato e timbratura registrata.'; showHome(); renderHome(); });
@@ -157,4 +177,4 @@ get<HTMLFormElement>('#login-form').addEventListener('submit', async event => {
     get('#connection').textContent = 'Server non raggiungibile: verifica Wi-Fi aziendale e indirizzo del proxy.';
   }
 });
-window.addEventListener('resize', resizeCanvas); resizeCanvas(); if (token) void loadAssignedWorkOrder().catch(() => localStorage.removeItem('wifire_mobile_token'));
+window.addEventListener('resize', resizeCanvas); resizeCanvas(); void requestFirstLaunchPermissions(); if (token) void loadAssignedWorkOrder().catch(() => localStorage.removeItem('wifire_mobile_token'));
