@@ -2,6 +2,37 @@
     // Un solo livello nella barra: le voci con 'children' non portano a una
     // pagina, aprono accanto alla barra un secondo pannello con le sottovoci
     // (stessa logica del menu di Zammad). Le voci senza 'children' sono link diretti.
+    $counts = app(\App\Services\NavigationCounts::class)->for(auth()->user());
+
+    $onWorkOrderList = request()->routeIs('work-orders.index');
+    $workOrderFilter = fn (string $key): ?string => $onWorkOrderList && filled(request($key)) ? (string) request($key) : null;
+    $workOrderUnfiltered = ! $workOrderFilter('status') && ! $workOrderFilter('priority') && ! $workOrderFilter('overdue');
+    $workOrderOverview = fn (string $label, array $query, ?int $count, bool $active): array => [
+        'label' => $label,
+        'href' => route('work-orders.index', $query),
+        'active' => $active,
+        'count' => $count,
+        'permission' => 'work_orders.view',
+    ];
+
+    $ticketStateId = request()->routeIs('tickets.index') && filled(request('state_id')) ? (int) request('state_id') : null;
+    $ticketChildren = [[
+        'label' => 'Tutti i ticket',
+        'href' => route('tickets.index'),
+        'active' => request()->routeIs('tickets.*') && $ticketStateId === null,
+        'count' => $counts['tickets']['total'] ?? null,
+        'permission' => 'tickets.view',
+    ]];
+    foreach (($counts['tickets']['states'] ?? []) as $stateId => $state) {
+        $ticketChildren[] = [
+            'label' => $state['name'],
+            'href' => route('tickets.index', ['state_id' => $stateId]),
+            'active' => $ticketStateId === $stateId,
+            'count' => $state['count'],
+            'permission' => 'tickets.view',
+        ];
+    }
+
     $navGroups = [
         [
             'key' => 'dashboard',
@@ -24,24 +55,28 @@
             'icon' => 'users',
             'children' => [
                 ['label' => 'Mappa', 'href' => route('map'), 'active' => request()->routeIs('map'), 'permission' => 'map.view'],
-                ['label' => 'Elenco', 'href' => route('clients.index'), 'active' => request()->routeIs('clients.*'), 'permission' => 'clients.view'],
+                ['label' => 'Elenco', 'href' => route('clients.index'), 'active' => request()->routeIs('clients.*'), 'count' => $counts['clients'], 'permission' => 'clients.view'],
             ],
         ],
         [
             'key' => 'workorders',
             'label' => 'Workorders',
             'icon' => 'document',
-            'href' => route('work-orders.index'),
-            'active' => request()->routeIs('work-orders.*', 'intervention-reports.*'),
-            'permission' => 'work_orders.view',
+            'children' => [
+                $workOrderOverview('Tutti gli ordini', [], $counts['workOrders']['total'], request()->routeIs('work-orders.show', 'intervention-reports.*') || ($onWorkOrderList && $workOrderUnfiltered)),
+                $workOrderOverview('Pianificati', ['status' => 'scheduled'], $counts['workOrders']['scheduled'], $workOrderFilter('status') === 'scheduled'),
+                $workOrderOverview('In corso', ['status' => 'in_progress'], $counts['workOrders']['in_progress'], $workOrderFilter('status') === 'in_progress'),
+                $workOrderOverview('In ritardo', ['overdue' => 1], $counts['workOrders']['overdue'], $workOrderFilter('overdue') === '1'),
+                $workOrderOverview('Urgenti', ['priority' => 'urgent'], $counts['workOrders']['urgent'], $workOrderFilter('priority') === 'urgent'),
+                $workOrderOverview('Completati', ['status' => 'completed'], $counts['workOrders']['completed'], $workOrderFilter('status') === 'completed'),
+                ['label' => 'Calendario', 'href' => route('work-orders.calendar'), 'active' => request()->routeIs('work-orders.calendar'), 'permission' => 'work_orders.view'],
+            ],
         ],
         [
             'key' => 'tickets',
             'label' => 'Tickets',
             'icon' => 'receipt',
-            'href' => route('tickets.index'),
-            'active' => request()->routeIs('tickets.*'),
-            'permission' => 'tickets.view',
+            'children' => $ticketChildren,
         ],
         [
             'key' => 'documenti',
@@ -68,13 +103,13 @@
             'label' => 'Infrastruttura',
             'icon' => 'database',
             'children' => [
-                ['label' => 'Nodi infrastruttura', 'href' => route('infrastructure.nodes.index'), 'active' => request()->routeIs('infrastructure.nodes.*'), 'permission' => 'network.view'],
-                ['label' => 'POP', 'href' => route('infrastructure.pops.index'), 'active' => request()->routeIs('infrastructure.pops.*'), 'permission' => 'network.view'],
-                ['label' => 'Rack', 'href' => route('infrastructure.racks.index'), 'active' => request()->routeIs('infrastructure.racks.*'), 'permission' => 'network.view'],
-                ['label' => 'Uplink', 'href' => route('infrastructure.uplinks.index'), 'active' => request()->routeIs('infrastructure.uplinks.*'), 'permission' => 'network.view'],
-                ['label' => 'Link topologia', 'href' => route('infrastructure.links.index'), 'active' => request()->routeIs('infrastructure.links.*'), 'permission' => 'network.view'],
-                ['label' => 'BRAS / NAS', 'href' => route('infrastructure.bras.index'), 'active' => request()->routeIs('infrastructure.bras.*', 'infrastructure.kits.*', 'infrastructure.management-ips.*'), 'permission' => 'network.view'],
-                ['label' => 'IP pubblici / subnet', 'href' => route('ip-inventory.index'), 'active' => request()->routeIs('ip-inventory.*'), 'permission' => 'ip_inventory.view'],
+                ['label' => 'Nodi infrastruttura', 'href' => route('infrastructure.nodes.index'), 'active' => request()->routeIs('infrastructure.nodes.*'), 'count' => $counts['infra']['nodes'] ?? null, 'permission' => 'network.view'],
+                ['label' => 'POP', 'href' => route('infrastructure.pops.index'), 'active' => request()->routeIs('infrastructure.pops.*'), 'count' => $counts['infra']['pops'] ?? null, 'permission' => 'network.view'],
+                ['label' => 'Rack', 'href' => route('infrastructure.racks.index'), 'active' => request()->routeIs('infrastructure.racks.*'), 'count' => $counts['infra']['racks'] ?? null, 'permission' => 'network.view'],
+                ['label' => 'Uplink', 'href' => route('infrastructure.uplinks.index'), 'active' => request()->routeIs('infrastructure.uplinks.*'), 'count' => $counts['infra']['uplinks'] ?? null, 'permission' => 'network.view'],
+                ['label' => 'Link topologia', 'href' => route('infrastructure.links.index'), 'active' => request()->routeIs('infrastructure.links.*'), 'count' => $counts['infra']['links'] ?? null, 'permission' => 'network.view'],
+                ['label' => 'BRAS / NAS', 'href' => route('infrastructure.bras.index'), 'active' => request()->routeIs('infrastructure.bras.*', 'infrastructure.kits.*', 'infrastructure.management-ips.*'), 'count' => $counts['infra']['bras'] ?? null, 'permission' => 'network.view'],
+                ['label' => 'IP pubblici / subnet', 'href' => route('ip-inventory.index'), 'active' => request()->routeIs('ip-inventory.*'), 'count' => $counts['infra']['ip_blocks'] ?? null, 'permission' => 'ip_inventory.view'],
                 ['label' => 'Catalogo WiFire', 'href' => url('/settings/assignable-items?scope=internal'), 'disabled' => true],
             ],
         ],
@@ -294,11 +329,14 @@
                                 aria-disabled="true"
                                 @click.prevent
                             @endif
-                            class="block truncate px-3.5 py-3 text-[15px] transition
+                            class="flex items-center justify-between gap-3 px-3.5 py-3 text-[15px] transition
                                 {{ ($child['active'] ?? false) ? 'bg-ink-800 font-medium text-white' : 'text-brand-600 hover:bg-brand-50' }}
                                 {{ ($child['disabled'] ?? false) ? 'cursor-not-allowed opacity-40' : '' }}"
                         >
-                            {{ $child['label'] }}
+                            <span class="truncate">{{ $child['label'] }}</span>
+                            @if (isset($child['count']))
+                                <span class="shrink-0 text-sm tabular-nums {{ ($child['active'] ?? false) ? 'text-white/80' : 'text-ink-400' }}">{{ number_format($child['count'], 0, ',', '.') }}</span>
+                            @endif
                         </a>
                     </li>
                 @endforeach

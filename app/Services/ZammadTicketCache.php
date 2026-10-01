@@ -27,6 +27,25 @@ class ZammadTicketCache
         return $this->remember('zammad.cache.tickets.'.max(1, $page), fn () => $this->zammad->ticketsOrNull($page), []);
     }
 
+    /**
+     * Prima pagina di ticket già in cache, senza mai interrogare Zammad
+     * (serve al menu, che compare su ogni pagina). Null se non c'è una copia.
+     *
+     * @return array<int, array<string, mixed>>|null
+     */
+    public function peekTickets(): ?array
+    {
+        return Cache::get('zammad.cache.tickets.1')['data'] ?? null;
+    }
+
+    /**
+     * @return array<string, array<int, array<string, mixed>>>|null
+     */
+    public function peekMetadata(): ?array
+    {
+        return Cache::get('zammad.cache.metadata')['data'] ?? null;
+    }
+
     public function metadata(): CachedZammadData
     {
         return $this->remember('zammad.cache.metadata', fn () => $this->zammad->metadataOrNull(), [
