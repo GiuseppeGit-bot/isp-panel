@@ -329,13 +329,13 @@
                                 aria-disabled="true"
                                 @click.prevent
                             @endif
-                            class="flex items-center justify-between gap-3 px-3.5 py-3 text-[15px] transition
-                                {{ ($child['active'] ?? false) ? 'bg-ink-800 font-medium text-white' : 'text-brand-600 hover:bg-brand-50' }}
+                            class="group flex items-center justify-between gap-3 px-3.5 py-3 text-[15px] transition
+                                {{ ($child['active'] ?? false) ? 'bg-ink-800 font-medium text-white' : 'text-brand-700 hover:bg-brand-600 hover:font-medium hover:text-white' }}
                                 {{ ($child['disabled'] ?? false) ? 'cursor-not-allowed opacity-40' : '' }}"
                         >
                             <span class="truncate">{{ $child['label'] }}</span>
                             @if (isset($child['count']))
-                                <span class="shrink-0 text-sm tabular-nums {{ ($child['active'] ?? false) ? 'text-white/80' : 'text-ink-400' }}">{{ number_format($child['count'], 0, ',', '.') }}</span>
+                                <span class="shrink-0 text-sm tabular-nums {{ ($child['active'] ?? false) ? 'text-white/80' : 'text-ink-400 group-hover:text-white/80' }}">{{ number_format($child['count'], 0, ',', '.') }}</span>
                             @endif
                         </a>
                     </li>
