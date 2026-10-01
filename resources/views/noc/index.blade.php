@@ -74,7 +74,7 @@
                         <td class="px-4 py-2 text-ink-600">Sync Zabbix</td>
                         <td class="px-4 py-2">
                             @if ($alerts['last_sync']['at'])
-                                <span class="font-medium {{ $syncStale ? 'text-warning-700' : 'text-success-700' }}">{{ $syncStale ? 'Non aggiornata' : 'Aggiornata' }}</span>
+                                <span class="font-medium first-letter:uppercase {{ $syncStale ? 'text-warning-700' : 'text-success-700' }}">{{ $syncStale ? 'non aggiornata' : 'aggiornata' }}</span>
                                 <span class="block text-xs text-ink-500">{{ $alerts['last_sync']['at']->timezone(config('app.timezone'))->format('d/m H:i') }}</span>
                             @else
                                 <span class="font-medium text-warning-700">Mai eseguita</span>
