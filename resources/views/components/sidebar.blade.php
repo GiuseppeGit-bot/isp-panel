@@ -256,23 +256,34 @@
     :class="{
         'translate-x-0': $store.ui.sidebarOpen,
         '-translate-x-full lg:translate-x-0': !$store.ui.sidebarOpen,
-        'lg:w-20': $store.ui.sidebarCollapsed,
-        'lg:w-72': !$store.ui.sidebarCollapsed,
+        'lg:w-16': $store.ui.sidebarCollapsed,
+        'lg:w-64': !$store.ui.sidebarCollapsed,
     }"
-    class="fixed inset-y-0 left-0 z-50 flex w-72 shrink-0 flex-col border-r border-ink-200/70 bg-ink-50 text-ink-800 shadow-xl shadow-ink-900/5 transition-all duration-300 ease-spring lg:static lg:translate-x-0"
+    class="fixed inset-y-0 left-0 z-50 flex w-64 shrink-0 flex-col bg-nav-800 text-white transition-all duration-300 ease-spring lg:static lg:translate-x-0"
 >
-    <div class="flex h-16 shrink-0 items-center gap-3 border-b border-ink-200/70 px-4">
-        <img src="{{ asset('images/wifire-logo.png') }}" alt="Wi-Fire" class="h-9 w-9 shrink-0 object-contain">
-        <span x-show="!$store.ui.sidebarCollapsed" x-cloak class="truncate text-[15px] font-semibold tracking-tight text-ink-900">
-            Wi-Fire Panel
+    {{-- Testata: ricerca + logo --}}
+    <div class="flex h-12 shrink-0 items-center gap-2 bg-nav-900 px-3">
+        @can('clients.view')
+            <form x-show="!$store.ui.sidebarCollapsed" x-cloak method="GET" action="{{ route('clients.index') }}" role="search" class="relative min-w-0 flex-1">
+                <x-icon name="search" class="pointer-events-none absolute left-2.5 top-1/2 h-4 w-4 -translate-y-1/2 text-nav-300" />
+                <input
+                    type="search"
+                    name="q"
+                    value="{{ request()->routeIs('clients.index') ? request('q') : '' }}"
+                    maxlength="100"
+                    placeholder="Cerca cliente o sede…"
+                    aria-label="Cerca cliente o sede"
+                    class="w-full rounded border-0 bg-nav-700/60 py-1.5 pl-8 pr-2 text-sm text-white placeholder:text-nav-300
+                        transition focus:bg-nav-700 focus:outline-none focus:ring-2 focus:ring-accent-300"
+                />
+            </form>
+        @endcan
+        <span class="flex h-8 w-8 shrink-0 items-center justify-center rounded bg-white">
+            <img src="{{ asset('images/wifire-logo.png') }}" alt="Wi-Fire" class="h-6 w-6 object-contain">
         </span>
     </div>
 
-    <nav data-tour="sidebar-nav" aria-label="Navigazione principale" class="scrollbar-thin flex-1 space-y-0.5 overflow-y-auto px-3 py-5">
-        <p x-show="!$store.ui.sidebarCollapsed" x-cloak class="px-3 pb-2 text-[11px] font-semibold uppercase tracking-[0.09em] text-ink-400">
-            Menu
-        </p>
-
+    <nav data-tour="sidebar-nav" aria-label="Navigazione principale" class="scrollbar-thin flex-1 overflow-y-auto py-1">
         @foreach ($navItems as $item)
             <div x-data="{ expanded: {{ ($item['active'] ?? false) ? 'true' : 'false' }} }">
                 <a
@@ -287,30 +298,28 @@
                         aria-disabled="true"
                         @click.prevent
                     @endif
-                    class="group relative flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-medium transition-colors
-                        {{ ($item['active'] ?? false) ? 'bg-brand-600 text-white shadow-sm shadow-brand-500/25' : 'text-ink-600 hover:bg-white hover:text-ink-900' }}
+                    class="group flex h-12 items-center gap-3.5 px-4 text-[15px] transition-colors
+                        {{ ($item['active'] ?? false) ? 'bg-brand-600 font-medium text-white' : 'text-white/85 hover:bg-nav-700/70 hover:text-white' }}
                         {{ ($item['disabled'] ?? false) ? 'cursor-not-allowed opacity-40' : '' }}"
                 >
-                    <span class="flex h-5 w-5 shrink-0 items-center justify-center {{ ($item['active'] ?? false) ? 'text-white' : 'text-ink-400 group-hover:text-ink-600' }}">
-                        <x-icon :name="$item['icon']" class="h-5 w-5" />
-                    </span>
+                    <x-icon :name="$item['icon']" class="h-5 w-5 shrink-0 {{ ($item['active'] ?? false) ? 'text-white' : 'text-nav-300 group-hover:text-white' }}" />
                     <span x-show="!$store.ui.sidebarCollapsed" x-cloak class="truncate">{{ $item['label'] }}</span>
 
                     @if (! empty($item['children']))
-                        <svg x-show="!$store.ui.sidebarCollapsed" :class="{ 'rotate-180': expanded }" class="ml-auto h-4 w-4 {{ ($item['active'] ?? false) ? 'text-white/70' : 'text-ink-400' }} transition-transform" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                        <svg x-show="!$store.ui.sidebarCollapsed" :class="{ 'rotate-180': expanded }" class="ml-auto h-4 w-4 text-white/60 transition-transform" viewBox="0 0 24 24" fill="none" aria-hidden="true">
                             <path d="m6 9 6 6 6-6" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" />
                         </svg>
                     @endif
                 </a>
 
                 @if (! empty($item['children']))
-                    <div x-show="expanded && !$store.ui.sidebarCollapsed" x-cloak class="space-y-0.5 py-1 pl-4">
+                    <div x-show="expanded && !$store.ui.sidebarCollapsed" x-cloak class="bg-nav-900/50">
                         @foreach ($item['children'] as $child)
                             <a
                                 href="{{ $child['href'] }}"
                                 @if (($child['active'] ?? false) === true) aria-current="page" @endif
                                 title="{{ $child['label'] }}"
-                                class="block rounded-lg border-l-2 py-1.5 pl-4 pr-3 text-sm transition {{ ($child['active'] ?? false) ? 'border-brand-500 font-medium text-brand-700' : 'border-transparent text-ink-500 hover:border-ink-300 hover:text-ink-900' }}"
+                                class="block py-2 pl-[3.25rem] pr-4 text-sm transition {{ ($child['active'] ?? false) ? 'bg-brand-600/80 font-medium text-white' : 'text-white/75 hover:bg-nav-700/60 hover:text-white' }}"
                             >
                                 {{ $child['label'] }}
                             </a>
@@ -321,7 +330,7 @@
         @endforeach
 
         @foreach ($menuSections as $section)
-            <div x-data="{ expanded: {{ $section['active'] ? 'true' : 'false' }} }" class="pt-4 first:pt-2">
+            <div x-data="{ expanded: {{ $section['active'] ? 'true' : 'false' }} }" class="mt-2 border-t border-white/10 pt-1">
                 <button
                     type="button"
                     aria-label="{{ $section['label'] }}"
@@ -329,7 +338,7 @@
                     @if (count($section['items']) > 0)
                         @click="expanded = !expanded"
                     @endif
-                    class="flex w-full items-center justify-between rounded-lg px-3 py-1.5 text-[11px] font-semibold uppercase tracking-[0.09em] text-ink-400 {{ count($section['items']) === 0 ? 'cursor-default opacity-50' : 'hover:bg-white hover:text-ink-700' }}"
+                    class="flex w-full items-center justify-between px-4 py-2 text-[11px] font-semibold uppercase tracking-[0.09em] text-nav-300 {{ count($section['items']) === 0 ? 'cursor-default opacity-50' : 'hover:text-white' }}"
                 >
                     <span x-show="!$store.ui.sidebarCollapsed" x-cloak>{{ $section['label'] }}</span>
                     @if (count($section['items']) > 0)
@@ -340,7 +349,7 @@
                 </button>
 
                 @if (count($section['items']) > 0)
-                    <div x-show="expanded && !$store.ui.sidebarCollapsed" x-cloak class="mt-0.5 space-y-0.5">
+                    <div x-show="expanded && !$store.ui.sidebarCollapsed" x-cloak>
                         @foreach ($section['items'] as $item)
                             <a
                                 href="{{ $item['disabled'] ?? false ? '#' : $item['href'] }}"
@@ -351,10 +360,10 @@
                                     aria-disabled="true"
                                     @click.prevent
                                 @endif
-                                class="flex items-center gap-3 rounded-xl px-3 py-2 text-sm transition {{ ($item['active'] ?? false) ? 'bg-white font-medium text-brand-700 shadow-sm ring-1 ring-ink-100' : 'text-ink-600 hover:bg-white hover:text-ink-900' }} {{ ($item['disabled'] ?? false) ? 'cursor-not-allowed opacity-40' : '' }}"
+                                class="group flex items-center gap-3.5 px-4 py-2.5 text-sm transition {{ ($item['active'] ?? false) ? 'bg-brand-600 font-medium text-white' : 'text-white/80 hover:bg-nav-700/70 hover:text-white' }} {{ ($item['disabled'] ?? false) ? 'cursor-not-allowed opacity-40' : '' }}"
                             >
-                                <x-icon :name="$item['icon']" class="h-4.5 w-4.5 {{ ($item['active'] ?? false) ? 'text-brand-600' : 'text-ink-400' }}" />
-                                {{ $item['label'] }}
+                                <x-icon :name="$item['icon']" class="h-4.5 w-4.5 shrink-0 {{ ($item['active'] ?? false) ? 'text-white' : 'text-nav-300 group-hover:text-white' }}" />
+                                <span class="truncate">{{ $item['label'] }}</span>
                             </a>
                         @endforeach
                     </div>
@@ -363,11 +372,57 @@
         @endforeach
     </nav>
 
-    <div class="hidden shrink-0 border-t border-ink-200/70 p-3 lg:block">
+    {{-- Barra inferiore: utente, tutorial, comprimi --}}
+    <div class="flex h-14 shrink-0 items-center gap-1 bg-nav-950 px-3" :class="{ 'lg:h-auto lg:flex-col lg:gap-2 lg:py-3': $store.ui.sidebarCollapsed }">
+        <div x-data="{ open: false }" class="relative">
+            <button
+                @click="open = !open"
+                type="button"
+                aria-label="Apri menu utente"
+                :aria-expanded="open"
+                class="flex h-9 w-9 items-center justify-center rounded-full bg-brand-500 text-xs font-semibold text-white ring-2 ring-white/20 transition hover:ring-white/50"
+            >
+                {{ strtoupper(substr(auth()->user()->name ?? '?', 0, 2)) }}
+            </button>
+
+            <div
+                x-show="open"
+                x-cloak
+                @click.outside="open = false"
+                x-transition:enter="transition ease-spring duration-200"
+                x-transition:enter-start="opacity-0 scale-95 translate-y-1"
+                x-transition:enter-end="opacity-100 scale-100 translate-y-0"
+                x-transition:leave="transition ease-in duration-100"
+                x-transition:leave-start="opacity-100 scale-100"
+                x-transition:leave-end="opacity-0 scale-95"
+                class="absolute bottom-full left-0 z-50 mb-2 w-56 origin-bottom-left rounded border border-ink-200 bg-white py-1 text-ink-700 shadow-xl shadow-ink-900/15"
+            >
+                <p class="truncate border-b border-ink-100 px-3 py-2 text-sm font-semibold text-ink-900">{{ auth()->user()->name ?? 'Ospite' }}</p>
+                <a href="{{ route('profile.edit') }}" class="block px-3 py-2 text-sm transition hover:bg-ink-50 hover:text-ink-900">Il mio profilo</a>
+                <hr class="my-1 border-ink-100" />
+                <form method="POST" action="{{ route('logout') }}">
+                    @csrf
+                    <button type="submit" class="block w-full px-3 py-2 text-left text-sm text-critical-600 transition hover:bg-critical-50">Esci</button>
+                </form>
+            </div>
+        </div>
+
+        <button
+            data-tour="topbar-tutorial"
+            @click="$store.tour.start()"
+            type="button"
+            aria-label="Apri il tutorial di questa pagina"
+            title="Tutorial di questa pagina"
+            class="flex h-9 w-9 items-center justify-center rounded text-nav-300 transition hover:bg-nav-700 hover:text-white"
+        >
+            <x-icon name="help-circle" class="h-5 w-5" />
+        </button>
+
         <button
             @click="$store.ui.toggleCollapsed()"
             type="button"
-            class="flex w-full items-center justify-center rounded-xl px-3 py-2 text-ink-400 transition hover:bg-white hover:text-ink-900"
+            class="ml-auto hidden h-9 w-9 items-center justify-center rounded text-nav-300 transition hover:bg-nav-700 hover:text-white lg:flex"
+            :class="{ 'ml-0': $store.ui.sidebarCollapsed }"
             aria-label="Comprimi o espandi il menu"
         >
             <svg :class="{ 'rotate-180': $store.ui.sidebarCollapsed }" class="h-5 w-5 transition-transform duration-300 ease-spring" viewBox="0 0 24 24" fill="none" aria-hidden="true">

@@ -4,33 +4,45 @@
 @source '../../storage/framework/views/*.php';
 
 @theme {
-    --font-sans: 'Instrument Sans', ui-sans-serif, system-ui, sans-serif, 'Apple Color Emoji', 'Segoe UI Emoji',
+    --font-sans: 'Segoe UI', 'Fira Sans', 'Helvetica Neue', Arial, ui-sans-serif, system-ui, sans-serif, 'Apple Color Emoji', 'Segoe UI Emoji',
         'Segoe UI Symbol', 'Noto Color Emoji';
 
     /* Palette premium - brand Wi-Fire: blu profondo + accento ciano */
-    --color-brand-50: #eef5ff;
-    --color-brand-100: #dcebff;
-    --color-brand-200: #b7d6ff;
-    --color-brand-300: #85b8ff;
-    --color-brand-400: #4b8fff;
-    --color-brand-500: #1f66f2;
-    --color-brand-600: #144fd1;
-    --color-brand-700: #113ea8;
-    --color-brand-800: #123481;
-    --color-brand-900: #0f2a5e;
-    --color-brand-950: #0a1a3d;
+    --color-brand-50: #eef6fb;
+    --color-brand-100: #d6e9f5;
+    --color-brand-200: #acd3ea;
+    --color-brand-300: #78b5d8;
+    --color-brand-400: #3f90bf;
+    --color-brand-500: #1a76ad;
+    --color-brand-600: #0c649d;
+    --color-brand-700: #0b5b90;
+    --color-brand-800: #0a4a74;
+    --color-brand-900: #0a3b5c;
+    --color-brand-950: #06263d;
 
-    --color-ink-50: #f6f7fb;
-    --color-ink-100: #eceef4;
-    --color-ink-200: #d9dce7;
-    --color-ink-300: #b6bccf;
-    --color-ink-400: #8a90ab;
-    --color-ink-500: #666d8c;
-    --color-ink-600: #4b5170;
-    --color-ink-700: #383d59;
-    --color-ink-800: #262a41;
-    --color-ink-900: #171a2b;
-    --color-ink-950: #0c0e18;
+    --color-ink-50: #f4f6f8;
+    --color-ink-100: #e9edf1;
+    --color-ink-200: #d6dde4;
+    --color-ink-300: #bcc1c3;
+    --color-ink-400: #8a96a4;
+    --color-ink-500: #667280;
+    --color-ink-600: #4c5764;
+    --color-ink-700: #38424d;
+    --color-ink-800: #28313a;
+    --color-ink-900: #181f26;
+    --color-ink-950: #0d1217;
+
+    /* Shell di navigazione (sidebar scura): tre livelli di blu notte */
+    --color-nav-950: #082a45;
+    --color-nav-900: #0a3350;
+    --color-nav-800: #0d3b5e;
+    --color-nav-700: #11507f;
+    --color-nav-300: #a5e8ff;
+
+    /* Accenti dalla palette wifire.it: azzurro chiaro (focus, evidenze) e viola (badge secondari) */
+    --color-accent-200: #a5e8ff;
+    --color-accent-300: #74ddff;
+    --color-violet-500: #9373c5;
 
     /* Easing "spring-like" in stile Framer Motion, riusabile come ease-spring */
     --ease-spring: cubic-bezier(0.16, 1, 0.3, 1);
@@ -41,7 +53,7 @@
        vocabolario di "successo/attenzione/critico/informativo" per tutta
        l'app, al posto di emerald-50/amber-500/sky-600 scelti a mano
        pagina per pagina. */
-    --color-success-50: #e9f8ef;
+    --color-success-50: #e9f8ee;
     --color-success-100: #d0f0dc;
     --color-success-200: #a3e0bd;
     --color-success-300: #6ecb98;
