@@ -18,7 +18,7 @@
                 <h1 class="mt-1 text-2xl font-semibold tracking-tight text-ink-900">Posizioni sedi</h1>
                 <p class="mt-1 text-sm text-ink-500">Correggi le coordinate oppure ricavale automaticamente dall'indirizzo.</p>
             </div>
-            <a href="{{ route('map') }}" class="inline-flex items-center justify-center gap-2 rounded-xl bg-brand-600 px-3 py-2 text-sm font-semibold text-white shadow-md shadow-brand-500/25 transition hover:bg-brand-500">
+            <a href="{{ route('map') }}" class="inline-flex items-center justify-center gap-2 rounded-xl bg-brand-600 px-3 py-2 text-sm font-semibold text-white transition hover:bg-brand-500">
                 <x-icon name="map-pin" class="h-4 w-4" />
                 Apri mappa clienti
             </a>
@@ -41,20 +41,20 @@
                 <span class="mb-1.5 block text-xs font-semibold text-ink-600">Cerca cliente o sede</span>
                 <span class="relative block">
                     <x-icon name="search" class="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-ink-400" />
-                    <input type="search" name="q" value="{{ $filters['q'] }}" placeholder="Nome, indirizzo, città o CAP" class="w-full rounded-xl border border-ink-200 bg-white py-2.5 pl-9 pr-3 text-sm text-ink-800 outline-none transition focus:border-brand-400 focus:ring-2 focus:ring-brand-100">
+                    <input type="search" name="q" value="{{ $filters['q'] }}" placeholder="Nome, indirizzo, città o CAP" class="w-full rounded-xl border border-ink-200 bg-white py-2.5 pl-9 pr-3 text-sm text-ink-800 outline-none transition focus:border-brand-600 focus:ring-2 focus:ring-brand-100">
                 </span>
             </label>
 
             <label>
                 <span class="mb-1.5 block text-xs font-semibold text-ink-600">Stato coordinate</span>
-                <select name="status" class="w-full rounded-xl border border-ink-200 bg-white px-3 py-2.5 text-sm text-ink-800 outline-none transition focus:border-brand-400 focus:ring-2 focus:ring-brand-100">
+                <select name="status" class="w-full rounded-xl border border-ink-200 bg-white px-3 py-2.5 text-sm text-ink-800 outline-none transition focus:border-brand-600 focus:ring-2 focus:ring-brand-100">
                     <option value="">Tutte le sedi</option>
                     <option value="mapped" @selected($filters['status'] === 'mapped')>Geolocalizzate</option>
                     <option value="unmapped" @selected($filters['status'] === 'unmapped')>Senza posizione</option>
                 </select>
             </label>
 
-            <button type="submit" class="rounded-xl bg-brand-600 px-4 py-2.5 text-sm font-semibold text-white shadow-sm shadow-brand-500/25 transition hover:bg-brand-500">Filtra</button>
+            <button type="submit" class="rounded-xl bg-brand-600 px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-brand-500">Filtra</button>
             <a href="{{ route('settings.customer-site-positions.index') }}" class="rounded-xl border border-ink-200 bg-white px-4 py-2.5 text-center text-sm font-semibold text-ink-700 transition hover:bg-ink-50">Reset</a>
         </form>
 
@@ -120,11 +120,11 @@
                                         @method('PATCH')
                                         <label>
                                             <span class="sr-only">Latitudine di {{ $site->name }}</span>
-                                            <input type="number" step="0.0000001" name="lat" value="{{ $site->lat }}" placeholder="Latitudine" class="w-32 rounded-lg border border-ink-200 px-2.5 py-2 text-xs text-ink-800 outline-none focus:border-brand-400 focus:ring-2 focus:ring-brand-100">
+                                            <input type="number" step="0.0000001" name="lat" value="{{ $site->lat }}" placeholder="Latitudine" class="w-32 rounded-lg border border-ink-200 px-2.5 py-2 text-xs text-ink-800 outline-none focus:border-brand-600 focus:ring-2 focus:ring-brand-100">
                                         </label>
                                         <label>
                                             <span class="sr-only">Longitudine di {{ $site->name }}</span>
-                                            <input type="number" step="0.0000001" name="lng" value="{{ $site->lng }}" placeholder="Longitudine" class="w-32 rounded-lg border border-ink-200 px-2.5 py-2 text-xs text-ink-800 outline-none focus:border-brand-400 focus:ring-2 focus:ring-brand-100">
+                                            <input type="number" step="0.0000001" name="lng" value="{{ $site->lng }}" placeholder="Longitudine" class="w-32 rounded-lg border border-ink-200 px-2.5 py-2 text-xs text-ink-800 outline-none focus:border-brand-600 focus:ring-2 focus:ring-brand-100">
                                         </label>
                                         <button type="submit" class="rounded-lg bg-brand-600 px-3 py-2 text-xs font-semibold text-white transition hover:bg-brand-500">Salva</button>
                                     </form>

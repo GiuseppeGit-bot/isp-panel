@@ -21,7 +21,8 @@
         <div class="flex min-w-0 flex-1 flex-col">
             <x-topbar :title="trim($__env->yieldContent('title', 'Dashboard'))" />
 
-            <main class="scrollbar-thin flex-1 overflow-y-auto p-4 sm:p-5 lg:p-6">
+            <div class="flex min-h-0 flex-1">
+            <main class="scrollbar-thin min-w-0 flex-1 overflow-y-auto p-4 sm:p-5 lg:p-6">
                 @if (session('status'))
                     <div
                         x-data="{ show: true }"
@@ -42,6 +43,13 @@
 
                 @yield('content')
             </main>
+
+            @hasSection('aside')
+                <aside aria-label="Pannello laterale" class="scrollbar-thin hidden w-80 shrink-0 overflow-y-auto border-l border-ink-200 bg-white xl:block">
+                    @yield('aside')
+                </aside>
+            @endif
+            </div>
         </div>
     </div>
 

@@ -62,7 +62,7 @@
                 <button
                     type="submit"
                     @disabled($pendingCommand)
-                    class="inline-flex w-full items-center justify-center gap-2 rounded-xl px-4 py-2.5 text-sm font-semibold transition sm:w-auto {{ $pendingCommand ? 'cursor-wait bg-warning-50 text-warning-700' : 'bg-brand-600 text-white shadow-lg shadow-brand-500/25 hover:bg-brand-500' }}"
+                    class="inline-flex w-full items-center justify-center gap-2 rounded-xl px-4 py-2.5 text-sm font-semibold transition sm:w-auto {{ $pendingCommand ? 'cursor-wait bg-warning-50 text-warning-700' : 'bg-brand-600 text-white hover:bg-brand-500' }}"
                 >
                     <x-icon name="refresh-cw" class="h-4 w-4 {{ $pendingCommand ? 'animate-spin' : '' }}" />
                     {{ $pendingCommand ? 'In aggiornamento' : 'Aggiorna ora' }}
@@ -111,7 +111,7 @@
                     placeholder="Nome, codice, P.IVA, email…"
                     class="min-w-0 flex-1 rounded-xl border-ink-200 text-sm focus:border-brand-500 focus:ring-brand-500 md:w-72"
                 >
-                <button type="submit" class="rounded-xl bg-brand-600 px-4 py-2 text-sm font-semibold text-white shadow-sm shadow-brand-500/25 transition hover:bg-brand-500">Cerca</button>
+                <button type="submit" class="rounded-xl bg-brand-600 px-4 py-2 text-sm font-semibold text-white transition hover:bg-brand-500">Cerca</button>
             </form>
         </div>
 

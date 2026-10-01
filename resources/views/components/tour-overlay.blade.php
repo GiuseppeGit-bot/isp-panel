@@ -28,7 +28,7 @@
             <button
                 @click="$store.tour.stop()"
                 type="button"
-                class="mt-4 w-full rounded-xl bg-gradient-to-br from-brand-500 to-brand-600 px-3 py-2 text-sm font-semibold text-white shadow-md shadow-brand-500/30 transition hover:from-brand-400 hover:to-brand-500"
+                class="mt-4 w-full rounded-xl bg-brand-600 px-3 py-2 text-sm font-semibold text-white transition hover:bg-brand-700"
             >
                 Ho capito
             </button>
@@ -73,7 +73,7 @@
                 <button
                     @click="$store.tour.next()"
                     type="button"
-                    class="ml-auto rounded-xl bg-gradient-to-br from-brand-500 to-brand-600 px-4 py-2 text-sm font-semibold text-white shadow-md shadow-brand-500/30 transition hover:from-brand-400 hover:to-brand-500"
+                    class="ml-auto rounded-xl bg-brand-600 px-4 py-2 text-sm font-semibold text-white transition hover:bg-brand-700"
                     x-text="$store.tour.isLast ? 'Fine' : 'Avanti →'"
                 ></button>
             </div>

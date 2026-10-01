@@ -89,7 +89,7 @@
                         >
                             <td class="px-4 py-3.5">
                                 <div class="flex items-center gap-3">
-                                    <span class="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-brand-400 to-brand-600 text-white shadow-md shadow-brand-500/20">
+                                    <span class="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-brand-500 text-white">
                                         <x-icon name="signal" class="h-4.5 w-4.5" />
                                     </span>
                                     <span class="font-medium text-ink-900">{{ $asset->profile->label }}</span>

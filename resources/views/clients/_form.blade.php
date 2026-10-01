@@ -17,7 +17,7 @@
                     type="text" name="name" required
                     value="{{ old('name', $customer->name) }}"
                     placeholder="Es. Rossi Costruzioni Srl"
-                    class="w-full rounded-xl border border-ink-200 px-3 py-2.5 text-sm text-ink-800 placeholder:text-ink-400 transition focus:border-brand-400 focus:outline-none focus:ring-4 focus:ring-brand-100"
+                    class="w-full rounded-xl border border-ink-200 px-3 py-2.5 text-sm text-ink-800 placeholder:text-ink-400 transition focus:border-brand-600 focus:outline-none focus:ring-2 focus:ring-accent-300/60"
                 />
             </div>
 
@@ -26,7 +26,7 @@
                 <input
                     type="text" name="vat_number"
                     value="{{ old('vat_number', $customer->vat_number) }}"
-                    class="w-full rounded-xl border border-ink-200 px-3 py-2.5 text-sm text-ink-800 transition focus:border-brand-400 focus:outline-none focus:ring-4 focus:ring-brand-100"
+                    class="w-full rounded-xl border border-ink-200 px-3 py-2.5 text-sm text-ink-800 transition focus:border-brand-600 focus:outline-none focus:ring-2 focus:ring-accent-300/60"
                 />
             </div>
 
@@ -36,7 +36,7 @@
                     type="text" name="danea_code"
                     value="{{ old('danea_code', $customer->danea_code) }}"
                     placeholder="Sync automatico da Danea"
-                    class="w-full rounded-xl border border-ink-200 px-3 py-2.5 text-sm text-ink-800 placeholder:text-ink-400 transition focus:border-brand-400 focus:outline-none focus:ring-4 focus:ring-brand-100"
+                    class="w-full rounded-xl border border-ink-200 px-3 py-2.5 text-sm text-ink-800 placeholder:text-ink-400 transition focus:border-brand-600 focus:outline-none focus:ring-2 focus:ring-accent-300/60"
                 />
             </div>
 
@@ -45,7 +45,7 @@
                 <input
                     type="email" name="email"
                     value="{{ old('email', $customer->email) }}"
-                    class="w-full rounded-xl border border-ink-200 px-3 py-2.5 text-sm text-ink-800 transition focus:border-brand-400 focus:outline-none focus:ring-4 focus:ring-brand-100"
+                    class="w-full rounded-xl border border-ink-200 px-3 py-2.5 text-sm text-ink-800 transition focus:border-brand-600 focus:outline-none focus:ring-2 focus:ring-accent-300/60"
                 />
             </div>
 
@@ -54,7 +54,7 @@
                 <input
                     type="text" name="phone"
                     value="{{ old('phone', $customer->phone) }}"
-                    class="w-full rounded-xl border border-ink-200 px-3 py-2.5 text-sm text-ink-800 transition focus:border-brand-400 focus:outline-none focus:ring-4 focus:ring-brand-100"
+                    class="w-full rounded-xl border border-ink-200 px-3 py-2.5 text-sm text-ink-800 transition focus:border-brand-600 focus:outline-none focus:ring-2 focus:ring-accent-300/60"
                 />
             </div>
 
@@ -62,7 +62,7 @@
                 <label class="mb-1.5 block text-sm font-medium text-ink-700">Stato</label>
                 <select
                     name="status"
-                    class="w-full rounded-xl border border-ink-200 px-3 py-2.5 text-sm text-ink-800 transition focus:border-brand-400 focus:outline-none focus:ring-4 focus:ring-brand-100"
+                    class="w-full rounded-xl border border-ink-200 px-3 py-2.5 text-sm text-ink-800 transition focus:border-brand-600 focus:outline-none focus:ring-2 focus:ring-accent-300/60"
                 >
                     @foreach (['active' => 'Attivo', 'suspended' => 'Sospeso', 'archived' => 'Archiviato'] as $value => $label)
                         <option value="{{ $value }}" @selected(old('status', $customer->status) === $value)>{{ $label }}</option>
@@ -103,7 +103,7 @@
                 type="text" name="audit_recipients"
                 value="{{ old('audit_recipients', $customer->audit_recipients) }}"
                 placeholder="amministrazione@cliente.it, ufficiotecnico@cliente.it"
-                class="w-full rounded-xl border border-ink-200 px-3 py-2.5 text-sm text-ink-800 transition focus:border-brand-400 focus:outline-none focus:ring-4 focus:ring-brand-100"
+                class="w-full rounded-xl border border-ink-200 px-3 py-2.5 text-sm text-ink-800 transition focus:border-brand-600 focus:outline-none focus:ring-2 focus:ring-accent-300/60"
             />
         </div>
 

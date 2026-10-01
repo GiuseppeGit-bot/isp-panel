@@ -29,7 +29,7 @@
             required
             autofocus
             placeholder="123456"
-            class="w-full rounded-xl border border-ink-200 px-4 py-3 text-center font-mono text-2xl tracking-[0.5em] text-ink-800 placeholder:tracking-normal placeholder:text-ink-300 transition focus:border-brand-400 focus:outline-none focus:ring-4 focus:ring-brand-100"
+            class="w-full rounded-xl border border-ink-200 px-4 py-3 text-center font-mono text-2xl tracking-[0.5em] text-ink-800 placeholder:tracking-normal placeholder:text-ink-300 transition focus:border-brand-600 focus:outline-none focus:ring-2 focus:ring-accent-300/60"
         />
         <x-input-error :messages="$errors->get('code')" class="mt-2 text-center" />
 

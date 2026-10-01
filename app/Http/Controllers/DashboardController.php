@@ -6,6 +6,7 @@ use App\Models\Customer;
 use App\Models\CustomerSite;
 use App\Models\SystemAlert;
 use App\Models\WorkOrder;
+use App\Models\WorkOrderLog;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\View\View;
@@ -48,7 +49,22 @@ class DashboardController extends Controller
                 ->take(5)
                 ->get(),
             'openAlerts' => $this->openAlerts(),
+            'recentActivity' => $this->recentActivity(),
         ]);
+    }
+
+    /**
+     * Ultime azioni sugli ordini di lavoro, per la colonna "Storico delle attività".
+     *
+     * @return Collection<int, WorkOrderLog>
+     */
+    private function recentActivity(): Collection
+    {
+        return WorkOrderLog::query()
+            ->with(['user:id,name', 'workOrder:id,title'])
+            ->latest()
+            ->limit(15)
+            ->get();
     }
 
     private function technicianHome(): View

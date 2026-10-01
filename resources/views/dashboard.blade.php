@@ -30,17 +30,17 @@
 
     <div
         data-tour="dashboard-provisioning"
-        class="mt-6 overflow-hidden rounded-2xl border border-ink-100 bg-white shadow-sm shadow-ink-900/5"
+        class="mt-4 overflow-hidden border border-ink-200 bg-white"
     >
-        <div class="flex items-center justify-between gap-4 border-b border-ink-100 px-5 py-4">
+        <div class="flex items-center justify-between gap-4 border-b border-ink-200 px-4 py-3">
             <div>
-                <h2 class="text-sm font-semibold text-ink-900">Sedi in provisioning</h2>
+                <h2 class="text-xs font-semibold uppercase tracking-wide text-ink-700">Sedi in provisioning</h2>
                 <p class="text-xs text-ink-500">Le ultime 5 sedi con stato "in provisioning", aggiornate più di recente</p>
             </div>
             @can('clients.create')
                 <a
                     href="{{ route('clients.create') }}"
-                    class="inline-flex items-center gap-1.5 rounded-lg bg-brand-600 px-3 py-1.5 text-xs font-semibold text-white shadow-sm transition hover:bg-brand-500"
+                    class="inline-flex items-center gap-1.5 rounded bg-brand-600 px-3 py-1.5 text-xs font-medium text-white transition hover:bg-brand-700"
                 >
                     <x-icon name="plus" class="h-4 w-4" />
                     Nuovo cliente
@@ -79,4 +79,35 @@
         </div>
     </div>
 
+@endsection
+
+@section('aside')
+    <div class="px-5 py-5">
+        <h2 class="text-xl font-light text-ink-800">Storico delle attività</h2>
+
+        <ul class="mt-4 divide-y divide-ink-100">
+            @forelse ($recentActivity as $log)
+                <li class="flex gap-3 py-3">
+                    <span class="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-brand-500 text-xs font-semibold text-white">
+                        {{ strtoupper(mb_substr($log->user?->name ?? '?', 0, 2)) }}
+                    </span>
+                    <div class="min-w-0 text-sm text-ink-700">
+                        <p>
+                            <span class="font-semibold text-ink-800">{{ $log->user?->name ?? 'Sistema' }}</span>
+                            {{ mb_strtolower($log->label()) }}
+                            @if ($log->workOrder)
+                                <a href="{{ route('work-orders.show', $log->workOrder) }}" class="font-semibold text-brand-600 hover:underline">{{ $log->workOrder->title }}</a>
+                            @endif
+                        </p>
+                        @if (filled($log->describe()))
+                            <p class="truncate text-xs text-ink-500">{{ $log->describe() }}</p>
+                        @endif
+                        <p class="mt-0.5 text-xs text-ink-400">{{ $log->created_at->format('d/m/Y H:i') }}</p>
+                    </div>
+                </li>
+            @empty
+                <li class="py-6 text-center text-sm text-ink-400">Nessuna attività recente.</li>
+            @endforelse
+        </ul>
+    </div>
 @endsection

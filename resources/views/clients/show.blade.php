@@ -73,7 +73,7 @@
     {{-- Header cliente --}}
     <div data-tour="client-header" class="mb-6 flex flex-col gap-6 rounded-2xl border border-ink-100 bg-white p-6 shadow-sm shadow-ink-900/5 sm:flex-row sm:items-center sm:justify-between">
         <div class="flex items-center gap-4">
-            <span class="flex h-14 w-14 shrink-0 items-center justify-center rounded-2xl bg-gradient-to-br from-brand-400 to-brand-600 text-lg font-semibold text-white shadow-lg shadow-brand-500/25">
+            <span class="flex h-14 w-14 shrink-0 items-center justify-center rounded-2xl bg-brand-500 text-lg font-semibold text-white">
                 {{ strtoupper(substr($customer->name, 0, 2)) }}
             </span>
             <div>
@@ -139,7 +139,7 @@
             @can('clients.edit')
                 <a
                     href="{{ route('clients.edit', $customer) }}"
-                    class="inline-flex items-center gap-2 rounded-xl bg-gradient-to-br from-brand-500 to-brand-600 px-3.5 py-2 text-sm font-semibold text-white shadow-md shadow-brand-500/30 transition hover:from-brand-400 hover:to-brand-500"
+                    class="inline-flex items-center gap-2 rounded-xl bg-brand-600 px-3.5 py-2 text-sm font-semibold text-white transition hover:bg-brand-700"
                 >
                     <x-icon name="cog" class="h-4 w-4" />
                     Modifica
@@ -310,7 +310,7 @@
                                     type="text" name="zabbix_url"
                                     value="{{ old('zabbix_url', $site->zabbix_url) }}"
                                     placeholder="https://zabbix.esempio.it/api_jsonrpc.php"
-                                    class="w-full rounded-xl border border-ink-200 px-3 py-2.5 text-sm text-ink-800 placeholder:text-ink-400 transition focus:border-brand-400 focus:outline-none focus:ring-4 focus:ring-brand-100"
+                                    class="w-full rounded-xl border border-ink-200 px-3 py-2.5 text-sm text-ink-800 placeholder:text-ink-400 transition focus:border-brand-600 focus:outline-none focus:ring-2 focus:ring-accent-300/60"
                                 />
                             </div>
                             <div>
@@ -319,7 +319,7 @@
                                     type="text" name="zabbix_host_group"
                                     value="{{ old('zabbix_host_group', $site->zabbix_host_group) }}"
                                     placeholder="Es. rossi-sede-legale"
-                                    class="w-full rounded-xl border border-ink-200 px-3 py-2.5 text-sm text-ink-800 placeholder:text-ink-400 transition focus:border-brand-400 focus:outline-none focus:ring-4 focus:ring-brand-100"
+                                    class="w-full rounded-xl border border-ink-200 px-3 py-2.5 text-sm text-ink-800 placeholder:text-ink-400 transition focus:border-brand-600 focus:outline-none focus:ring-2 focus:ring-accent-300/60"
                                 />
                                 <p class="mt-1 text-xs text-ink-400">Il gruppo Zabbix con tutti i PC monitorati in questa sede.</p>
                             </div>
@@ -331,7 +331,7 @@
                                          token non va mai ripresentato in chiaro nell'HTML, nemmeno
                                          dopo un errore di validazione su un altro campo del form. --}}
                                     placeholder="{{ $site->zabbix_auth_token ? '••••••••••• (invariato se lasci vuoto)' : '' }}"
-                                    class="w-full rounded-xl border border-ink-200 px-3 py-2.5 text-sm text-ink-800 placeholder:text-ink-400 transition focus:border-brand-400 focus:outline-none focus:ring-4 focus:ring-brand-100"
+                                    class="w-full rounded-xl border border-ink-200 px-3 py-2.5 text-sm text-ink-800 placeholder:text-ink-400 transition focus:border-brand-600 focus:outline-none focus:ring-2 focus:ring-accent-300/60"
                                 />
                             </div>
                             <div>
@@ -340,7 +340,7 @@
                                     type="text" name="radius_username"
                                     value="{{ old('radius_username', $site->radius_username) }}"
                                     placeholder="Es. cliente123-sede1@wifire"
-                                    class="w-full rounded-xl border border-ink-200 px-3 py-2.5 text-sm text-ink-800 placeholder:text-ink-400 transition focus:border-brand-400 focus:outline-none focus:ring-4 focus:ring-brand-100"
+                                    class="w-full rounded-xl border border-ink-200 px-3 py-2.5 text-sm text-ink-800 placeholder:text-ink-400 transition focus:border-brand-600 focus:outline-none focus:ring-2 focus:ring-accent-300/60"
                                 />
                             </div>
                         </div>
@@ -355,7 +355,7 @@
                             </button>
                             <button
                                 type="submit"
-                                class="rounded-xl bg-gradient-to-br from-brand-500 to-brand-600 px-4 py-2 text-sm font-semibold text-white shadow-md shadow-brand-500/30 transition hover:from-brand-400 hover:to-brand-500"
+                                class="rounded-xl bg-brand-600 px-4 py-2 text-sm font-semibold text-white transition hover:bg-brand-700"
                             >
                                 Salva
                             </button>
@@ -384,7 +384,7 @@
                                     type="text" name="ucm_url"
                                     value="{{ old('ucm_url', $site->ucm_url) }}"
                                     placeholder="Es. 10.88.88.23 (solo IP/host, senza https:// né porta)"
-                                    class="w-full rounded-xl border border-ink-200 px-3 py-2.5 text-sm text-ink-800 placeholder:text-ink-400 transition focus:border-brand-400 focus:outline-none focus:ring-4 focus:ring-brand-100"
+                                    class="w-full rounded-xl border border-ink-200 px-3 py-2.5 text-sm text-ink-800 placeholder:text-ink-400 transition focus:border-brand-600 focus:outline-none focus:ring-2 focus:ring-accent-300/60"
                                 />
                             </div>
                             <div class="grid grid-cols-2 gap-4">
@@ -394,7 +394,7 @@
                                         type="number" name="ucm_port"
                                         value="{{ old('ucm_port', $site->ucm_port) }}"
                                         placeholder="8443"
-                                        class="w-full rounded-xl border border-ink-200 px-3 py-2.5 text-sm text-ink-800 placeholder:text-ink-400 transition focus:border-brand-400 focus:outline-none focus:ring-4 focus:ring-brand-100"
+                                        class="w-full rounded-xl border border-ink-200 px-3 py-2.5 text-sm text-ink-800 placeholder:text-ink-400 transition focus:border-brand-600 focus:outline-none focus:ring-2 focus:ring-accent-300/60"
                                     />
                                     <p class="mt-1 text-xs text-ink-400">Per le statistiche chiamate.</p>
                                 </div>
@@ -404,7 +404,7 @@
                                         type="number" name="ucm_api_port"
                                         value="{{ old('ucm_api_port', $site->ucm_api_port) }}"
                                         placeholder="8089"
-                                        class="w-full rounded-xl border border-ink-200 px-3 py-2.5 text-sm text-ink-800 placeholder:text-ink-400 transition focus:border-brand-400 focus:outline-none focus:ring-4 focus:ring-brand-100"
+                                        class="w-full rounded-xl border border-ink-200 px-3 py-2.5 text-sm text-ink-800 placeholder:text-ink-400 transition focus:border-brand-600 focus:outline-none focus:ring-2 focus:ring-accent-300/60"
                                     />
                                     <p class="mt-1 text-xs text-ink-400">Per l'elenco interni (porta diversa dalla CDR).</p>
                                 </div>
@@ -415,7 +415,7 @@
                                     type="text" name="ucm_username"
                                     value="{{ old('ucm_username', $site->ucm_username) }}"
                                     placeholder="Da Value-added Features → API Configuration sul centralino"
-                                    class="w-full rounded-xl border border-ink-200 px-3 py-2.5 text-sm text-ink-800 placeholder:text-ink-400 transition focus:border-brand-400 focus:outline-none focus:ring-4 focus:ring-brand-100"
+                                    class="w-full rounded-xl border border-ink-200 px-3 py-2.5 text-sm text-ink-800 placeholder:text-ink-400 transition focus:border-brand-600 focus:outline-none focus:ring-2 focus:ring-accent-300/60"
                                 />
                             </div>
                             <div>
@@ -423,7 +423,7 @@
                                 <input
                                     type="password" name="ucm_password"
                                     placeholder="{{ $site->ucm_password ? '••••••••••• (invariata se lasci vuoto)' : '' }}"
-                                    class="w-full rounded-xl border border-ink-200 px-3 py-2.5 text-sm text-ink-800 placeholder:text-ink-400 transition focus:border-brand-400 focus:outline-none focus:ring-4 focus:ring-brand-100"
+                                    class="w-full rounded-xl border border-ink-200 px-3 py-2.5 text-sm text-ink-800 placeholder:text-ink-400 transition focus:border-brand-600 focus:outline-none focus:ring-2 focus:ring-accent-300/60"
                                 />
                             </div>
                         </div>
@@ -438,7 +438,7 @@
                             </button>
                             <button
                                 type="submit"
-                                class="rounded-xl bg-gradient-to-br from-brand-500 to-brand-600 px-4 py-2 text-sm font-semibold text-white shadow-md shadow-brand-500/30 transition hover:from-brand-400 hover:to-brand-500"
+                                class="rounded-xl bg-brand-600 px-4 py-2 text-sm font-semibold text-white transition hover:bg-brand-700"
                             >
                                 Salva
                             </button>

@@ -16,15 +16,15 @@
 @endphp
 
 <div
-    {{ $attributes->merge(['class' => 'rounded-2xl border border-ink-100 bg-white p-5 shadow-sm shadow-ink-900/5 transition hover:border-ink-200']) }}
+    {{ $attributes->merge(['class' => 'border border-ink-200 bg-white p-4']) }}
 >
     <div class="flex items-start justify-between gap-4">
         <div class="min-w-0">
             <p class="truncate text-xs font-medium uppercase tracking-[0.08em] text-ink-500">{{ $label }}</p>
-            <p class="mt-2 text-3xl font-semibold tracking-tight text-ink-900">{{ $value }}</p>
+            <p class="mt-2 text-3xl font-semibold text-ink-800">{{ $value }}</p>
         </div>
 
-        <span class="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl {{ $accents['bg'] }} {{ $accents['text'] }}">
+        <span class="flex h-10 w-10 shrink-0 items-center justify-center rounded-full {{ $accents['bg'] }} {{ $accents['text'] }}">
             <x-icon :name="$icon" class="h-5 w-5" />
         </span>
     </div>

@@ -54,7 +54,7 @@
                                             type="text" name="extensions[{{ $extension }}][employee_name]"
                                             value="{{ old("extensions.$extension.employee_name", $existing?->employee_name) }}"
                                             placeholder="Es. Mario Rossi"
-                                            class="w-full rounded-lg border border-ink-200 px-2.5 py-1.5 text-sm text-ink-800 placeholder:text-ink-400 transition focus:border-brand-400 focus:outline-none focus:ring-4 focus:ring-brand-100"
+                                            class="w-full rounded-lg border border-ink-200 px-2.5 py-1.5 text-sm text-ink-800 placeholder:text-ink-400 transition focus:border-brand-600 focus:outline-none focus:ring-2 focus:ring-accent-300/60"
                                         />
                                     </td>
                                 </tr>
@@ -66,7 +66,7 @@
                 <div class="flex items-center justify-end gap-3 border-t border-ink-100 px-5 py-4">
                     <button
                         type="submit"
-                        class="rounded-xl bg-gradient-to-br from-brand-500 to-brand-600 px-4 py-2 text-sm font-semibold text-white shadow-md shadow-brand-500/30 transition hover:from-brand-400 hover:to-brand-500"
+                        class="rounded-xl bg-brand-600 px-4 py-2 text-sm font-semibold text-white transition hover:bg-brand-700"
                     >
                         Salva collegamenti
                     </button>

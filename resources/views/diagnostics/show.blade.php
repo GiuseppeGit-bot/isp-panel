@@ -23,7 +23,7 @@
     </a>
 
     <div class="mb-6 flex items-center gap-4">
-        <span class="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-gradient-to-br from-brand-400 to-brand-600 text-base font-semibold text-white shadow-lg shadow-brand-500/25">
+        <span class="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-brand-500 text-base font-semibold text-white">
             {{ strtoupper(substr($customer->name, 0, 2)) }}
         </span>
         <div>
@@ -68,7 +68,7 @@
             </p>
             <a
                 href="{{ route('clients.show', $customer) }}"
-                class="mt-6 inline-flex items-center gap-2 rounded-xl bg-gradient-to-br from-brand-500 to-brand-600 px-4 py-2.5 text-sm font-semibold text-white shadow-lg shadow-brand-500/30 transition hover:from-brand-400 hover:to-brand-500"
+                class="mt-6 inline-flex items-center gap-2 rounded-xl bg-brand-600 px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-brand-700"
             >
                 <x-icon name="cog" class="h-4 w-4" />
                 Configura parametri di rete

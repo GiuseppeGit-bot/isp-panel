@@ -7,7 +7,7 @@
             type="text" name="name" required
             value="{{ old('name', $role->name ?? '') }}"
             placeholder="Es. Tecnico, Project Manager, Contabilità"
-            class="w-full max-w-md rounded-xl border border-ink-200 px-3 py-2.5 text-sm text-ink-800 placeholder:text-ink-400 transition focus:border-brand-400 focus:outline-none focus:ring-4 focus:ring-brand-100"
+            class="w-full max-w-md rounded-xl border border-ink-200 px-3 py-2.5 text-sm text-ink-800 placeholder:text-ink-400 transition focus:border-brand-600 focus:outline-none focus:ring-2 focus:ring-accent-300/60"
         />
         @error('name')
             <p class="mt-1.5 text-xs text-critical-600">{{ $message }}</p>
@@ -39,7 +39,7 @@
 <div data-tour="role-form-save" class="mt-6 flex items-center gap-3">
     <button
         type="submit"
-        class="rounded-xl bg-gradient-to-br from-brand-500 to-brand-600 px-5 py-2.5 text-sm font-semibold text-white shadow-lg shadow-brand-500/30 transition hover:from-brand-400 hover:to-brand-500"
+        class="rounded-xl bg-brand-600 px-5 py-2.5 text-sm font-semibold text-white transition hover:bg-brand-700"
     >
         {{ isset($role) ? 'Salva modifiche' : 'Crea azione' }}
     </button>

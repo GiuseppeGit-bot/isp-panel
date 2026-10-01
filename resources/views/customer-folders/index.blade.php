@@ -64,7 +64,7 @@
                         <button type="button" @click="folderOpen = !folderOpen; uploadOpen = false" class="flex h-9 w-9 items-center justify-center rounded-lg text-ink-500 transition hover:bg-ink-100 hover:text-ink-800" title="Nuova cartella" aria-label="Nuova cartella">
                             <svg viewBox="0 0 24 24" fill="none" class="h-4.5 w-4.5"><path d="M3 7h7l2 2h9v10a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7Zm13 6v5m-2.5-2.5h5" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg>
                         </button>
-                        <button type="button" @click="uploadOpen = !uploadOpen; folderOpen = false" class="inline-flex items-center gap-2 rounded-lg bg-brand-600 px-3.5 py-2 text-sm font-semibold text-white shadow-sm shadow-brand-600/20 transition hover:bg-brand-700">
+                        <button type="button" @click="uploadOpen = !uploadOpen; folderOpen = false" class="inline-flex items-center gap-2 rounded-lg bg-brand-600 px-3.5 py-2 text-sm font-semibold text-white transition hover:bg-brand-700">
                             <svg viewBox="0 0 24 24" fill="none" class="h-4 w-4"><path d="M12 16V4m0 0L7.5 8.5M12 4l4.5 4.5M5 14v5h14v-5" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
                             Importa
                         </button>

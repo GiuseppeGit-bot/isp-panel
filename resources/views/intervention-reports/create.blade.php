@@ -57,7 +57,7 @@
                 rows="4"
                 required
                 placeholder="Descrivi l'intervento eseguito, eventuali anomalie riscontrate e soluzioni applicate…"
-                class="w-full rounded-xl border border-ink-200 px-3 py-2.5 text-sm text-ink-800 placeholder:text-ink-400 transition focus:border-brand-400 focus:outline-none focus:ring-4 focus:ring-brand-100"
+                class="w-full rounded-xl border border-ink-200 px-3 py-2.5 text-sm text-ink-800 placeholder:text-ink-400 transition focus:border-brand-600 focus:outline-none focus:ring-2 focus:ring-accent-300/60"
             >{{ old('summary', $report->summary ?? '') }}</textarea>
         </div>
 
@@ -93,13 +93,13 @@
                             type="text"
                             x-model="row.label"
                             placeholder="Es. Potenza segnale (dBm)"
-                            class="w-1/3 rounded-lg border border-ink-200 px-3 py-2 text-sm text-ink-800 placeholder:text-ink-400 focus:border-brand-400 focus:outline-none focus:ring-4 focus:ring-brand-100"
+                            class="w-1/3 rounded-lg border border-ink-200 px-3 py-2 text-sm text-ink-800 placeholder:text-ink-400 focus:border-brand-600 focus:outline-none focus:ring-2 focus:ring-accent-300/60"
                         />
                         <input
                             type="text"
                             x-model="row.value"
                             placeholder="Valore"
-                            class="flex-1 rounded-lg border border-ink-200 px-3 py-2 text-sm text-ink-800 placeholder:text-ink-400 focus:border-brand-400 focus:outline-none focus:ring-4 focus:ring-brand-100"
+                            class="flex-1 rounded-lg border border-ink-200 px-3 py-2 text-sm text-ink-800 placeholder:text-ink-400 focus:border-brand-600 focus:outline-none focus:ring-2 focus:ring-accent-300/60"
                         />
                         <button
                             @click="removeRow(index)"
@@ -127,7 +127,7 @@
                     required
                     value="{{ old('technician_signature', $report->technician_signature ?? $workOrder->technician_name) }}"
                     placeholder="Nome e cognome del tecnico"
-                    class="w-full rounded-xl border border-ink-200 px-3 py-2.5 text-sm text-ink-800 placeholder:text-ink-400 transition focus:border-brand-400 focus:outline-none focus:ring-4 focus:ring-brand-100"
+                    class="w-full rounded-xl border border-ink-200 px-3 py-2.5 text-sm text-ink-800 placeholder:text-ink-400 transition focus:border-brand-600 focus:outline-none focus:ring-2 focus:ring-accent-300/60"
                 />
                 <p class="mt-1.5 text-xs text-ink-400">Firma digitale testuale. La cattura firma su tablet sarà aggiunta in una fase successiva.</p>
             </div>
@@ -138,7 +138,7 @@
                     name="customer_signature"
                     value="{{ old('customer_signature', $report->customer_signature ?? '') }}"
                     placeholder="Nome e cognome del cliente presente"
-                    class="w-full rounded-xl border border-ink-200 px-3 py-2.5 text-sm text-ink-800 placeholder:text-ink-400 transition focus:border-brand-400 focus:outline-none focus:ring-4 focus:ring-brand-100"
+                    class="w-full rounded-xl border border-ink-200 px-3 py-2.5 text-sm text-ink-800 placeholder:text-ink-400 transition focus:border-brand-600 focus:outline-none focus:ring-2 focus:ring-accent-300/60"
                 />
             </div>
         </div>
@@ -149,7 +149,7 @@
             </a>
             <button
                 type="submit"
-                class="inline-flex items-center gap-2 rounded-xl bg-gradient-to-br from-brand-500 to-brand-600 px-5 py-2.5 text-sm font-semibold text-white shadow-lg shadow-brand-500/30 transition hover:from-brand-400 hover:to-brand-500 active:scale-[0.98]"
+                class="inline-flex items-center gap-2 rounded-xl bg-brand-600 px-5 py-2.5 text-sm font-semibold text-white transition hover:bg-brand-700 active:scale-[0.98]"
             >
                 <x-icon name="check-circle" class="h-4.5 w-4.5" />
                 Completa e Genera PDF

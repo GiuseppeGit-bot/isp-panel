@@ -7,7 +7,7 @@
         {{ $slot }}
     </div>
     <div class="flex items-center gap-3 border-t border-ink-100 pt-4">
-        <button class="inline-flex rounded-xl bg-gradient-to-br from-brand-500 to-brand-600 px-5 py-2.5 text-sm font-semibold text-white shadow-lg shadow-brand-500/30">Salva</button>
+        <button class="inline-flex rounded-xl bg-brand-600 px-5 py-2.5 text-sm font-semibold text-white">Salva</button>
         <a href="{{ $cancel }}" class="rounded-xl px-4 py-2.5 text-sm font-medium text-ink-600 hover:bg-ink-50">Annulla</a>
     </div>
 </form>

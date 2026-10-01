@@ -30,7 +30,7 @@
             </a>
             <button
                 type="submit"
-                class="inline-flex items-center gap-2 rounded-xl bg-gradient-to-br from-brand-500 to-brand-600 px-5 py-2.5 text-sm font-semibold text-white shadow-lg shadow-brand-500/30 transition hover:from-brand-400 hover:to-brand-500 active:scale-[0.98]"
+                class="inline-flex items-center gap-2 rounded-xl bg-brand-600 px-5 py-2.5 text-sm font-semibold text-white transition hover:bg-brand-700 active:scale-[0.98]"
             >
                 <x-icon name="check-circle" class="h-4.5 w-4.5" />
                 Crea cliente

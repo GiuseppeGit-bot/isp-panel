@@ -70,7 +70,7 @@
             $sortMark = fn (string $column) => ($filters['sort'] ?? null) === $column ? (($filters['dir'] ?? 'asc') === 'asc' ? '↑' : '↓') : '↕';
             $iconButton = 'inline-flex h-8 w-8 items-center justify-center rounded-lg text-white shadow-sm transition hover:brightness-110';
             $formatSeconds = fn (?int $seconds) => $seconds ? intdiv($seconds, 3600).'h '.str_pad((string) intdiv($seconds % 3600, 60), 2, '0', STR_PAD_LEFT).'m' : '0h 00m';
-            $control = 'rounded-xl border border-ink-200 bg-white px-3 py-2 text-sm text-ink-700 focus:border-brand-400 focus:outline-none focus:ring-4 focus:ring-brand-100';
+            $control = 'rounded-xl border border-ink-200 bg-white px-3 py-2 text-sm text-ink-700 focus:border-brand-600 focus:outline-none focus:ring-2 focus:ring-accent-300/60';
         @endphp
 
         <div class="mb-6 flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
@@ -290,7 +290,7 @@
                         <div class="grid gap-5 md:grid-cols-2">
                             <div class="md:col-span-2">
                                 <label for="customer_site_id" class="mb-1.5 block text-sm font-medium text-ink-700">Cliente e sede</label>
-                                <select id="customer_site_id" name="customer_site_id" required class="w-full rounded-xl border border-ink-200 bg-white px-3 py-2.5 text-sm text-ink-800 focus:border-brand-400 focus:outline-none focus:ring-4 focus:ring-brand-100">
+                                <select id="customer_site_id" name="customer_site_id" required class="w-full rounded-xl border border-ink-200 bg-white px-3 py-2.5 text-sm text-ink-800 focus:border-brand-600 focus:outline-none focus:ring-2 focus:ring-accent-300/60">
                                     <option value="">Seleziona una sede</option>
                                     @foreach ($customerSites as $site)
                                         <option value="{{ $site->id }}" @selected((string) old('customer_site_id', request('site_id')) === (string) $site->id)>
@@ -302,22 +302,22 @@
 
                             <div class="md:col-span-2">
                                 <label for="title" class="mb-1.5 block text-sm font-medium text-ink-700">Titolo</label>
-                                <input id="title" type="text" name="title" value="{{ old('title') }}" required maxlength="255" placeholder="Es. Installazione FTTH" class="w-full rounded-xl border border-ink-200 px-3 py-2.5 text-sm text-ink-800 placeholder:text-ink-400 focus:border-brand-400 focus:outline-none focus:ring-4 focus:ring-brand-100">
+                                <input id="title" type="text" name="title" value="{{ old('title') }}" required maxlength="255" placeholder="Es. Installazione FTTH" class="w-full rounded-xl border border-ink-200 px-3 py-2.5 text-sm text-ink-800 placeholder:text-ink-400 focus:border-brand-600 focus:outline-none focus:ring-2 focus:ring-accent-300/60">
                             </div>
 
                             <div>
                                 <label for="scheduled_start" class="mb-1.5 block text-sm font-medium text-ink-700">Inizio</label>
-                                <input id="scheduled_start" type="datetime-local" name="scheduled_start" value="{{ old('scheduled_start', now()->addHour()->startOfHour()->format('Y-m-d\TH:i')) }}" required class="w-full rounded-xl border border-ink-200 px-3 py-2.5 text-sm text-ink-800 focus:border-brand-400 focus:outline-none focus:ring-4 focus:ring-brand-100">
+                                <input id="scheduled_start" type="datetime-local" name="scheduled_start" value="{{ old('scheduled_start', now()->addHour()->startOfHour()->format('Y-m-d\TH:i')) }}" required class="w-full rounded-xl border border-ink-200 px-3 py-2.5 text-sm text-ink-800 focus:border-brand-600 focus:outline-none focus:ring-2 focus:ring-accent-300/60">
                             </div>
 
                             <div>
                                 <label for="scheduled_end" class="mb-1.5 block text-sm font-medium text-ink-700">Fine</label>
-                                <input id="scheduled_end" type="datetime-local" name="scheduled_end" value="{{ old('scheduled_end', now()->addHours(2)->startOfHour()->format('Y-m-d\TH:i')) }}" required class="w-full rounded-xl border border-ink-200 px-3 py-2.5 text-sm text-ink-800 focus:border-brand-400 focus:outline-none focus:ring-4 focus:ring-brand-100">
+                                <input id="scheduled_end" type="datetime-local" name="scheduled_end" value="{{ old('scheduled_end', now()->addHours(2)->startOfHour()->format('Y-m-d\TH:i')) }}" required class="w-full rounded-xl border border-ink-200 px-3 py-2.5 text-sm text-ink-800 focus:border-brand-600 focus:outline-none focus:ring-2 focus:ring-accent-300/60">
                             </div>
 
                             <div>
                                 <label for="technician_id" class="mb-1.5 block text-sm font-medium text-ink-700">Tecnico</label>
-                                <select id="technician_id" name="technician_id" class="w-full rounded-xl border border-ink-200 bg-white px-3 py-2.5 text-sm text-ink-800 focus:border-brand-400 focus:outline-none focus:ring-4 focus:ring-brand-100">
+                                <select id="technician_id" name="technician_id" class="w-full rounded-xl border border-ink-200 bg-white px-3 py-2.5 text-sm text-ink-800 focus:border-brand-600 focus:outline-none focus:ring-2 focus:ring-accent-300/60">
                                     <option value="">Da assegnare</option>
                                     @foreach ($assignableUsers as $assignable)
                                         <option value="{{ $assignable->id }}" @selected((string) old('technician_id') === (string) $assignable->id)>{{ $assignable->name }}</option>
@@ -327,7 +327,7 @@
 
                             <div>
                                 <label for="priority" class="mb-1.5 block text-sm font-medium text-ink-700">Priorità</label>
-                                <select id="priority" name="priority" required class="w-full rounded-xl border border-ink-200 bg-white px-3 py-2.5 text-sm text-ink-800 focus:border-brand-400 focus:outline-none focus:ring-4 focus:ring-brand-100">
+                                <select id="priority" name="priority" required class="w-full rounded-xl border border-ink-200 bg-white px-3 py-2.5 text-sm text-ink-800 focus:border-brand-600 focus:outline-none focus:ring-2 focus:ring-accent-300/60">
                                     <option value="low" @selected(old('priority') === 'low')>Bassa</option>
                                     <option value="medium" @selected(old('priority', 'medium') === 'medium')>Media</option>
                                     <option value="high" @selected(old('priority') === 'high')>Alta</option>
@@ -339,7 +339,7 @@
 
                             <div class="md:col-span-2">
                                 <label for="description" class="mb-1.5 block text-sm font-medium text-ink-700">Descrizione</label>
-                                <textarea id="description" name="description" rows="3" maxlength="5000" class="w-full rounded-xl border border-ink-200 px-3 py-2.5 text-sm text-ink-800 placeholder:text-ink-400 focus:border-brand-400 focus:outline-none focus:ring-4 focus:ring-brand-100" placeholder="Note operative per il tecnico">{{ old('description') }}</textarea>
+                                <textarea id="description" name="description" rows="3" maxlength="5000" class="w-full rounded-xl border border-ink-200 px-3 py-2.5 text-sm text-ink-800 placeholder:text-ink-400 focus:border-brand-600 focus:outline-none focus:ring-2 focus:ring-accent-300/60" placeholder="Note operative per il tecnico">{{ old('description') }}</textarea>
                             </div>
                         </div>
                     </div>
@@ -370,7 +370,7 @@
                         <div class="grid gap-5 md:grid-cols-2">
                             <div class="md:col-span-2">
                                 <label class="mb-1.5 block text-sm font-medium text-ink-700">Cliente e sede</label>
-                                <select name="customer_site_id" required x-model="editing.customer_site_id" class="w-full rounded-xl border border-ink-200 bg-white px-3 py-2.5 text-sm text-ink-800 focus:border-brand-400 focus:outline-none focus:ring-4 focus:ring-brand-100">
+                                <select name="customer_site_id" required x-model="editing.customer_site_id" class="w-full rounded-xl border border-ink-200 bg-white px-3 py-2.5 text-sm text-ink-800 focus:border-brand-600 focus:outline-none focus:ring-2 focus:ring-accent-300/60">
                                     @foreach ($customerSites as $site)
                                         <option value="{{ $site->id }}">{{ $site->customer?->name }} · {{ $site->name }}</option>
                                     @endforeach
@@ -379,22 +379,22 @@
 
                             <div class="md:col-span-2">
                                 <label class="mb-1.5 block text-sm font-medium text-ink-700">Titolo</label>
-                                <input type="text" name="title" required maxlength="255" x-model="editing.title" class="w-full rounded-xl border border-ink-200 px-3 py-2.5 text-sm text-ink-800 focus:border-brand-400 focus:outline-none focus:ring-4 focus:ring-brand-100">
+                                <input type="text" name="title" required maxlength="255" x-model="editing.title" class="w-full rounded-xl border border-ink-200 px-3 py-2.5 text-sm text-ink-800 focus:border-brand-600 focus:outline-none focus:ring-2 focus:ring-accent-300/60">
                             </div>
 
                             <div>
                                 <label class="mb-1.5 block text-sm font-medium text-ink-700">Inizio</label>
-                                <input type="datetime-local" name="scheduled_start" required x-model="editing.scheduled_start" class="w-full rounded-xl border border-ink-200 px-3 py-2.5 text-sm text-ink-800 focus:border-brand-400 focus:outline-none focus:ring-4 focus:ring-brand-100">
+                                <input type="datetime-local" name="scheduled_start" required x-model="editing.scheduled_start" class="w-full rounded-xl border border-ink-200 px-3 py-2.5 text-sm text-ink-800 focus:border-brand-600 focus:outline-none focus:ring-2 focus:ring-accent-300/60">
                             </div>
 
                             <div>
                                 <label class="mb-1.5 block text-sm font-medium text-ink-700">Fine</label>
-                                <input type="datetime-local" name="scheduled_end" required x-model="editing.scheduled_end" class="w-full rounded-xl border border-ink-200 px-3 py-2.5 text-sm text-ink-800 focus:border-brand-400 focus:outline-none focus:ring-4 focus:ring-brand-100">
+                                <input type="datetime-local" name="scheduled_end" required x-model="editing.scheduled_end" class="w-full rounded-xl border border-ink-200 px-3 py-2.5 text-sm text-ink-800 focus:border-brand-600 focus:outline-none focus:ring-2 focus:ring-accent-300/60">
                             </div>
 
                             <div>
                                 <label class="mb-1.5 block text-sm font-medium text-ink-700">Tecnico</label>
-                                <select name="technician_id" x-model="editing.technician_id" class="w-full rounded-xl border border-ink-200 bg-white px-3 py-2.5 text-sm text-ink-800 focus:border-brand-400 focus:outline-none focus:ring-4 focus:ring-brand-100">
+                                <select name="technician_id" x-model="editing.technician_id" class="w-full rounded-xl border border-ink-200 bg-white px-3 py-2.5 text-sm text-ink-800 focus:border-brand-600 focus:outline-none focus:ring-2 focus:ring-accent-300/60">
                                     <option value="">Da assegnare</option>
                                     @foreach ($assignableUsers as $assignable)
                                         <option value="{{ $assignable->id }}">{{ $assignable->name }}</option>
@@ -404,7 +404,7 @@
 
                             <div>
                                 <label class="mb-1.5 block text-sm font-medium text-ink-700">Priorità</label>
-                                <select name="priority" required x-model="editing.priority" class="w-full rounded-xl border border-ink-200 bg-white px-3 py-2.5 text-sm text-ink-800 focus:border-brand-400 focus:outline-none focus:ring-4 focus:ring-brand-100">
+                                <select name="priority" required x-model="editing.priority" class="w-full rounded-xl border border-ink-200 bg-white px-3 py-2.5 text-sm text-ink-800 focus:border-brand-600 focus:outline-none focus:ring-2 focus:ring-accent-300/60">
                                     <option value="low">Bassa</option>
                                     <option value="medium">Media</option>
                                     <option value="high">Alta</option>
@@ -414,7 +414,7 @@
 
                             <div class="md:col-span-2">
                                 <label class="mb-1.5 block text-sm font-medium text-ink-700">Descrizione</label>
-                                <textarea name="description" rows="3" maxlength="5000" x-model="editing.description" class="w-full rounded-xl border border-ink-200 px-3 py-2.5 text-sm text-ink-800 focus:border-brand-400 focus:outline-none focus:ring-4 focus:ring-brand-100"></textarea>
+                                <textarea name="description" rows="3" maxlength="5000" x-model="editing.description" class="w-full rounded-xl border border-ink-200 px-3 py-2.5 text-sm text-ink-800 focus:border-brand-600 focus:outline-none focus:ring-2 focus:ring-accent-300/60"></textarea>
                             </div>
                         </div>
                     </div>

@@ -40,7 +40,7 @@
             <label class="relative min-w-[16rem] flex-1">
                 <span class="sr-only">Cerca un IP assegnato</span>
                 <x-icon name="search" class="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-ink-400" />
-                <input type="search" name="q" value="{{ $search }}" placeholder="Cerca per IP, subnet, annunciata da, kit, cliente o servizio" class="w-full rounded-xl border border-ink-200 bg-white py-2.5 pl-9 pr-3 text-sm focus:border-brand-400 focus:outline-none focus:ring-4 focus:ring-brand-100">
+                <input type="search" name="q" value="{{ $search }}" placeholder="Cerca per IP, subnet, annunciata da, kit, cliente o servizio" class="w-full rounded-xl border border-ink-200 bg-white py-2.5 pl-9 pr-3 text-sm focus:border-brand-600 focus:outline-none focus:ring-2 focus:ring-accent-300/60">
             </label>
             <label class="flex items-center gap-2 text-sm text-ink-600"><input type="checkbox" name="storico" value="1" @checked($history) class="rounded border-ink-300"> Mostra storico rilasciati</label>
             <button class="rounded-xl bg-ink-800 px-4 py-2.5 text-sm font-semibold text-white">Cerca</button>

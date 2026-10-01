@@ -184,7 +184,7 @@
                         <input
                             type="text" name="name" required maxlength="255"
                             placeholder="Es. Mario Rossi"
-                            class="w-full rounded-xl border border-ink-200 px-3 py-2.5 text-sm text-ink-800 placeholder:text-ink-400 transition focus:border-brand-400 focus:outline-none focus:ring-4 focus:ring-brand-100"
+                            class="w-full rounded-xl border border-ink-200 px-3 py-2.5 text-sm text-ink-800 placeholder:text-ink-400 transition focus:border-brand-600 focus:outline-none focus:ring-2 focus:ring-accent-300/60"
                         />
                     </div>
                     <div>
@@ -192,7 +192,7 @@
                         <input
                             type="email" name="email" required maxlength="255"
                             placeholder="mario.rossi@esempio.it"
-                            class="w-full rounded-xl border border-ink-200 px-3 py-2.5 text-sm text-ink-800 placeholder:text-ink-400 transition focus:border-brand-400 focus:outline-none focus:ring-4 focus:ring-brand-100"
+                            class="w-full rounded-xl border border-ink-200 px-3 py-2.5 text-sm text-ink-800 placeholder:text-ink-400 transition focus:border-brand-600 focus:outline-none focus:ring-2 focus:ring-accent-300/60"
                         />
                     </div>
                 </div>

@@ -76,7 +76,7 @@
                     </a>
                 @endif
 
-                <a href="{{ route('clients.index') }}" class="inline-flex items-center gap-2 rounded-xl bg-brand-600 px-3 py-2 text-sm font-semibold text-white shadow-md shadow-brand-500/25 transition hover:bg-brand-500">
+                <a href="{{ route('clients.index') }}" class="inline-flex items-center gap-2 rounded-xl bg-brand-600 px-3 py-2 text-sm font-semibold text-white transition hover:bg-brand-500">
                     <x-icon name="users" class="h-4 w-4" />
                     Elenco clienti
                 </a>

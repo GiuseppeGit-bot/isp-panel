@@ -6,6 +6,7 @@ use App\Models\Customer;
 use App\Models\CustomerSite;
 use App\Models\User;
 use App\Models\WorkOrder;
+use App\Models\WorkOrderLog;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Spatie\Permission\Models\Role;
 use Tests\TestCase;
@@ -44,6 +45,19 @@ class DashboardTest extends TestCase
             ->assertSee('aria-label="Apri notifiche"', false)
             ->assertSee('aria-label="Apri menu utente"', false)
             ->assertSee('title="Dashboard"', false);
+    }
+
+    public function test_the_overview_lists_recent_work_order_activity_in_the_side_column(): void
+    {
+        $root = User::factory()->create(['role' => 'root', 'name' => 'Mario Rossi']);
+        $workOrder = WorkOrder::factory()->create(['title' => 'Installazione fibra']);
+        WorkOrderLog::create(['work_order_id' => $workOrder->id, 'user_id' => $root->id, 'action' => 'note_added']);
+
+        $this->actingAs($root)->get(route('dashboard'))
+            ->assertOk()
+            ->assertSee('Storico delle attività')
+            ->assertSee('Mario Rossi')
+            ->assertSee('Installazione fibra');
     }
 
     public function test_recent_provisioning_sites_only_lists_sites_actually_provisioning(): void

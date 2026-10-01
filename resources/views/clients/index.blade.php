@@ -30,7 +30,7 @@
             <a
                 data-tour="clients-new-button"
                 href="{{ route('clients.create') }}"
-                class="inline-flex items-center gap-2 self-start rounded-xl bg-gradient-to-br from-brand-500 to-brand-600 px-4 py-2.5 text-sm font-semibold text-white shadow-lg shadow-brand-500/30 transition hover:from-brand-400 hover:to-brand-500 active:scale-[0.98]"
+                class="inline-flex items-center gap-2 self-start rounded-xl bg-brand-600 px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-brand-700 active:scale-[0.98]"
             >
                 <x-icon name="plus" class="h-4 w-4" />
                 Nuovo cliente

@@ -26,7 +26,7 @@
             </div>
 
             <div class="flex items-center gap-3 border-t border-ink-100 pt-4">
-                <button class="inline-flex rounded-xl bg-gradient-to-br from-brand-500 to-brand-600 px-5 py-2.5 text-sm font-semibold text-white shadow-lg shadow-brand-500/30">Assegna</button>
+                <button class="inline-flex rounded-xl bg-brand-600 px-5 py-2.5 text-sm font-semibold text-white">Assegna</button>
                 <a href="{{ route('ip-inventory.index') }}" class="rounded-xl px-4 py-2.5 text-sm font-medium text-ink-600 hover:bg-ink-50">Annulla</a>
             </div>
         </form>

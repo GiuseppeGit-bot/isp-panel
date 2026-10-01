@@ -3,8 +3,8 @@
 @section('title', $workOrder->code.' · '.$workOrder->title)
 
 @php
-    $control = 'w-full rounded-xl border border-ink-200 bg-white px-3 py-2.5 text-sm text-ink-800 focus:border-brand-400 focus:outline-none focus:ring-4 focus:ring-brand-100';
-    $button = 'inline-flex rounded-xl bg-gradient-to-br from-brand-500 to-brand-600 px-4 py-2.5 text-sm font-semibold text-white shadow-lg shadow-brand-500/30';
+    $control = 'w-full rounded-xl border border-ink-200 bg-white px-3 py-2.5 text-sm text-ink-800 focus:border-brand-600 focus:outline-none focus:ring-2 focus:ring-accent-300/60';
+    $button = 'inline-flex rounded-xl bg-brand-600 px-4 py-2.5 text-sm font-semibold text-white';
     $hours = intdiv($workedSeconds, 3600);
     $minutes = intdiv($workedSeconds % 3600, 60);
 @endphp

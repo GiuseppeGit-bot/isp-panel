@@ -39,7 +39,7 @@
                             name="month"
                             value="{{ old('month', $defaultMonth) }}"
                             required
-                            class="rounded-xl border border-ink-200 px-3 py-2 text-sm text-ink-800 focus:border-brand-400 focus:outline-none focus:ring-4 focus:ring-brand-100"
+                            class="rounded-xl border border-ink-200 px-3 py-2 text-sm text-ink-800 focus:border-brand-600 focus:outline-none focus:ring-2 focus:ring-accent-300/60"
                         />
                         @error('month')
                             <p class="mt-1 text-xs text-critical-700">{{ $message }}</p>
@@ -65,7 +65,7 @@
                             <p class="mt-1 text-xs text-critical-700">{{ $message }}</p>
                         @enderror
                     </div>
-                    <button type="submit" class="rounded-xl bg-brand-600 px-4 py-2 text-sm font-semibold text-white shadow-md shadow-brand-500/25 transition hover:bg-brand-500">
+                    <button type="submit" class="rounded-xl bg-brand-600 px-4 py-2 text-sm font-semibold text-white transition hover:bg-brand-500">
                         Rigenera
                     </button>
                 </form>
