@@ -33,6 +33,27 @@ class ClientsControllerTest extends TestCase
             ->assertSee('Connettività WiFire attiva');
     }
 
+    public function test_client_list_keeps_the_sites_row_inside_the_same_alpine_scope_as_the_toggle_button(): void
+    {
+        $admin = User::factory()->create(['role' => 'root']);
+        $customer = Customer::factory()->create();
+        CustomerSite::factory()->create(['customer_id' => $customer->id, 'name' => 'Filiale test']);
+
+        // L'x-data con "open: false" deve avvolgere sia la riga con la freccia
+        // sia la riga delle sedi (x-show="open"): se resta sulla sola prima
+        // riga, la seconda non vede "open" e le sedi risultano sempre aperte.
+        $html = $this->actingAs($admin)->get(route('clients.index'))->assertOk()->getContent();
+
+        $scopeStart = strpos($html, '<tbody x-data="{ open: false }"');
+        $this->assertNotFalse($scopeStart);
+        $scopeEnd = strpos($html, '</tbody>', $scopeStart);
+        $scope = substr($html, $scopeStart, $scopeEnd - $scopeStart);
+
+        $this->assertStringContainsString('@click="open = !open"', $scope);
+        $this->assertStringContainsString('x-show="open"', $scope);
+        $this->assertStringContainsString('Filiale test', $scope);
+    }
+
     public function test_client_list_searches_customer_fields(): void
     {
         $admin = User::factory()->create(['role' => 'root']);

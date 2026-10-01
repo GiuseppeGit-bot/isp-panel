@@ -69,14 +69,14 @@
                         <th class="px-4 py-3 text-right">Azioni</th>
                     </tr>
                 </thead>
-                <tbody class="divide-y divide-ink-100">
                     @forelse ($customers as $customer)
                         @php
                             $primarySite = $customer->listPrimarySite();
                             $activeService = $customer->listActiveService();
                             $sync = $customer->daneaSyncSummary();
                         @endphp
-                        <tr x-data="{ open: false }" class="align-top hover:bg-brand-50/70">
+                        <tbody x-data="{ open: false }" class="border-b border-ink-100">
+                        <tr class="align-top hover:bg-brand-50/70">
                             <td class="px-4 py-3.5 font-semibold text-ink-900">{{ $customer->danea_code ?? '-' }}</td>
 
                             <td class="px-4 py-3.5">
@@ -166,7 +166,9 @@
                                 </td>
                             </tr>
                         @endif
+                        </tbody>
                     @empty
+                        <tbody>
                         <tr>
                             <td colspan="7" class="px-4 py-10 text-center text-sm text-ink-400">
                                 @if ($search !== '')
@@ -176,8 +178,8 @@
                                 @endif
                             </td>
                         </tr>
+                        </tbody>
                     @endforelse
-                </tbody>
             </table>
         </div>
 
