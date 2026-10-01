@@ -44,6 +44,14 @@
     --color-accent-300: #74ddff;
     --color-violet-500: #9373c5;
 
+    /* Gravita' dei problemi nella NOC, stessa scala cromatica dei trigger Zabbix */
+    --color-sev-critical: #e45959;
+    --color-sev-high: #e97659;
+    --color-sev-warning: #ffa059;
+    --color-sev-info: #7499ff;
+    --color-sev-ok: #59db8f;
+    --color-sev-unknown: #97aab3;
+
     /* Forme: angoli quasi squadrati e ombre appena accennate, card piatte con bordo.
        Ridefinire i token qui cambia ogni rounded-* / shadow-* gia' usato nelle viste. */
     --radius-xs: 0.125rem;
