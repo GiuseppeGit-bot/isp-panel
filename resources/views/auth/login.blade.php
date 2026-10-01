@@ -27,21 +27,28 @@
         <!-- Remember Me -->
         <div class="block mt-4">
             <label for="remember_me" class="inline-flex items-center">
-                <input id="remember_me" type="checkbox" class="rounded border-ink-200 text-brand-600 shadow-sm focus:ring-brand-400" name="remember">
-                <span class="ms-2 text-sm text-ink-500">{{ __('Remember me') }}</span>
+                <input id="remember_me" type="checkbox" class="rounded border-ink-300 text-brand-600 focus:ring-accent-300" name="remember">
+                <span class="ms-2 text-sm text-ink-600">{{ __('Remember me') }}</span>
             </label>
         </div>
 
-        <div class="flex items-center justify-end mt-4">
+        <div class="mt-5 flex flex-col gap-3">
+            <x-primary-button class="w-full">
+                {{ __('Log in') }}
+            </x-primary-button>
+
             @if (Route::has('password.request'))
-                <a class="underline text-sm text-ink-500 hover:text-ink-900 rounded-md focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-brand-400" href="{{ route('password.request') }}">
+                <a class="block truncate text-center text-sm text-brand-600 hover:underline focus:outline-none focus:ring-2 focus:ring-accent-300" href="{{ route('password.request') }}">
                     {{ __('Forgot your password?') }}
                 </a>
             @endif
-
-            <x-primary-button class="ms-3">
-                {{ __('Log in') }}
-            </x-primary-button>
         </div>
     </form>
+
+    @if (Route::has('password.request'))
+        <x-slot name="footer">
+            <p>Se hai già contattato il nostro supporto sei già registrato con il tuo indirizzo email.<br>
+            Puoi richiedere la password <a href="{{ route('password.request') }}">qui</a>.</p>
+        </x-slot>
+    @endif
 </x-guest-layout>
