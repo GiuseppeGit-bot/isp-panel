@@ -5,7 +5,7 @@
 @section('content')
     <div class="mb-5">
         <a href="{{ route('clients.show', $customer) }}" class="text-sm font-medium text-brand-600 hover:underline">← Torna a {{ $customer->name }}</a>
-        <h1 class="mt-2 text-2xl font-semibold text-ink-900">Interni telefonici → dipendente: {{ $site->name }}</h1>
+        <h1 class="mt-2 text-xl font-semibold text-ink-800">Interni telefonici → dipendente: {{ $site->name }}</h1>
         <p class="mt-1 text-sm text-ink-500">
             A sinistra gli interni letti in questo momento dal centralino (con l'IP del telefono registrato, utile
             per riconoscere la postazione). Collega ognuno a un dipendente - si può sempre modificare dopo.
@@ -22,10 +22,10 @@
         <form method="POST" action="{{ route('clients.sites.ucm-extensions.update', [$customer, $site]) }}">
             @csrf
 
-            <div class="overflow-hidden rounded-2xl border border-ink-100 bg-white shadow-sm shadow-ink-900/5">
+            <div class="overflow-hidden border border-ink-200 bg-white">
                 <div class="overflow-x-auto">
                     <table class="w-full text-left text-sm">
-                        <thead class="bg-ink-50 text-xs font-semibold uppercase tracking-wide text-ink-500">
+                        <thead class="bg-ink-100 text-xs font-semibold uppercase tracking-wide text-ink-600">
                             <tr>
                                 <th class="px-4 py-3">Interno</th>
                                 <th class="px-4 py-3">Nome sul centralino</th>

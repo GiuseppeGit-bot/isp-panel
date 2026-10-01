@@ -76,7 +76,7 @@
         };
     @endphp
 
-    <div class="mb-6 rounded-2xl border border-ink-100 bg-white p-6 shadow-sm shadow-ink-900/5">
+    <div class="mb-6 rounded-2xl border border-ink-200 bg-white p-6 shadow-sm shadow-ink-900/5">
         <div class="flex flex-wrap items-start justify-between gap-4">
             <div>
                 <p class="text-xs font-semibold uppercase tracking-wide text-brand-600">{{ $customer->name }}</p>
@@ -166,7 +166,7 @@
         </div>
     </div>
 
-    <div class="mb-6 overflow-hidden rounded-2xl border border-ink-100 bg-white shadow-sm shadow-ink-900/5">
+    <div class="mb-6 overflow-hidden border border-ink-200 bg-white">
         <div class="border-b border-ink-100 px-5 py-4">
             <h3 class="text-sm font-semibold text-ink-900">Report PC</h3>
             <p class="text-xs text-ink-500">Utente abituale, hostname tecnico e controlli principali raccolti da Zabbix.</p>
@@ -174,8 +174,8 @@
 
         <div class="overflow-x-auto">
             <table class="w-full min-w-[900px] text-left text-sm">
-                <thead>
-                    <tr class="border-b border-ink-100 bg-ink-50/70 text-xs font-semibold uppercase tracking-wide text-ink-500">
+                <thead class="border-b border-ink-200 bg-ink-100 text-xs font-semibold uppercase tracking-wide text-ink-600">
+                    <tr class="border-b border-ink-200 bg-ink-100 text-xs font-semibold uppercase tracking-wide text-ink-600">
                         <th class="px-5 py-3">Nome PC</th>
                         <th class="px-5 py-3">Punteggio</th>
                         <th class="px-5 py-3">Aggiornamenti</th>
@@ -207,7 +207,7 @@
 
             <div class="overflow-x-auto">
                 <table class="w-full min-w-[900px] text-left text-sm">
-                    <thead>
+                    <thead class="border-b border-ink-200 bg-ink-100 text-xs font-semibold uppercase tracking-wide text-ink-600">
                         <tr class="border-b border-warning-100 bg-warning-50 text-xs font-semibold uppercase tracking-wide text-warning-800">
                             <th class="px-5 py-3">Nome PC</th>
                             <th class="px-5 py-3">Punteggio</th>

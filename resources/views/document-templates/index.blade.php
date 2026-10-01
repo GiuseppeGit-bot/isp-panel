@@ -10,7 +10,7 @@
     <div class="mt-6 grid gap-6 lg:grid-cols-3">
         <div class="space-y-4 lg:col-span-2">
             @foreach ($templates as $template)
-                <form method="POST" action="{{ route('document-templates.update', $template) }}" class="rounded-2xl border border-ink-100 bg-white p-5 shadow-sm">
+                <form method="POST" action="{{ route('document-templates.update', $template) }}" class="rounded-2xl border border-ink-200 bg-white p-5 shadow-sm">
                     @csrf @method('PUT')
                     <div class="grid gap-3 md:grid-cols-3">
                         <input name="name" value="{{ $template->name }}" class="rounded-xl border border-ink-200 p-2.5">
@@ -36,7 +36,7 @@
                 <button class="mt-3 rounded-lg bg-ink-800 px-3 py-2 text-sm text-white">Crea</button>
             </form>
         </div>
-        <aside class="rounded-2xl border border-ink-100 bg-white p-5 shadow-sm">
+        <aside class="rounded-2xl border border-ink-200 bg-white p-5 shadow-sm">
             <div class="flex items-center justify-between">
                 <h3 class="font-semibold text-ink-900">Placeholder disponibili</h3>
                 <a href="{{ route('settings.document-placeholders.index') }}" class="text-xs text-brand-600">Gestisci</a>

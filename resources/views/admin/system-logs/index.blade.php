@@ -34,7 +34,7 @@
             </p>
         </div>
 
-        <div class="rounded-2xl bg-white p-4 text-sm shadow-sm ring-1 ring-black/5">
+        <div class="rounded-2xl bg-white p-4 text-sm border border-ink-200">
             <p class="text-xs font-medium uppercase tracking-wide text-ink-400">Dimensione file</p>
             <p class="mt-1 font-semibold text-ink-900">{{ $formatSize($fileSizeBytes) }}</p>
             @if ($truncated)
@@ -43,7 +43,7 @@
         </div>
     </div>
 
-    <form method="GET" class="flex flex-wrap items-end gap-3 rounded-2xl bg-white p-4 shadow-sm ring-1 ring-black/5">
+    <form method="GET" class="flex flex-wrap items-end gap-3 rounded-2xl bg-white p-4 border border-ink-200">
         <label class="flex min-w-[220px] flex-col gap-1 text-sm text-ink-700">
             File log
             <select name="log" class="rounded-xl border border-ink-200 px-3 py-2 text-sm">
@@ -81,7 +81,7 @@
         @endif
     </form>
 
-    <div class="overflow-x-auto rounded-2xl border border-ink-100 bg-white shadow-sm shadow-ink-900/5">
+    <div class="overflow-x-auto rounded-2xl border border-ink-200 bg-white shadow-sm shadow-ink-900/5">
         @if ($entries->isEmpty())
             <p class="px-5 py-8 text-center text-sm text-ink-500">
                 Nessuna riga di log trovata{{ $level || $search !== '' ? ' con questi filtri' : '' }}.

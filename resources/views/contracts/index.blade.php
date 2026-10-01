@@ -10,7 +10,7 @@
     @if ($errors->any())<div class="mt-4 rounded-xl border border-danger-200 bg-danger-50 p-3 text-sm text-danger-800">{{ $errors->first() }}</div>@endif
 
     @can('documents.create')
-        <form method="POST" action="{{ route('contracts.store', [$customer, $site, $assignment]) }}" class="mt-6 grid gap-3 rounded-2xl border border-ink-100 bg-white p-5 shadow-sm md:grid-cols-3">
+        <form method="POST" action="{{ route('contracts.store', [$customer, $site, $assignment]) }}" class="mt-6 grid gap-3 rounded-2xl border border-ink-200 bg-white p-5 shadow-sm md:grid-cols-3">
             @csrf
             <select name="document_template_id" required class="rounded-xl border border-ink-200 p-2.5"><option value="">Template</option>@foreach($templates as $template)<option value="{{ $template->id }}">{{ $template->name }}</option>@endforeach</select>
             <select name="work_order_id" class="rounded-xl border border-ink-200 p-2.5"><option value="">Nessun ordine di lavoro</option>@foreach($workOrders as $workOrder)<option value="{{ $workOrder->id }}">#{{ $workOrder->id }} {{ $workOrder->title }}</option>@endforeach</select>
@@ -20,7 +20,7 @@
     @endcan
 
     @foreach ($documents as $document)
-        <div class="mt-6 rounded-2xl border border-ink-100 bg-white p-5 shadow-sm">
+        <div class="mt-6 rounded-2xl border border-ink-200 bg-white p-5 shadow-sm">
             <div class="flex items-center justify-between">
                 <div>
                     <h3 class="font-semibold text-ink-900">{{ $document->title }}@if ($document->archived_at) <span class="wf-badge bg-ink-100 text-ink-500">Archiviato il {{ $document->archived_at->format('d/m/Y') }}</span>@endif</h3>
@@ -33,7 +33,7 @@
                 @endcan
             </div>
             <table class="mt-4 w-full text-left text-sm">
-                <thead class="text-ink-500"><tr><th>Versione</th><th>Stato</th><th>Generata</th><th>Operatore</th><th>Ordine</th><th></th></tr></thead>
+                <thead class="text-ink-600"><tr><th>Versione</th><th>Stato</th><th>Generata</th><th>Operatore</th><th>Ordine</th><th></th></tr></thead>
                 <tbody>
                 @foreach ($document->versions as $version)
                     <tr class="border-t border-ink-100">

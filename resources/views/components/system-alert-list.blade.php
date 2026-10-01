@@ -1,13 +1,13 @@
 @props(['alerts'])
 
-<section class="mt-6 overflow-hidden rounded-2xl border border-ink-100 bg-white shadow-sm shadow-ink-900/5">
+<section class="mt-6 overflow-hidden border border-ink-200 bg-white">
     <div class="border-b border-ink-100 px-5 py-4">
-        <h2 class="text-sm font-semibold text-ink-900">Alert clienti da gestire</h2>
+        <h2 class="text-xs font-semibold uppercase tracking-wide text-ink-700">Alert clienti da gestire</h2>
         <p class="text-xs text-ink-500">Avvisi medi e critici ancora aperti. L'attività operativa viene creata solo dopo conferma.</p>
     </div>
     <div class="divide-y divide-ink-100">
         @forelse ($alerts as $alert)
-            <a href="{{ route('clients.show', $alert->customer_id) }}" class="flex flex-wrap items-center gap-3 px-5 py-4 transition hover:bg-ink-50/60">
+            <a href="{{ route('clients.show', $alert->customer_id) }}" class="flex flex-wrap items-center gap-3 px-5 py-4 transition hover:bg-brand-50/70">
                 <span class="wf-badge {{ $alert->severity === 'critical' ? 'bg-critical-50 text-critical-700' : 'bg-warning-50 text-warning-700' }}">
                     {{ $alert->severity === 'critical' ? 'Critico' : 'Medio' }}
                 </span>

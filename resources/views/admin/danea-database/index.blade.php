@@ -44,7 +44,7 @@
             </p>
         </div>
 
-        <div class="flex flex-col gap-3 rounded-2xl bg-white p-4 shadow-sm ring-1 ring-black/5 sm:min-w-[360px] sm:flex-row sm:items-center sm:justify-between">
+        <div class="flex flex-col gap-3 rounded-2xl bg-white p-4 border border-ink-200 sm:min-w-[360px] sm:flex-row sm:items-center sm:justify-between">
             <div>
                 <p class="text-xs font-medium uppercase tracking-wide text-ink-400">Ultimo aggiornamento</p>
                 <p class="mt-1 font-semibold text-ink-900" data-last-danea-sync>
@@ -72,32 +72,32 @@
     </div>
 
     <div class="grid gap-4 sm:grid-cols-2 xl:grid-cols-5">
-        <div class="rounded-2xl bg-white p-5 shadow-sm ring-1 ring-black/5">
+        <div class="rounded-2xl bg-white p-5 border border-ink-200">
             <p class="text-sm font-medium text-ink-500">Profili importati</p>
             <p class="mt-2 text-2xl font-bold text-ink-900">{{ $profileCount }}</p>
         </div>
-        <div class="rounded-2xl bg-white p-5 shadow-sm ring-1 ring-black/5">
+        <div class="rounded-2xl bg-white p-5 border border-ink-200">
             <p class="text-sm font-medium text-ink-500">Connettività WiFire</p>
             <p class="mt-2 flex items-center gap-2 text-2xl font-bold text-ink-900">
                 <span class="h-2.5 w-2.5 rounded-full bg-success-500 shadow-[0_0_0_4px_rgb(16_185_129_/_0.14)]"></span>
                 {{ $connectivityCount }}
             </p>
         </div>
-        <div class="rounded-2xl bg-white p-5 shadow-sm ring-1 ring-black/5">
+        <div class="rounded-2xl bg-white p-5 border border-ink-200">
             <p class="text-sm font-medium text-ink-500">Sedi importate</p>
             <p class="mt-2 text-2xl font-bold text-ink-900">{{ $siteCount }}</p>
         </div>
-        <div class="rounded-2xl bg-white p-5 shadow-sm ring-1 ring-black/5">
+        <div class="rounded-2xl bg-white p-5 border border-ink-200">
             <p class="text-sm font-medium text-ink-500">Contatti importati</p>
             <p class="mt-2 text-2xl font-bold text-ink-900">{{ $contactCount }}</p>
         </div>
-        <div class="rounded-2xl bg-white p-5 shadow-sm ring-1 ring-black/5">
+        <div class="rounded-2xl bg-white p-5 border border-ink-200">
             <p class="text-sm font-medium text-ink-500">Esclusi nell’ultimo ciclo</p>
             <p class="mt-2 text-2xl font-bold text-ink-900">{{ $lastSync?->excluded_count ?? 0 }}</p>
         </div>
     </div>
 
-    <div class="rounded-2xl bg-white shadow-sm ring-1 ring-black/5">
+    <div class="rounded-2xl bg-white border border-ink-200">
         <div class="flex flex-col gap-3 border-b border-ink-100 p-4 md:flex-row md:items-center md:justify-between">
             <div>
                 <h2 class="font-semibold text-ink-900">Anagrafica completa importata</h2>
@@ -117,7 +117,7 @@
 
         <div class="overflow-x-auto">
             <table class="w-full min-w-[980px] text-left text-sm">
-                <thead class="border-b border-ink-100 bg-ink-50/70 text-xs font-semibold uppercase tracking-wide text-ink-500">
+                <thead class="border-b border-ink-200 bg-ink-100 text-xs font-semibold uppercase tracking-wide text-ink-600">
                     <tr>
                         <th class="px-4 py-3">Codice Danea</th>
                         <th class="px-4 py-3">Cliente</th>
@@ -130,7 +130,7 @@
                 </thead>
                 @forelse ($profiles as $profile)
                     <tbody x-data="{ open: false }" class="border-b border-ink-100 last:border-b-0">
-                        <tr class="align-top hover:bg-ink-50/60">
+                        <tr class="align-top hover:bg-brand-50/70">
                             <td class="px-4 py-3.5 font-mono text-xs font-semibold text-ink-700">{{ $profile->danea_code }}</td>
                             <td class="px-4 py-3.5">
                                 <div class="flex items-center gap-2">

@@ -62,12 +62,12 @@
         data-tour="assets-table"
         x-data="{ ready: false }"
         x-init="$nextTick(() => ready = true)"
-        class="overflow-hidden rounded-2xl border border-ink-100 bg-white/70 shadow-sm shadow-ink-900/5 backdrop-blur-sm"
+        class="overflow-hidden rounded-2xl border border-ink-200 bg-white/70 shadow-sm shadow-ink-900/5 backdrop-blur-sm"
     >
         <div class="overflow-x-auto">
             <table class="w-full min-w-[760px] text-left text-sm">
-                <thead>
-                    <tr class="border-b border-ink-100 bg-ink-50/60 text-xs font-semibold uppercase tracking-wide text-ink-500">
+                <thead class="border-b border-ink-200 bg-ink-100 text-xs font-semibold uppercase tracking-wide text-ink-600">
+                    <tr class="border-b border-ink-200 bg-ink-100 text-xs font-semibold uppercase tracking-wide text-ink-600">
                         <th class="px-4 py-3">Apparato</th>
                         <th class="px-4 py-3">Categoria</th>
                         <th class="px-4 py-3">Seriale</th>
@@ -85,7 +85,7 @@
                             x-transition:enter-start="opacity-0 -translate-y-1"
                             x-transition:enter-end="opacity-100 translate-y-0"
                             style="transition-delay: {{ $i * 30 }}ms"
-                            class="hover:bg-ink-50/60"
+                            class="hover:bg-brand-50/70"
                         >
                             <td class="px-4 py-3.5">
                                 <div class="flex items-center gap-3">

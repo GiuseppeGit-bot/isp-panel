@@ -52,7 +52,7 @@
             @forelse ($recentProvisioningSites as $site)
                 <a
                     href="{{ route('clients.show', $site->customer_id) }}"
-                    class="flex items-center gap-4 px-5 py-4 transition hover:bg-ink-50/60"
+                    class="flex items-center gap-4 px-5 py-4 transition hover:bg-brand-50/70"
                 >
                     <div class="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-brand-50 text-brand-600">
                         <x-icon name="map-pin" class="h-5 w-5" />

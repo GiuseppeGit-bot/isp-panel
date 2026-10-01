@@ -8,7 +8,7 @@
     <p class="text-sm text-ink-500">Per file già pronti (schema funzionale, ordine di acquisto scansionato, ...). Il cliente è facoltativo: puoi associarlo più tardi da "Documenti non associati".</p>
     @if ($errors->any())<div class="mt-4 rounded-xl border border-danger-200 bg-danger-50 p-3 text-sm text-danger-800">{{ $errors->first() }}</div>@endif
 
-    <form method="POST" action="{{ route('documents.upload.store') }}" enctype="multipart/form-data" class="mt-6 grid gap-3 rounded-2xl border border-ink-100 bg-white p-5 shadow-sm md:grid-cols-2">
+    <form method="POST" action="{{ route('documents.upload.store') }}" enctype="multipart/form-data" class="mt-6 grid gap-3 rounded-2xl border border-ink-200 bg-white p-5 shadow-sm md:grid-cols-2">
         @csrf
         <input name="title" required placeholder="Titolo del documento" value="{{ old('title') }}" class="rounded-xl border border-ink-200 p-2.5 md:col-span-2">
         <select name="type" required class="rounded-xl border border-ink-200 p-2.5">

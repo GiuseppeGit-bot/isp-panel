@@ -15,7 +15,7 @@
         <div class="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
             <div>
                 <p class="text-xs font-semibold uppercase tracking-[0.16em] text-brand-600">Impostazioni clienti</p>
-                <h1 class="mt-1 text-2xl font-semibold tracking-tight text-ink-900">Posizioni sedi</h1>
+                <h1 class="mt-1 text-xl font-semibold text-ink-800">Posizioni sedi</h1>
                 <p class="mt-1 text-sm text-ink-500">Correggi le coordinate oppure ricavale automaticamente dall'indirizzo.</p>
             </div>
             <a href="{{ route('map') }}" class="inline-flex items-center justify-center gap-2 rounded-xl bg-brand-600 px-3 py-2 text-sm font-semibold text-white transition hover:bg-brand-500">
@@ -77,7 +77,7 @@
 
             <div class="hidden overflow-x-auto lg:block">
                 <table class="min-w-full text-sm">
-                    <thead class="bg-ink-50 text-xs uppercase tracking-wide text-ink-500">
+                    <thead class="bg-ink-100 text-xs uppercase tracking-wide text-ink-600">
                         <tr>
                             <th class="px-5 py-3 text-left font-semibold">Cliente e sede</th>
                             <th class="px-5 py-3 text-left font-semibold">Indirizzo</th>

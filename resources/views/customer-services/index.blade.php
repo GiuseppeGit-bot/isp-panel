@@ -12,7 +12,7 @@
     @endif
     <div class="mt-6 grid gap-6 lg:grid-cols-2">
         @can('services.manage')
-            <form method="POST" action="{{ route('customer-services.store', [$customer, $site]) }}" class="rounded-2xl border border-ink-100 bg-white p-5 shadow-sm">
+            <form method="POST" action="{{ route('customer-services.store', [$customer, $site]) }}" class="rounded-2xl border border-ink-200 bg-white p-5 shadow-sm">
                 @csrf
                 <h3 class="font-semibold text-ink-900">Nuovo servizio</h3>
                 <div class="mt-4 grid gap-3">
@@ -27,7 +27,7 @@
                     <button class="rounded-xl bg-brand-600 px-4 py-2.5 font-semibold text-white">Crea servizio</button>
                 </div>
             </form>
-            <form method="POST" action="{{ route('customer-services.plans.store', [$customer, $site]) }}" class="rounded-2xl border border-ink-100 bg-white p-5 shadow-sm">
+            <form method="POST" action="{{ route('customer-services.plans.store', [$customer, $site]) }}" class="rounded-2xl border border-ink-200 bg-white p-5 shadow-sm">
                 @csrf
                 <h3 class="font-semibold text-ink-900">Nuovo piano tariffario</h3>
                 <div class="mt-4 grid gap-3"><input name="name" required placeholder="Nome piano" class="rounded-xl border border-ink-200 p-2.5"><select name="service_type" class="rounded-xl border border-ink-200 p-2.5">@foreach(['FTTH','FWA','STATIC_IP','VOIP','BACKUP_4G','HOSTING'] as $type)<option>{{ $type }}</option>@endforeach</select><input name="bandwidth_down_mbps" type="number" placeholder="Download Mbps" class="rounded-xl border border-ink-200 p-2.5"><input name="bandwidth_up_mbps" type="number" placeholder="Upload Mbps" class="rounded-xl border border-ink-200 p-2.5"><input name="monthly_price" type="number" step="0.01" placeholder="Canone mensile" class="rounded-xl border border-ink-200 p-2.5"><button class="rounded-xl border border-brand-300 px-4 py-2.5 font-semibold text-brand-700">Salva piano</button></div>
@@ -36,7 +36,7 @@
     </div>
     <div class="mt-6 space-y-4">
         @forelse ($site->assignments as $assignment)
-            <div class="rounded-2xl border border-ink-100 bg-white p-5 shadow-sm">
+            <div class="rounded-2xl border border-ink-200 bg-white p-5 shadow-sm">
                 <div class="flex flex-wrap items-center justify-between gap-3">
                     <div>
                         <h3 class="font-semibold text-ink-900">{{ $assignment->label ?? $assignment->service_type }}</h3>

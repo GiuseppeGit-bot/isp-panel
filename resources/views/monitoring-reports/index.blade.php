@@ -8,7 +8,7 @@
         Torna a {{ $customer->name }}
     </a>
 
-    <div class="mb-6 rounded-2xl border border-ink-100 bg-white p-6 shadow-sm shadow-ink-900/5">
+    <div class="mb-6 rounded-2xl border border-ink-200 bg-white p-6 shadow-sm shadow-ink-900/5">
         <div class="flex flex-wrap items-start justify-between gap-5">
             <div>
                 <p class="text-xs font-semibold uppercase tracking-wide text-brand-600">Monitoraggio clienti</p>
@@ -73,7 +73,7 @@
         </div>
     </div>
 
-    <div class="overflow-hidden rounded-2xl border border-ink-100 bg-white shadow-sm shadow-ink-900/5">
+    <div class="overflow-hidden border border-ink-200 bg-white">
         <div class="border-b border-ink-100 px-5 py-4">
             <h3 class="text-sm font-semibold text-ink-900">Report disponibili</h3>
             <p class="text-xs text-ink-500">Storico mensile del nuovo sistema Zabbix.</p>
@@ -81,8 +81,8 @@
 
         <div class="overflow-x-auto">
             <table class="w-full min-w-[720px] text-left text-sm">
-                <thead>
-                    <tr class="border-b border-ink-100 bg-ink-50/70 text-xs font-semibold uppercase tracking-wide text-ink-500">
+                <thead class="border-b border-ink-200 bg-ink-100 text-xs font-semibold uppercase tracking-wide text-ink-600">
+                    <tr class="border-b border-ink-200 bg-ink-100 text-xs font-semibold uppercase tracking-wide text-ink-600">
                         <th class="px-5 py-3">Periodo</th>
                         <th class="px-5 py-3">Stato</th>
                         <th class="px-5 py-3">PC</th>
@@ -92,7 +92,7 @@
                 </thead>
                 <tbody class="divide-y divide-ink-100">
                     @forelse ($reports as $report)
-                        <tr class="hover:bg-ink-50/60">
+                        <tr class="hover:bg-brand-50/70">
                             <td class="px-5 py-3.5 font-medium text-ink-800">
                                 {{ $report->period_start->format('m/Y') }}
                             </td>

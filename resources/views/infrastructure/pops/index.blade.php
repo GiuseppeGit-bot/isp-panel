@@ -6,7 +6,7 @@
     <x-infra.page title="POP" subtitle="Sedi fisiche della rete: indirizzo, coordinate e apparati installati." :create-route="route('infrastructure.pops.create')" create-label="Nuovo POP">
         <x-infra.table :headers="['Nome', 'Indirizzo', 'Rack', 'Nodi', 'BRAS', 'Stato', 'Azioni']">
             @forelse ($pops as $pop)
-                <tr class="hover:bg-ink-50/60">
+                <tr class="hover:bg-brand-50/70">
                     <td class="px-4 py-3"><p class="font-medium text-ink-900">{{ $pop->name }}</p><p class="font-mono text-xs text-ink-400">{{ $pop->slug }}</p></td>
                     <td class="px-4 py-3 text-ink-600">{{ collect([$pop->address, $pop->city, $pop->province])->filter()->implode(', ') ?: '-' }}
                         @if ($pop->latitude !== null)<p class="text-xs text-ink-400">{{ number_format((float) $pop->latitude, 5) }}, {{ number_format((float) $pop->longitude, 5) }}</p>@endif</td>

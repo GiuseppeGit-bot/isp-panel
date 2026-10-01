@@ -6,7 +6,7 @@
     <div class="mx-auto max-w-4xl space-y-5">
         <div>
             <a href="{{ $item->is_root ? route('customer-folders.index', $customer) : route('customer-folders.show', [$customer, $item]) }}" class="text-sm font-medium text-ink-500 hover:text-brand-600">← Torna alle cartelle</a>
-            <h1 class="mt-2 text-2xl font-semibold text-ink-900">Accessi: {{ $item->name }}</h1>
+            <h1 class="mt-2 text-xl font-semibold text-ink-800">Accessi: {{ $item->name }}</h1>
             <p class="mt-1 text-sm text-ink-500">Il permesso impostato qui prevale su quello ereditato dalla cartella superiore. “Blocca” nega esplicitamente l’accesso.</p>
         </div>
 
@@ -14,7 +14,7 @@
             <div class="rounded-xl border border-critical-200 bg-critical-50 px-4 py-3 text-sm text-critical-700">{{ $errors->first() }}</div>
         @endif
 
-        <form method="POST" action="{{ route('customer-folders.permissions.update', [$customer, $item]) }}" class="overflow-hidden rounded-2xl border border-ink-100 bg-white shadow-sm">
+        <form method="POST" action="{{ route('customer-folders.permissions.update', [$customer, $item]) }}" class="overflow-hidden border border-ink-200 bg-white">
             @csrf @method('PUT')
             @php($grantIndex = 0)
 

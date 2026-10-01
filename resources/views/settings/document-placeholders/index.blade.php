@@ -18,7 +18,7 @@
                 <h3 class="text-sm font-semibold uppercase tracking-wide text-ink-500">{{ $category }}</h3>
                 <div class="mt-3 space-y-3">
                     @foreach ($items as $placeholder)
-                        <form method="POST" action="{{ route('settings.document-placeholders.update', $placeholder) }}" class="rounded-2xl border border-ink-100 bg-white p-4 shadow-sm">
+                        <form method="POST" action="{{ route('settings.document-placeholders.update', $placeholder) }}" class="rounded-2xl border border-ink-200 bg-white p-4 shadow-sm">
                             @csrf @method('PUT')
                             <div class="grid gap-3 md:grid-cols-4">
                                 <input name="key" value="{{ $placeholder->key }}" placeholder="chiave (es. quote.total)" class="rounded-xl border border-ink-200 p-2.5 font-mono text-xs">

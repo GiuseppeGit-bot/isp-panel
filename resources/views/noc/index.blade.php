@@ -12,7 +12,7 @@
     <div class="mb-6"><h2 class="text-xl font-semibold tracking-tight text-ink-900">Network Operations Center</h2><p class="mt-1 text-sm text-ink-500">Allarmi, ticket e risorse IP in un colpo d'occhio · si aggiorna ogni minuto.</p></div>
 
     <div class="grid gap-4 md:grid-cols-3">
-        <section class="rounded-2xl border border-ink-100 bg-white p-5 shadow-sm">
+        <section class="rounded-2xl border border-ink-200 bg-white p-5 shadow-sm">
             <h3 class="font-semibold text-ink-900">Allarmi</h3>
             <div class="mt-3 flex gap-6 text-center">
                 <div><p class="text-3xl font-semibold text-critical-600">{{ $alerts['critical'] }}</p><p class="text-xs text-ink-500">critici</p></div>
@@ -26,7 +26,7 @@
             <ul class="mt-4 space-y-1 text-sm">@forelse ($alerts['recent'] as $alert)<li class="truncate"><span class="font-medium">{{ $alert->customer?->name ?? 'Sistema' }}</span> · {{ $alert->title }}</li>@empty<li class="text-ink-500">Nessun allarme aperto.</li>@endforelse</ul>
         </section>
 
-        <section class="rounded-2xl border border-ink-100 bg-white p-5 shadow-sm">
+        <section class="rounded-2xl border border-ink-200 bg-white p-5 shadow-sm">
             <h3 class="font-semibold text-ink-900">Ticket</h3>
             @if (! $tickets['configured'])
                 <p class="mt-3 text-sm text-ink-500">Zammad non configurato.</p>
@@ -42,13 +42,13 @@
             @endif
         </section>
 
-        <section class="rounded-2xl border border-ink-100 bg-white p-5 shadow-sm">
+        <section class="rounded-2xl border border-ink-200 bg-white p-5 shadow-sm">
             <h3 class="font-semibold text-ink-900">IPAM</h3>
             <p class="mt-3 text-sm text-ink-600"><strong>{{ $ipam['totals']['assigned'] }}</strong> assegnati · <strong>{{ $ipam['totals']['reserved'] }}</strong> riservati · <strong>{{ $ipam['totals']['free'] }}</strong> liberi su {{ $ipam['totals']['total'] }}</p>
         </section>
     </div>
 
-    <section class="mt-6 rounded-2xl border border-ink-100 bg-white p-5 shadow-sm">
+    <section class="mt-6 rounded-2xl border border-ink-200 bg-white p-5 shadow-sm">
         <h3 class="font-semibold text-ink-900">Utilizzo pool IP</h3>
         <div class="mt-4 space-y-3">
             @forelse ($ipam['pools'] as $pool)

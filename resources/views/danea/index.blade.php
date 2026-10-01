@@ -25,7 +25,7 @@
     {{-- Stato integrazione --}}
     <div data-tour="danea-status" class="grid gap-4 md:grid-cols-3">
 
-        <div class="rounded-2xl bg-white p-5 shadow-sm ring-1 ring-black/5">
+        <div class="rounded-2xl bg-white p-5 border border-ink-200">
             <div class="text-sm font-medium text-ink-500">
                 Stato integrazione
             </div>
@@ -39,7 +39,7 @@
             </p>
         </div>
 
-        <div class="rounded-2xl bg-white p-5 shadow-sm ring-1 ring-black/5">
+        <div class="rounded-2xl bg-white p-5 border border-ink-200">
             <div class="text-sm font-medium text-ink-500">
                 Ultima sincronizzazione
             </div>
@@ -57,7 +57,7 @@
             </p>
         </div>
 
-        <div class="rounded-2xl bg-white p-5 shadow-sm ring-1 ring-black/5">
+        <div class="rounded-2xl bg-white p-5 border border-ink-200">
             <div class="text-sm font-medium text-ink-500">
                 Clienti Danea
             </div>
@@ -74,7 +74,7 @@
     </div>
 
     {{-- Area principale --}}
-    <div class="rounded-2xl bg-white shadow-sm ring-1 ring-black/5">
+    <div class="rounded-2xl bg-white border border-ink-200">
 
         <div class="border-b border-ink-100 px-6 py-4">
             <h2 class="text-lg font-semibold text-ink-900">

@@ -17,25 +17,25 @@
     </div>
 
     <div class="mt-6 grid grid-cols-2 gap-4 sm:grid-cols-4">
-        <div class="rounded-2xl border border-ink-100 bg-white p-4 shadow-sm">
+        <div class="rounded-2xl border border-ink-200 bg-white p-4 shadow-sm">
             <p class="text-xs uppercase tracking-wide text-ink-400">Totale</p>
-            <p class="mt-1 text-2xl font-semibold text-ink-900">{{ $kpis->sum() }}</p>
+            <p class="mt-1 text-xl font-semibold text-ink-800">{{ $kpis->sum() }}</p>
         </div>
-        <div class="rounded-2xl border border-ink-100 bg-white p-4 shadow-sm">
+        <div class="rounded-2xl border border-ink-200 bg-white p-4 shadow-sm">
             <p class="text-xs uppercase tracking-wide text-ink-400">Contratti</p>
-            <p class="mt-1 text-2xl font-semibold text-ink-900">{{ $kpis['contract'] ?? 0 }}</p>
+            <p class="mt-1 text-xl font-semibold text-ink-800">{{ $kpis['contract'] ?? 0 }}</p>
         </div>
-        <div class="rounded-2xl border border-ink-100 bg-white p-4 shadow-sm">
+        <div class="rounded-2xl border border-ink-200 bg-white p-4 shadow-sm">
             <p class="text-xs uppercase tracking-wide text-ink-400">Preventivi</p>
-            <p class="mt-1 text-2xl font-semibold text-ink-900">{{ $kpis['quote'] ?? 0 }}</p>
+            <p class="mt-1 text-xl font-semibold text-ink-800">{{ $kpis['quote'] ?? 0 }}</p>
         </div>
-        <div class="rounded-2xl border border-ink-100 bg-white p-4 shadow-sm">
+        <div class="rounded-2xl border border-ink-200 bg-white p-4 shadow-sm">
             <p class="text-xs uppercase tracking-wide text-ink-400">Rapporti intervento</p>
-            <p class="mt-1 text-2xl font-semibold text-ink-900">{{ $kpis['intervention_report'] ?? 0 }}</p>
+            <p class="mt-1 text-xl font-semibold text-ink-800">{{ $kpis['intervention_report'] ?? 0 }}</p>
         </div>
     </div>
 
-    <form method="GET" action="{{ route('documents.index') }}" class="mt-6 flex flex-wrap gap-3 rounded-2xl border border-ink-100 bg-white p-4 shadow-sm">
+    <form method="GET" action="{{ route('documents.index') }}" class="mt-6 flex flex-wrap gap-3 rounded-2xl border border-ink-200 bg-white p-4 shadow-sm">
         <input type="text" name="q" value="{{ $filters['q'] ?? '' }}" placeholder="Cerca per cliente o titolo" class="min-w-[220px] flex-1 rounded-xl border border-ink-200 p-2.5 text-sm">
         <select name="type" class="rounded-xl border border-ink-200 p-2.5 text-sm">
             <option value="">Tutti i tipi</option>
@@ -49,9 +49,9 @@
         @endif
     </form>
 
-    <div class="mt-6 overflow-hidden rounded-2xl border border-ink-100 bg-white shadow-sm">
+    <div class="mt-6 overflow-hidden border border-ink-200 bg-white">
         <table class="w-full text-left text-sm">
-            <thead class="border-b border-ink-100 text-ink-500">
+            <thead class="border-b border-ink-200 text-ink-600">
                 <tr><th class="px-4 py-3">Titolo</th><th class="px-4 py-3">Cliente</th><th class="px-4 py-3">Tipo</th><th class="px-4 py-3">Data</th><th class="px-4 py-3">Stato</th><th class="px-4 py-3"></th></tr>
             </thead>
             <tbody class="divide-y divide-ink-100">

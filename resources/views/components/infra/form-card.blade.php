@@ -1,6 +1,6 @@
 @props(['action', 'method' => 'POST', 'cancel'])
 
-<form method="POST" action="{{ $action }}" class="max-w-4xl space-y-5 rounded-2xl border border-ink-100 bg-white p-6 shadow-sm shadow-ink-900/5">
+<form method="POST" action="{{ $action }}" class="max-w-4xl space-y-5 rounded-2xl border border-ink-200 bg-white p-6 shadow-sm shadow-ink-900/5">
     @csrf
     @if (strtoupper($method) !== 'POST') @method($method) @endif
     <div class="grid gap-4 md:grid-cols-2">

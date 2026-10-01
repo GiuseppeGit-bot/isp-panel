@@ -14,15 +14,15 @@
     <x-tour-steps :steps="$tourSteps" />
 
     <div class="mx-auto max-w-2xl space-y-6">
-        <div data-tour="profile-info" class="rounded-2xl border border-ink-100 bg-white p-6 shadow-sm shadow-ink-900/5">
+        <div data-tour="profile-info" class="rounded-2xl border border-ink-200 bg-white p-6 shadow-sm shadow-ink-900/5">
             @include('profile.partials.update-profile-information-form')
         </div>
 
-        <div data-tour="profile-password" class="rounded-2xl border border-ink-100 bg-white p-6 shadow-sm shadow-ink-900/5">
+        <div data-tour="profile-password" class="rounded-2xl border border-ink-200 bg-white p-6 shadow-sm shadow-ink-900/5">
             @include('profile.partials.update-password-form')
         </div>
 
-        <div data-tour="profile-delete" class="rounded-2xl border border-ink-100 bg-white p-6 shadow-sm shadow-ink-900/5">
+        <div data-tour="profile-delete" class="rounded-2xl border border-ink-200 bg-white p-6 shadow-sm shadow-ink-900/5">
             @include('profile.partials.delete-user-form')
         </div>
     </div>

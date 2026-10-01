@@ -6,7 +6,7 @@
     <x-infra.page title="Rack" subtitle="Armadi installati nei POP e apparati che contengono." :create-route="route('infrastructure.racks.create')" create-label="Nuovo rack">
         <x-infra.table :headers="['Nome', 'POP', 'Posizione', 'Unità', 'Apparati', 'Stato', 'Azioni']">
             @forelse ($racks as $rack)
-                <tr class="hover:bg-ink-50/60">
+                <tr class="hover:bg-brand-50/70">
                     <td class="px-4 py-3"><p class="font-medium text-ink-900">{{ $rack->name }}</p><p class="font-mono text-xs text-ink-400">{{ $rack->code }}</p></td>
                     <td class="px-4 py-3 text-ink-600">{{ $rack->pop?->name ?? '-' }}</td>
                     <td class="px-4 py-3 text-ink-600">{{ $rack->location_label ?? '-' }}</td>

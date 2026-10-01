@@ -55,11 +55,11 @@
         $iconButton = 'inline-flex h-9 w-9 items-center justify-center rounded-xl text-white shadow-sm transition hover:brightness-110 hover:-translate-y-px';
     @endphp
 
-    <div data-tour="clients-table" class="overflow-hidden rounded-2xl border border-ink-100 bg-white shadow-sm shadow-ink-900/5">
+    <div data-tour="clients-table" class="overflow-hidden border border-ink-200 bg-white">
         <div class="overflow-x-auto">
             <table class="w-full min-w-[1100px] text-left text-sm">
-                <thead>
-                    <tr class="border-b border-ink-100 bg-ink-50/60 text-xs font-semibold uppercase tracking-wide text-ink-500">
+                <thead class="border-b border-ink-200 bg-ink-100 text-xs font-semibold uppercase tracking-wide text-ink-600">
+                    <tr class="border-b border-ink-200 bg-ink-100 text-xs font-semibold uppercase tracking-wide text-ink-600">
                         <th class="px-4 py-3"><a href="{{ $sortLink('danea_code') }}" class="hover:text-ink-800">Codice Danea <span class="text-ink-400">{{ $sortMark('danea_code') }}</span></a></th>
                         <th class="px-4 py-3"><a href="{{ $sortLink('name') }}" class="hover:text-ink-800">Intestazione <span class="text-ink-400">{{ $sortMark('name') }}</span></a></th>
                         <th class="px-4 py-3">Stato</th>
@@ -76,7 +76,7 @@
                             $activeService = $customer->listActiveService();
                             $sync = $customer->daneaSyncSummary();
                         @endphp
-                        <tr x-data="{ open: false }" class="align-top hover:bg-ink-50/60">
+                        <tr x-data="{ open: false }" class="align-top hover:bg-brand-50/70">
                             <td class="px-4 py-3.5 font-semibold text-ink-900">{{ $customer->danea_code ?? '-' }}</td>
 
                             <td class="px-4 py-3.5">

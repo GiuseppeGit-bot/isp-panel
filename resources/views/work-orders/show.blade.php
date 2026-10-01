@@ -24,7 +24,7 @@
     @if ($errors->any())<div class="mt-4 rounded-xl border border-critical-200 bg-critical-50 px-4 py-3 text-sm text-critical-700">{{ $errors->first() }}</div>@endif
 
     <div class="mt-6 grid gap-6 lg:grid-cols-3">
-        <section class="rounded-2xl border border-ink-100 bg-white p-5 shadow-sm">
+        <section class="rounded-2xl border border-ink-200 bg-white p-5 shadow-sm">
             <h3 class="font-semibold text-ink-900">Tempo lavorato</h3>
             <p class="mt-2 text-3xl font-semibold text-ink-900">{{ $hours }}h {{ str_pad((string) $minutes, 2, '0', STR_PAD_LEFT) }}m</p>
             @can('work_orders.log')
@@ -50,7 +50,7 @@
             </ul>
         </section>
 
-        <section class="rounded-2xl border border-ink-100 bg-white p-5 shadow-sm">
+        <section class="rounded-2xl border border-ink-200 bg-white p-5 shadow-sm">
             <h3 class="font-semibold text-ink-900">Ticket Zammad</h3>
             @if ($workOrder->zammad_ticket_id)
                 <p class="mt-2 text-sm">Ticket <strong>#{{ $workOrder->zammad_ticket_number ?? $workOrder->zammad_ticket_id }}</strong></p>
@@ -65,7 +65,7 @@
             @endif
         </section>
 
-        <section class="rounded-2xl border border-ink-100 bg-white p-5 shadow-sm">
+        <section class="rounded-2xl border border-ink-200 bg-white p-5 shadow-sm">
             <h3 class="font-semibold text-ink-900">Descrizione</h3>
             <p class="mt-2 whitespace-pre-line text-sm text-ink-600">{{ $workOrder->description ?: '—' }}</p>
         </section>
@@ -76,7 +76,7 @@
         $allowed = collect($transitions)->filter(fn ($label, $to) => $to === 'completed' ? $canComplete : $canMoveStatus);
     @endphp
     @if ($canMoveStatus || $canComplete)
-        <section class="mt-6 rounded-2xl border border-ink-100 bg-white p-5 shadow-sm">
+        <section class="mt-6 rounded-2xl border border-ink-200 bg-white p-5 shadow-sm">
             <h3 class="font-semibold text-ink-900">Stato Zammad</h3>
             <p class="mt-1 text-xs text-ink-500">Lo stesso stato del ticket: cambiandolo qui si aggiorna anche Zammad, e viceversa.</p>
             <form method="POST" action="{{ route('work-orders.update-zammad-state', $workOrder) }}" class="mt-3 flex flex-wrap gap-2">
@@ -101,7 +101,7 @@
     @endif
 
     @if ($allowed->isNotEmpty())
-        <section class="mt-6 rounded-2xl border border-ink-100 bg-white p-5 shadow-sm">
+        <section class="mt-6 rounded-2xl border border-ink-200 bg-white p-5 shadow-sm">
             <h3 class="font-semibold text-ink-900">Stato dell'ordine</h3>
             <div class="mt-3 flex flex-wrap gap-2">
                 @foreach ($allowed as $to => $label)
@@ -116,7 +116,7 @@
     @endif
 
     @if ($documentVersions->isNotEmpty())
-        <section class="mt-6 rounded-2xl border border-ink-100 bg-white p-5 shadow-sm">
+        <section class="mt-6 rounded-2xl border border-ink-200 bg-white p-5 shadow-sm">
             <h3 class="font-semibold text-ink-900">Documenti collegati</h3>
             <ul class="mt-3 space-y-1.5 text-sm">
                 @foreach ($documentVersions as $version)
@@ -129,7 +129,7 @@
         </section>
     @endif
 
-    <section class="mt-6 rounded-2xl border border-ink-100 bg-white p-5 shadow-sm">
+    <section class="mt-6 rounded-2xl border border-ink-200 bg-white p-5 shadow-sm">
         <h3 class="font-semibold text-ink-900">Registro note tecniche</h3>
         @can('work_orders.log')
             <form method="POST" action="{{ route('work-orders.notes.store', $workOrder) }}" enctype="multipart/form-data" class="mt-4 grid gap-3">
@@ -154,7 +154,7 @@
         </div>
     </section>
 
-    <section class="mt-6 rounded-2xl border border-ink-100 bg-white p-5 shadow-sm" id="cronologia">
+    <section class="mt-6 rounded-2xl border border-ink-200 bg-white p-5 shadow-sm" id="cronologia">
         <h3 class="font-semibold text-ink-900">Cronologia</h3>
         <ol class="mt-4 space-y-2 border-l-2 border-ink-100 pl-4 text-sm">
             @forelse ($logs as $log)

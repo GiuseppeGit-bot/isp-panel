@@ -4,7 +4,7 @@
 
 @section('content')
     <x-infra.page title="Assegna IP o subnet" subtitle="Scegli il servizio del cliente e la subnet operativa da cui prelevare." :back="route('ip-inventory.index')">
-        <form method="POST" action="{{ route('ip-inventory.assign') }}" x-data="{ kind: @js(old('kind', 'ip')) }" class="max-w-4xl space-y-5 rounded-2xl border border-ink-100 bg-white p-6 shadow-sm shadow-ink-900/5">
+        <form method="POST" action="{{ route('ip-inventory.assign') }}" x-data="{ kind: @js(old('kind', 'ip')) }" class="max-w-4xl space-y-5 rounded-2xl border border-ink-200 bg-white p-6 shadow-sm shadow-ink-900/5">
             @csrf
             <div class="flex gap-6 text-sm">
                 <label class="flex items-center gap-2"><input type="radio" name="kind" value="ip" x-model="kind"> Singolo IP</label>

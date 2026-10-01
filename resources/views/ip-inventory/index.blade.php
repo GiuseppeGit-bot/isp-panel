@@ -6,10 +6,10 @@
     @php
         $labels = \App\Support\Network\InfrastructureLabels::class;
         $cards = [
-            ['label' => 'Blocchi IP', 'value' => $kpis['blocks_total'], 'gradient' => 'from-violet-600 to-violet-500', 'note' => 'reti registrate'],
-            ['label' => 'Subnet operative', 'value' => $kpis['subnets_total'], 'gradient' => 'from-sky-600 to-sky-500', 'note' => 'annunciate dai BRAS'],
-            ['label' => 'IP liberi', 'value' => $kpis['ips_free'], 'gradient' => 'from-emerald-600 to-emerald-500', 'note' => 'su '.$kpis['ips_capacity'].' utilizzabili'],
-            ['label' => 'IP assegnati', 'value' => $kpis['ips_assigned'], 'gradient' => 'from-orange-600 to-amber-500', 'note' => 'singoli e in subnet cliente'],
+            ['label' => 'Blocchi IP', 'value' => $kpis['blocks_total'], 'gradient' => 'border-t-violet-500', 'note' => 'reti registrate'],
+            ['label' => 'Subnet operative', 'value' => $kpis['subnets_total'], 'gradient' => 'border-t-brand-500', 'note' => 'annunciate dai BRAS'],
+            ['label' => 'IP liberi', 'value' => $kpis['ips_free'], 'gradient' => 'border-t-success-500', 'note' => 'su '.$kpis['ips_capacity'].' utilizzabili'],
+            ['label' => 'IP assegnati', 'value' => $kpis['ips_assigned'], 'gradient' => 'border-t-warning-400', 'note' => 'singoli e in subnet cliente'],
         ];
         $iconButton = 'inline-flex h-8 w-8 items-center justify-center rounded-lg text-white shadow-sm transition hover:brightness-110';
         $sourceLabel = fn (?string $type) => \App\Models\IpBlock::SOURCE_TYPES[$type] ?? ($type ?: '-');
@@ -28,10 +28,10 @@
 
         <div class="mb-6 grid grid-cols-2 gap-3 lg:grid-cols-4">
             @foreach ($cards as $card)
-                <div class="rounded-2xl bg-gradient-to-br {{ $card['gradient'] }} p-4 text-white shadow-sm">
-                    <p class="text-xs font-semibold text-white/90">{{ $card['label'] }}</p>
-                    <p class="mt-2 text-3xl font-black leading-none">{{ $card['value'] }}</p>
-                    <p class="mt-1 text-xs text-white/85">{{ $card['note'] }}</p>
+                <div class="border border-t-4 border-ink-200 bg-white p-4 {{ $card['gradient'] }}">
+                    <p class="text-xs font-semibold uppercase tracking-wide text-ink-600">{{ $card['label'] }}</p>
+                    <p class="mt-2 text-3xl font-semibold leading-none text-ink-800">{{ $card['value'] }}</p>
+                    <p class="mt-1 text-xs text-ink-500">{{ $card['note'] }}</p>
                 </div>
             @endforeach
         </div>
@@ -51,7 +51,7 @@
         <x-infra.table :headers="['IP', 'Subnet sorgente', 'Annunciata da', 'Kit', 'Servizio', 'Cliente', 'Dal giorno', 'Al giorno', 'Azioni']">
             @forelse ($singleAssignments as $row)
                 @php($subnet = $row->ipAddress?->subnet)
-                <tr class="hover:bg-ink-50/60">
+                <tr class="hover:bg-brand-50/70">
                     <td class="px-4 py-3 font-mono font-medium text-ink-900">{{ $row->ipAddress?->address ?? '-' }}</td>
                     <td class="px-4 py-3 font-mono text-xs text-ink-600">{{ $subnet?->cidr ?? '-' }}</td>
                     <td class="px-4 py-3 text-ink-600">{{ $subnet?->networkAccessServer?->name ?? $subnet?->announcer ?? '-' }}</td>
@@ -79,7 +79,7 @@
         <h3 class="mb-2 mt-8 font-semibold text-ink-900">Assegnazioni di subnet ai clienti</h3>
         <x-infra.table :headers="['Subnet', 'Ricavata da', 'Annunciata da', 'Servizio', 'Cliente', 'Dal giorno', 'Al giorno', 'Azioni']">
             @forelse ($subnetAssignments as $row)
-                <tr class="hover:bg-ink-50/60">
+                <tr class="hover:bg-brand-50/70">
                     <td class="px-4 py-3 font-mono font-medium text-ink-900">{{ $row->subnet?->cidr ?? '-' }}<p class="text-xs font-sans text-ink-400">{{ $row->subnet ? $row->subnet->cidrInfo()->firstUsable().' – '.$row->subnet->cidrInfo()->lastUsable() : '' }}</p></td>
                     <td class="px-4 py-3 font-mono text-xs text-ink-600">{{ $row->subnet?->parent?->cidr ?? '-' }}</td>
                     <td class="px-4 py-3 text-ink-600">{{ $row->subnet?->parent?->networkAccessServer?->name ?? $row->subnet?->announcer ?? '-' }}</td>
@@ -107,7 +107,7 @@
         <x-infra.table :headers="['Subnet', 'Blocco', 'Gateway', 'Range utilizzabile', 'BRAS', 'Annunciata da', 'Kit', 'Uso', 'Azioni']">
             @forelse ($subnets as $subnet)
                 @php($u = $subnetUsage[$subnet->id] ?? ['capacity' => 0, 'used' => 0, 'free' => 0, 'percent' => 0])
-                <tr class="hover:bg-ink-50/60">
+                <tr class="hover:bg-brand-50/70">
                     <td class="px-4 py-3 font-mono font-medium text-ink-900">{{ $subnet->cidr }}@if ($subnet->vlan_id)<p class="font-sans text-xs text-ink-400">VLAN {{ $subnet->vlan_id }}</p>@endif</td>
                     <td class="px-4 py-3 text-ink-600">{{ $subnet->block?->name }}</td>
                     <td class="px-4 py-3 font-mono text-xs">{{ $subnet->gateway ?? '-' }}</td>
@@ -126,7 +126,7 @@
         <h3 class="mb-2 mt-8 font-semibold text-ink-900">Blocchi IP</h3>
         <x-infra.table :headers="['Nome', 'Rete', 'Origine', 'Fornitore', 'Annunciato da', 'Subnet', 'Stato', 'Azioni']">
             @forelse ($blocks as $block)
-                <tr class="hover:bg-ink-50/60">
+                <tr class="hover:bg-brand-50/70">
                     <td class="px-4 py-3 font-medium text-ink-900">{{ $block->name }}</td>
                     <td class="px-4 py-3 font-mono text-xs">{{ $block->cidr }}</td>
                     <td class="px-4 py-3 text-ink-600">{{ $sourceLabel($block->source_type) }}</td>

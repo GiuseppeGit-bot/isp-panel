@@ -10,9 +10,9 @@
 
     @can('documents.create')
         @if ($sites->isEmpty())
-            <p class="mt-6 rounded-2xl border border-ink-100 bg-white p-5 text-sm text-ink-500">Nessuna sede per questo cliente: creane una prima di generare un preventivo.</p>
+            <p class="mt-6 rounded-2xl border border-ink-200 bg-white p-5 text-sm text-ink-500">Nessuna sede per questo cliente: creane una prima di generare un preventivo.</p>
         @elseif ($templates->isEmpty())
-            <p class="mt-6 rounded-2xl border border-ink-100 bg-white p-5 text-sm text-ink-500">Nessun template attivo: crealo da "Template documenti".</p>
+            <p class="mt-6 rounded-2xl border border-ink-200 bg-white p-5 text-sm text-ink-500">Nessun template attivo: crealo da "Template documenti".</p>
         @else
             <div
                 x-data="{
@@ -20,7 +20,7 @@
                     fields: {{ $templateFields->toJson() }},
                     get selectedFields() { return this.fields[this.templateId] ?? [] },
                 }"
-                class="mt-6 rounded-2xl border border-ink-100 bg-white p-5 shadow-sm"
+                class="mt-6 rounded-2xl border border-ink-200 bg-white p-5 shadow-sm"
             >
                 <form method="POST" action="{{ route('quotes.store', $customer) }}" class="grid gap-3 md:grid-cols-3">
                     @csrf
@@ -57,7 +57,7 @@
 
     <div class="mt-6 space-y-4">
         @forelse ($documents as $document)
-            <div class="rounded-2xl border border-ink-100 bg-white p-5 shadow-sm">
+            <div class="rounded-2xl border border-ink-200 bg-white p-5 shadow-sm">
                 <h3 class="font-semibold text-ink-900">
                     {{ $document->title }}
                     <span class="wf-badge bg-ink-100 text-ink-600">{{ $document->type === 'purchase_order' ? 'Ordine di acquisto' : 'Preventivo' }}</span>
@@ -66,7 +66,7 @@
                     <p class="text-sm text-ink-500">Offerta: {{ $offerName }}</p>
                 @endif
                 <table class="mt-4 w-full text-left text-sm">
-                    <thead class="text-ink-500"><tr><th>Versione</th><th>Stato</th><th>Generato</th><th>Operatore</th><th></th></tr></thead>
+                    <thead class="text-ink-600"><tr><th>Versione</th><th>Stato</th><th>Generato</th><th>Operatore</th><th></th></tr></thead>
                     <tbody>
                     @foreach ($document->versions as $version)
                         <tr class="border-t border-ink-100">
@@ -103,7 +103,7 @@
                 </table>
             </div>
         @empty
-            <p class="rounded-2xl border border-ink-100 bg-white p-5 text-center text-sm text-ink-400">Nessun preventivo generato per questo cliente.</p>
+            <p class="rounded-2xl border border-ink-200 bg-white p-5 text-center text-sm text-ink-400">Nessun preventivo generato per questo cliente.</p>
         @endforelse
     </div>
 @endsection

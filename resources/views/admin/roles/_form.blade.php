@@ -1,6 +1,6 @@
 {{-- Partial condiviso tra admin/roles/create.blade.php e admin/roles/edit.blade.php.
      Va incluso con @include('admin.roles._form', ['role' => $role, 'modules' => $modules, 'selectedPermissions' => $selectedPermissions]) --}}
-<div data-tour="role-form" class="rounded-2xl border border-ink-100 bg-white shadow-sm shadow-ink-900/5">
+<div data-tour="role-form" class="rounded-2xl border border-ink-200 bg-white shadow-sm shadow-ink-900/5">
     <div class="border-b border-ink-100 px-6 py-5">
         <label class="mb-1.5 block text-sm font-medium text-ink-700">Nome azione *</label>
         <input

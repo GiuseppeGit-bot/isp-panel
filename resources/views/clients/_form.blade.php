@@ -7,7 +7,7 @@
 
 <div class="space-y-6">
     {{-- Anagrafica base --}}
-    <div data-tour="client-form-anagrafica" class="rounded-2xl border border-ink-100 bg-white p-6 shadow-sm shadow-ink-900/5">
+    <div data-tour="client-form-anagrafica" class="rounded-2xl border border-ink-200 bg-white p-6 shadow-sm shadow-ink-900/5">
         <h3 class="mb-4 text-sm font-semibold text-ink-900">Anagrafica</h3>
 
         <div class="grid grid-cols-1 gap-4 sm:grid-cols-2">
@@ -88,7 +88,7 @@
          HTML al cliente"), non qui: qui si tiene solo l'elenco tra cui
          scegliere, oltre all'email principale (sempre disponibile,
          mostrata sotto per riferimento). --}}
-    <div class="rounded-2xl border border-ink-100 bg-white p-6 shadow-sm shadow-ink-900/5">
+    <div class="rounded-2xl border border-ink-200 bg-white p-6 shadow-sm shadow-ink-900/5">
         <h3 class="text-sm font-semibold text-ink-900">Email disponibili per il report</h3>
         <p class="mt-1 text-xs text-ink-500">
             L'email principale del cliente

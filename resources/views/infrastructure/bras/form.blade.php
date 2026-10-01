@@ -23,7 +23,7 @@
         </x-infra.form-card>
 
         @if ($mode === 'edit')
-            <section class="mt-8 max-w-4xl rounded-2xl border border-ink-100 bg-white p-6 shadow-sm shadow-ink-900/5">
+            <section class="mt-8 max-w-4xl rounded-2xl border border-ink-200 bg-white p-6 shadow-sm shadow-ink-900/5">
                 <h3 class="font-semibold text-ink-900">IP di gestione</h3>
                 <div class="mt-3 space-y-2">
                     @forelse ($bras->managementIps as $ip)

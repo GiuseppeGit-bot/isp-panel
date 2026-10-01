@@ -33,7 +33,7 @@
     <div class="mb-5 flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
         <div>
             <p class="text-xs font-semibold uppercase tracking-[0.16em] text-brand-600">Assistenza</p>
-            <h1 class="mt-1 text-2xl font-semibold tracking-tight text-ink-900">Calendario tecnici</h1>
+            <h1 class="mt-1 text-xl font-semibold text-ink-800">Calendario tecnici</h1>
             <p class="mt-1 text-sm text-ink-500">Pianificazione mensile, settimanale e a elenco.</p>
         </div>
         <div class="flex flex-wrap items-center gap-4 text-xs font-medium text-ink-600">
@@ -44,7 +44,7 @@
         </div>
     </div>
 
-    <section id="workOrdersCalendar" class="rounded-2xl border border-ink-100 bg-white/80 p-4 shadow-sm shadow-ink-900/5 backdrop-blur-sm sm:p-6">
+    <section id="workOrdersCalendar" class="rounded-2xl border border-ink-200 bg-white/80 p-4 shadow-sm shadow-ink-900/5 backdrop-blur-sm sm:p-6">
         <div x-data="workOrdersCalendar(@js($events))" x-init="mount($refs.calendarEl)">
             <div x-ref="calendarEl" class="min-h-[75vh]"></div>
 

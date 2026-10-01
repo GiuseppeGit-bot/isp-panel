@@ -149,7 +149,7 @@
                                     x-transition:enter="transition ease-spring duration-300"
                                     x-transition:enter-start="opacity-0 translate-y-3"
                                     x-transition:enter-end="opacity-100 translate-y-0"
-                                    class="rounded-2xl border border-ink-100 bg-white p-6 shadow-sm shadow-ink-900/5"
+                                    class="rounded-2xl border border-ink-200 bg-white p-6 shadow-sm shadow-ink-900/5"
                                 >
                                     <div class="mb-5 flex flex-wrap items-center justify-between gap-3">
                                         <div class="flex items-center gap-2.5">

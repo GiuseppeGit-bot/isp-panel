@@ -19,7 +19,7 @@
     </a>
 
     {{-- Riepilogo intervento --}}
-    <div class="mb-6 rounded-2xl border border-ink-100 bg-white p-6 shadow-sm shadow-ink-900/5">
+    <div class="mb-6 rounded-2xl border border-ink-200 bg-white p-6 shadow-sm shadow-ink-900/5">
         <div class="flex flex-wrap items-start justify-between gap-4">
             <div>
                 <h2 class="text-xl font-semibold tracking-tight text-ink-900">{{ $workOrder->title }}</h2>
@@ -50,7 +50,7 @@
     >
         @csrf
 
-        <div data-tour="report-summary" class="rounded-2xl border border-ink-100 bg-white p-6 shadow-sm shadow-ink-900/5">
+        <div data-tour="report-summary" class="rounded-2xl border border-ink-200 bg-white p-6 shadow-sm shadow-ink-900/5">
             <label class="mb-2 block text-sm font-medium text-ink-700">Riepilogo del lavoro svolto</label>
             <textarea
                 name="summary"
@@ -62,7 +62,7 @@
         </div>
 
         {{-- Dettagli dinamici (checklist / misurazioni) --}}
-        <div data-tour="report-details" class="rounded-2xl border border-ink-100 bg-white p-6 shadow-sm shadow-ink-900/5">
+        <div data-tour="report-details" class="rounded-2xl border border-ink-200 bg-white p-6 shadow-sm shadow-ink-900/5">
             <div class="mb-4 flex items-center justify-between">
                 <div>
                     <h3 class="text-sm font-semibold text-ink-900">Dettagli tecnici</h3>
@@ -119,7 +119,7 @@
 
         {{-- Firme --}}
         <div data-tour="report-signatures" class="grid grid-cols-1 gap-6 sm:grid-cols-2">
-            <div class="rounded-2xl border border-ink-100 bg-white p-6 shadow-sm shadow-ink-900/5">
+            <div class="rounded-2xl border border-ink-200 bg-white p-6 shadow-sm shadow-ink-900/5">
                 <label class="mb-2 block text-sm font-medium text-ink-700">Firma tecnico</label>
                 <input
                     type="text"
@@ -131,7 +131,7 @@
                 />
                 <p class="mt-1.5 text-xs text-ink-400">Firma digitale testuale. La cattura firma su tablet sarà aggiunta in una fase successiva.</p>
             </div>
-            <div class="rounded-2xl border border-ink-100 bg-white p-6 shadow-sm shadow-ink-900/5">
+            <div class="rounded-2xl border border-ink-200 bg-white p-6 shadow-sm shadow-ink-900/5">
                 <label class="mb-2 block text-sm font-medium text-ink-700">Firma cliente</label>
                 <input
                     type="text"

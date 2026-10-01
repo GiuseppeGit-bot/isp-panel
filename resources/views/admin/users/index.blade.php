@@ -48,11 +48,11 @@
         <div class="mb-4 rounded-xl bg-critical-50 px-4 py-3 text-sm font-medium text-critical-700">{{ $message }}</div>
     @enderror
 
-    <div data-tour="users-table" class="overflow-hidden rounded-2xl border border-ink-100 bg-white shadow-sm shadow-ink-900/5">
+    <div data-tour="users-table" class="overflow-hidden border border-ink-200 bg-white">
         <div class="overflow-x-auto">
             <table class="w-full min-w-[720px] text-left text-sm">
-                <thead>
-                    <tr class="border-b border-ink-100 bg-ink-50/60 text-xs font-semibold uppercase tracking-wide text-ink-500">
+                <thead class="border-b border-ink-200 bg-ink-100 text-xs font-semibold uppercase tracking-wide text-ink-600">
+                    <tr class="border-b border-ink-200 bg-ink-100 text-xs font-semibold uppercase tracking-wide text-ink-600">
                         <th class="px-5 py-3">Utente</th>
                         <th class="px-5 py-3">Email</th>
                         <th class="px-5 py-3">Ruolo</th>
@@ -63,7 +63,7 @@
                 </thead>
                 <tbody class="divide-y divide-ink-100">
                     @foreach ($users as $user)
-                        <tr class="hover:bg-ink-50/60">
+                        <tr class="hover:bg-brand-50/70">
                             <td class="px-5 py-3.5">
                                 <div class="flex items-center gap-3">
                                     <span class="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-brand-100 text-xs font-semibold text-brand-700">

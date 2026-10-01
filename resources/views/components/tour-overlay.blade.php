@@ -18,7 +18,7 @@
             x-transition:enter="transition ease-spring duration-250"
             x-transition:enter-start="opacity-0 scale-95"
             x-transition:enter-end="opacity-100 scale-100"
-            class="w-80 rounded-2xl border border-ink-100 bg-white p-5 shadow-2xl shadow-ink-900/20"
+            class="w-80 rounded-2xl border border-ink-200 bg-white p-5 shadow-2xl shadow-ink-900/20"
         >
             <div class="mb-3 flex h-10 w-10 items-center justify-center rounded-xl bg-brand-50 text-brand-600">
                 <x-icon name="signal" class="h-5 w-5" />
@@ -42,7 +42,7 @@
             x-transition:enter="transition ease-spring duration-250"
             x-transition:enter-start="opacity-0 scale-95"
             x-transition:enter-end="opacity-100 scale-100"
-            class="w-80 rounded-2xl border border-ink-100 bg-white p-5 shadow-2xl shadow-ink-900/20"
+            class="w-80 rounded-2xl border border-ink-200 bg-white p-5 shadow-2xl shadow-ink-900/20"
         >
             <div class="mb-3 flex items-center justify-between gap-3">
                 <span class="wf-badge bg-brand-50 text-brand-700" x-text="($store.tour.index + 1) + ' / ' + $store.tour.steps.length"></span>

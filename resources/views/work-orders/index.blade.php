@@ -54,12 +54,12 @@
             $isActive = fn (string $key, mixed $value = true) => ($filters[$key] ?? null) == $value && $value !== null;
             $noKpiFilter = empty($filters['status']) && empty($filters['priority']) && empty($filters['overdue']);
             $cards = [
-                ['label' => 'Totali', 'value' => $kpis['total'], 'url' => $kpiUrl(), 'active' => $noKpiFilter, 'gradient' => 'from-violet-600 to-violet-500', 'note' => 'nel tuo perimetro'],
-                ['label' => 'Pianificati', 'value' => $kpis['scheduled'], 'url' => $kpiUrl(['status' => 'scheduled']), 'active' => $isActive('status', 'scheduled'), 'gradient' => 'from-sky-600 to-sky-500', 'note' => 'non ancora avviati'],
-                ['label' => 'In corso', 'value' => $kpis['in_progress'], 'url' => $kpiUrl(['status' => 'in_progress']), 'active' => $isActive('status', 'in_progress'), 'gradient' => 'from-emerald-600 to-emerald-500', 'note' => 'interventi avviati'],
-                ['label' => 'In ritardo', 'value' => $kpis['overdue'], 'url' => $kpiUrl(['overdue' => 1]), 'active' => $isActive('overdue', '1'), 'gradient' => 'from-rose-600 to-rose-500', 'note' => 'fine pianificata superata'],
-                ['label' => 'Urgenti', 'value' => $kpis['urgent'], 'url' => $kpiUrl(['priority' => 'urgent']), 'active' => $isActive('priority', 'urgent'), 'gradient' => 'from-orange-600 to-amber-500', 'note' => 'ancora aperti'],
-                ['label' => 'Completati', 'value' => $kpis['completed'], 'url' => $kpiUrl(['status' => 'completed']), 'active' => $isActive('status', 'completed'), 'gradient' => 'from-teal-600 to-teal-500', 'note' => 'chiusi'],
+                ['label' => 'Totali', 'value' => $kpis['total'], 'url' => $kpiUrl(), 'active' => $noKpiFilter, 'gradient' => 'border-t-violet-500', 'note' => 'nel tuo perimetro'],
+                ['label' => 'Pianificati', 'value' => $kpis['scheduled'], 'url' => $kpiUrl(['status' => 'scheduled']), 'active' => $isActive('status', 'scheduled'), 'gradient' => 'border-t-brand-500', 'note' => 'non ancora avviati'],
+                ['label' => 'In corso', 'value' => $kpis['in_progress'], 'url' => $kpiUrl(['status' => 'in_progress']), 'active' => $isActive('status', 'in_progress'), 'gradient' => 'border-t-success-500', 'note' => 'interventi avviati'],
+                ['label' => 'In ritardo', 'value' => $kpis['overdue'], 'url' => $kpiUrl(['overdue' => 1]), 'active' => $isActive('overdue', '1'), 'gradient' => 'border-t-critical-500', 'note' => 'fine pianificata superata'],
+                ['label' => 'Urgenti', 'value' => $kpis['urgent'], 'url' => $kpiUrl(['priority' => 'urgent']), 'active' => $isActive('priority', 'urgent'), 'gradient' => 'border-t-warning-400', 'note' => 'ancora aperti'],
+                ['label' => 'Completati', 'value' => $kpis['completed'], 'url' => $kpiUrl(['status' => 'completed']), 'active' => $isActive('status', 'completed'), 'gradient' => 'border-t-accent-300', 'note' => 'chiusi'],
             ];
             $sortUrl = function (string $column) use ($filters) {
                 $current = ($filters['sort'] ?? null) === $column;
@@ -76,7 +76,7 @@
         <div class="mb-6 flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
             <div>
                 <p class="text-xs font-semibold uppercase tracking-[0.16em] text-brand-600">Assistenza</p>
-                <h1 class="mt-1 text-2xl font-semibold tracking-tight text-ink-900">Ordini di lavoro</h1>
+                <h1 class="mt-1 text-xl font-semibold text-ink-800">Ordini di lavoro</h1>
                 <p class="mt-1 text-sm text-ink-500">{{ $workOrders->total() }} interventi visibili a te.</p>
             </div>
             <div class="flex flex-wrap items-center gap-2">
@@ -103,10 +103,10 @@
 
         <div data-tour="workorders-kpi" class="mb-5 grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6">
             @foreach ($cards as $card)
-                <a href="{{ $card['url'] }}" @class(['rounded-2xl bg-gradient-to-br p-4 text-white shadow-sm transition hover:-translate-y-px', $card['gradient'], 'ring-4 ring-ink-900/70' => $card['active']])>
-                    <p class="text-xs font-semibold text-white/90">{{ $card['label'] }}</p>
-                    <p class="mt-2 text-3xl font-black leading-none">{{ $card['value'] }}</p>
-                    <p class="mt-1 text-xs text-white/85">{{ $card['note'] }}</p>
+                <a href="{{ $card['url'] }}" @class(['border border-t-4 border-ink-200 bg-white p-4 transition hover:bg-brand-50/60', $card['gradient'], 'ring-2 ring-brand-600' => $card['active']])>
+                    <p class="text-xs font-semibold uppercase tracking-wide text-ink-600">{{ $card['label'] }}</p>
+                    <p class="mt-2 text-3xl font-semibold leading-none text-ink-800">{{ $card['value'] }}</p>
+                    <p class="mt-1 text-xs text-ink-500">{{ $card['note'] }}</p>
                 </a>
             @endforeach
         </div>
@@ -146,11 +146,11 @@
             <p class="mb-3 text-sm text-critical-700">{{ $errors->first('to') ?: $errors->first('from') }}</p>
         @endif
 
-        <div data-tour="workorders-list" class="overflow-hidden rounded-2xl border border-ink-100 bg-white shadow-sm shadow-ink-900/5">
+        <div data-tour="workorders-list" class="overflow-hidden border border-ink-200 bg-white">
             <div class="overflow-x-auto">
                 <table class="w-full min-w-[1180px] text-left text-sm">
-                    <thead>
-                        <tr class="border-b border-ink-100 bg-ink-50/60 text-xs font-semibold uppercase tracking-wide text-ink-500">
+                    <thead class="border-b border-ink-200 bg-ink-100 text-xs font-semibold uppercase tracking-wide text-ink-600">
+                        <tr class="border-b border-ink-200 bg-ink-100 text-xs font-semibold uppercase tracking-wide text-ink-600">
                             <th class="whitespace-nowrap px-4 py-3 align-middle"><a href="{{ $sortUrl('code') }}" class="hover:text-ink-800">Codice <span class="text-ink-400">{{ $sortMark('code') }}</span></a></th>
                             <th class="whitespace-nowrap px-4 py-3 align-middle"><a href="{{ $sortUrl('title') }}" class="hover:text-ink-800">Intervento <span class="text-ink-400">{{ $sortMark('title') }}</span></a></th>
                             <th class="whitespace-nowrap px-4 py-3 align-middle"><a href="{{ $sortUrl('customer') }}" class="hover:text-ink-800">Cliente / Sede <span class="text-ink-400">{{ $sortMark('customer') }}</span></a></th>
@@ -170,7 +170,7 @@
                                 $isOpen = in_array($workOrder->status, ['scheduled', 'in_progress'], true);
                                 $timerRunning = in_array($workOrder->id, $runningTimerIds, true);
                             @endphp
-                            <tr @class(['align-middle hover:bg-ink-50/60', 'bg-critical-50/40' => $isOverdue])>
+                            <tr @class(['align-middle hover:bg-brand-50/70', 'bg-critical-50/40' => $isOverdue])>
                                 <td class="px-4 py-3"><a href="{{ route('work-orders.show', $workOrder) }}" class="font-mono text-xs font-semibold text-brand-600 hover:underline">{{ $workOrder->code }}</a></td>
                                 <td class="px-4 py-3">
                                     <a href="{{ route('work-orders.show', $workOrder) }}" class="font-medium text-ink-900 hover:text-brand-600 hover:underline">{{ $workOrder->title }}</a>

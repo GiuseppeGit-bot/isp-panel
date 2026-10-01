@@ -212,7 +212,7 @@
     @if (! empty($report->details))
         <div class="section-title">Dettagli tecnici</div>
         <table class="details-table">
-            <thead>
+            <thead class="border-b border-ink-200 bg-ink-100 text-xs font-semibold uppercase tracking-wide text-ink-600">
                 <tr>
                     <th style="width: 40%;">Voce</th>
                     <th>Valore</th>

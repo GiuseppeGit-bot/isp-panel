@@ -15,7 +15,7 @@
 
     <div class="mt-6 space-y-3">
         @forelse ($documents as $document)
-            <form method="POST" action="{{ route('documents.associate', $document) }}" class="flex flex-wrap items-center gap-3 rounded-2xl border border-ink-100 bg-white p-4 shadow-sm">
+            <form method="POST" action="{{ route('documents.associate', $document) }}" class="flex flex-wrap items-center gap-3 rounded-2xl border border-ink-200 bg-white p-4 shadow-sm">
                 @csrf
                 <div class="min-w-[200px] flex-1">
                     <p class="font-medium text-ink-900">{{ $document->title }}</p>
@@ -30,7 +30,7 @@
                 <button class="rounded-lg bg-ink-800 px-3 py-2 text-sm text-white">Associa</button>
             </form>
         @empty
-            <p class="rounded-2xl border border-ink-100 bg-white p-5 text-center text-sm text-ink-400">Nessun documento non associato.</p>
+            <p class="rounded-2xl border border-ink-200 bg-white p-5 text-center text-sm text-ink-400">Nessun documento non associato.</p>
         @endforelse
     </div>
 

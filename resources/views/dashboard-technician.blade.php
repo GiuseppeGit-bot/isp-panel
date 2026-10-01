@@ -27,10 +27,10 @@
     </div>
 
     @if ($canSeeWorkOrders)
-        <div data-tour="my-work-orders" class="overflow-hidden rounded-2xl border border-ink-100 bg-white shadow-sm shadow-ink-900/5">
+        <div data-tour="my-work-orders" class="overflow-hidden border border-ink-200 bg-white">
             <div class="flex items-center justify-between gap-4 border-b border-ink-100 px-5 py-4">
                 <div>
-                    <h2 class="text-sm font-semibold text-ink-900">I tuoi interventi</h2>
+                    <h2 class="text-xs font-semibold uppercase tracking-wide text-ink-700">I tuoi interventi</h2>
                     <p class="text-xs text-ink-500">
                         {{ $myWorkOrdersCount }} {{ $myWorkOrdersCount === 1 ? 'aperto' : 'aperti' }}
                         @if ($myOverdueCount > 0)
@@ -103,7 +103,7 @@
             @foreach ($quickLinks as $link)
                 <a
                     href="{{ route($link['route']) }}"
-                    class="flex items-center gap-3 rounded-2xl border border-ink-100 bg-white p-4 shadow-sm shadow-ink-900/5 transition hover:border-brand-200 hover:shadow-md"
+                    class="flex items-center gap-3 rounded-2xl border border-ink-200 bg-white p-4 shadow-sm shadow-ink-900/5 transition hover:border-brand-200 hover:shadow-md"
                 >
                     <span class="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-brand-50 text-brand-600">
                         <x-icon :name="$link['icon']" class="h-5 w-5" />

@@ -3,17 +3,17 @@
 @section('title', 'Cestino · '.$customer->name)
 
 @section('content')
-    <div class="mx-auto max-w-5xl space-y-5">
+    <div class="space-y-5">
         <div>
             <a href="{{ route('customer-folders.index', $customer) }}" class="text-sm font-medium text-ink-500 hover:text-brand-600">← Torna alle cartelle</a>
-            <h1 class="mt-2 text-2xl font-semibold text-ink-900">Cestino di {{ $customer->name }}</h1>
+            <h1 class="mt-2 text-xl font-semibold text-ink-800">Cestino di {{ $customer->name }}</h1>
             <p class="mt-1 text-sm text-ink-500">Gli elementi vengono eliminati definitivamente dopo 30 giorni.</p>
         </div>
 
-        <div class="overflow-hidden rounded-2xl border border-ink-100 bg-white shadow-sm">
+        <div class="overflow-hidden border border-ink-200 bg-white">
             <div class="overflow-x-auto">
                 <table class="w-full text-left text-sm">
-                    <thead class="bg-ink-50 text-xs uppercase tracking-wide text-ink-500"><tr><th class="px-5 py-3">Elemento</th><th class="px-5 py-3">Eliminato</th><th class="px-5 py-3">Da</th><th class="px-5 py-3 text-right">Azioni</th></tr></thead>
+                    <thead class="bg-ink-100 text-xs uppercase tracking-wide text-ink-600"><tr><th class="px-5 py-3">Elemento</th><th class="px-5 py-3">Eliminato</th><th class="px-5 py-3">Da</th><th class="px-5 py-3 text-right">Azioni</th></tr></thead>
                     <tbody class="divide-y divide-ink-100">
                         @forelse ($items as $item)
                             <tr>

@@ -20,7 +20,7 @@
 
         <section
             x-data="{ folderOpen: false, uploadOpen: false }"
-            class="flex min-h-[38rem] flex-1 flex-col overflow-hidden rounded-2xl border border-ink-100 bg-white shadow-sm shadow-ink-900/5"
+            class="flex min-h-[38rem] flex-1 flex-col overflow-hidden border border-ink-200 bg-white"
         >
             {{-- Barra principale: mantiene il menu globale del gestionale e
                  riprende la struttura pulita del file manager di riferimento. --}}
@@ -117,7 +117,7 @@
                         @canany(['update', 'delete', 'managePermissions'], $item)
                             <details class="absolute right-1 top-1 text-left opacity-0 transition group-hover:opacity-100 open:opacity-100">
                                 <summary class="flex h-7 w-7 cursor-pointer list-none items-center justify-center rounded-lg bg-white text-ink-500 shadow-sm ring-1 ring-ink-100">⋮</summary>
-                                <div class="absolute right-0 z-20 mt-1 w-52 space-y-1 rounded-xl border border-ink-100 bg-white p-2 shadow-xl">
+                                <div class="absolute right-0 z-20 mt-1 w-52 space-y-1 rounded-xl border border-ink-200 bg-white p-2 shadow-xl">
                                     @can('update', $item)
                                         <form method="POST" action="{{ route('customer-folders.rename', [$customer, $item]) }}" class="space-y-1.5">
                                             @csrf @method('PATCH')

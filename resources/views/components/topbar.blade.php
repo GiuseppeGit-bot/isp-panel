@@ -45,7 +45,7 @@
                 x-transition:leave="transition ease-in duration-100"
                 x-transition:leave-start="opacity-100 scale-100"
                 x-transition:leave-end="opacity-0 scale-95"
-                class="absolute right-0 z-40 mt-2 w-80 origin-top-right rounded-xl border border-ink-100 bg-white p-1.5 shadow-xl shadow-ink-900/10"
+                class="absolute right-0 z-40 mt-2 w-80 origin-top-right rounded-xl border border-ink-200 bg-white p-1.5 shadow-xl shadow-ink-900/10"
             >
                 <div class="flex items-center justify-between px-2 py-1.5">
                     <span class="text-sm font-semibold text-ink-800">Notifiche</span>

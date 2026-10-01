@@ -15,7 +15,7 @@
             } }">
             <x-infra.table :headers="['Nome', 'POP', 'Dispositivo', 'IP gestione', 'API', 'Subnet', 'Stato', 'Azioni']">
                 @forelse ($brasList as $bras)
-                    <tr class="align-top hover:bg-ink-50/60">
+                    <tr class="align-top hover:bg-brand-50/70">
                         <td class="px-4 py-3"><p class="font-medium text-ink-900">{{ $bras->name }}</p><p class="font-mono text-xs text-ink-400">{{ $bras->code }}</p></td>
                         <td class="px-4 py-3 text-ink-600">{{ $bras->pop?->name ?? '-' }}</td>
                         <td class="px-4 py-3 text-ink-600">{{ \App\Support\Network\InfrastructureLabels::humanize($bras->device_type) }}<p class="text-xs text-ink-400">{{ collect([$bras->vendor, $bras->model])->filter()->implode(' ') }}</p></td>
@@ -26,7 +26,7 @@
                         <td class="px-4 py-3"><x-infra.status :value="$bras->status" /></td>
                         <td class="px-4 py-3">
                             <x-infra.row-actions :edit="route('infrastructure.bras.edit', $bras)" :delete="route('infrastructure.bras.destroy', $bras)">
-                                <button type="button" title="Prova connessione API" aria-label="Prova connessione API" @click="test({{ $bras->id }}, @js(route('infrastructure.bras.test-connection', $bras)))" :disabled="busy[{{ $bras->id }}]" class="inline-flex h-8 w-8 items-center justify-center rounded-lg bg-teal-500 text-white transition hover:brightness-110 disabled:opacity-50"><x-icon name="signal" class="h-4 w-4" /></button>
+                                <button type="button" title="Prova connessione API" aria-label="Prova connessione API" @click="test({{ $bras->id }}, @js(route('infrastructure.bras.test-connection', $bras)))" :disabled="busy[{{ $bras->id }}]" class="inline-flex h-8 w-8 items-center justify-center rounded-lg bg-brand-600 text-white transition hover:brightness-110 disabled:opacity-50"><x-icon name="signal" class="h-4 w-4" /></button>
                                 <form method="POST" action="{{ route('infrastructure.bras.toggle', $bras) }}">@csrf<button title="Attiva / manutenzione" aria-label="Attiva / manutenzione" class="inline-flex h-8 w-8 items-center justify-center rounded-lg bg-amber-500 text-white transition hover:brightness-110"><x-icon name="refresh-cw" class="h-4 w-4" /></button></form>
                             </x-infra.row-actions>
                         </td>
@@ -37,7 +37,7 @@
             </x-infra.table>
         </div>
 
-        <section class="mt-8 rounded-2xl border border-ink-100 bg-white p-5 shadow-sm shadow-ink-900/5">
+        <section class="mt-8 rounded-2xl border border-ink-200 bg-white p-5 shadow-sm shadow-ink-900/5">
             <h3 class="font-semibold text-ink-900">Kit di rete</h3>
             <p class="mb-4 text-sm text-ink-500">Raggruppamenti di subnet per provider.</p>
             @can('network.manage')

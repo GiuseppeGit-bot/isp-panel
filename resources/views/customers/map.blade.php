@@ -55,7 +55,7 @@
         <div class="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
             <div>
                 <p class="text-xs font-semibold uppercase tracking-[0.16em] text-brand-600">Copertura clienti</p>
-                <h1 class="mt-1 text-2xl font-semibold tracking-tight text-ink-900">Mappa sedi</h1>
+                <h1 class="mt-1 text-xl font-semibold text-ink-800">Mappa sedi</h1>
                 <p class="mt-1 text-sm text-ink-500">
                     {{ $mappedCustomerCount }} clienti · {{ $mappedCount }} sedi visibili
                 </p>
@@ -210,7 +210,7 @@
 
             const escapeHtml = (value) => String(value ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#039;' })[c]);
             const link = (url, label, primary = false) => url
-                ? `<a href="${escapeHtml(url)}" class="rounded-lg px-2.5 py-1 text-xs font-semibold ${primary ? 'bg-sky-600 text-white' : 'border border-slate-200 text-slate-700'}">${label}</a>`
+                ? `<a href="${escapeHtml(url)}" class="rounded-lg px-2.5 py-1 text-xs font-semibold ${primary ? 'bg-brand-600 text-white' : 'border border-slate-200 text-slate-700'}">${label}</a>`
                 : '';
             const row = (label, value) => value ? `<p class="text-xs text-slate-500"><span class="font-semibold text-slate-600">${label}:</span> ${escapeHtml(value)}</p>` : '';
             const navUrl = (p) => `https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(`${p.lat},${p.lng}`)}`;

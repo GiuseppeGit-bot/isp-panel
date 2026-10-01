@@ -36,7 +36,7 @@
     <div class="mb-6 flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
         <div>
             <p class="text-xs font-semibold uppercase tracking-[0.16em] text-brand-600">NOC overview</p>
-            <h1 class="mt-1 text-2xl font-semibold tracking-tight text-ink-900">Network Status</h1>
+            <h1 class="mt-1 text-xl font-semibold text-ink-800">Network Status</h1>
             <p class="mt-1 text-sm text-ink-500">Stato operativo di sedi, servizi e interventi, separato dalle configurazioni delle integrazioni.</p>
         </div>
         <div class="inline-flex w-fit items-center gap-2 rounded-full border border-success-200 bg-success-50 px-3 py-1.5 text-xs font-semibold text-success-700">
@@ -53,10 +53,10 @@
     </div>
 
     <div class="mt-6 grid gap-6 xl:grid-cols-[minmax(0,1.35fr)_minmax(300px,0.65fr)]">
-        <section data-tour="network-recent" class="overflow-hidden rounded-2xl border border-ink-100 bg-white shadow-sm shadow-ink-900/5">
+        <section data-tour="network-recent" class="overflow-hidden border border-ink-200 bg-white">
             <div class="flex items-center justify-between gap-4 border-b border-ink-100 px-5 py-4">
                 <div>
-                    <h2 class="text-sm font-semibold text-ink-900">Ultimi servizi aggiornati</h2>
+                    <h2 class="text-xs font-semibold uppercase tracking-wide text-ink-700">Ultimi servizi aggiornati</h2>
                     <p class="text-xs text-ink-500">Vista operativa delle assegnazioni di rete più recenti.</p>
                 </div>
                 <span class="wf-badge bg-ink-50 text-ink-500">{{ $recentServices->count() }} elementi</span>
@@ -90,9 +90,9 @@
             </div>
         </section>
 
-        <section data-tour="network-distribution" class="rounded-2xl border border-ink-100 bg-white p-5 shadow-sm shadow-ink-900/5">
+        <section data-tour="network-distribution" class="rounded-2xl border border-ink-200 bg-white p-5 shadow-sm shadow-ink-900/5">
             <div>
-                <h2 class="text-sm font-semibold text-ink-900">Distribuzione stati</h2>
+                <h2 class="text-xs font-semibold uppercase tracking-wide text-ink-700">Distribuzione stati</h2>
                 <p class="mt-1 text-xs text-ink-500">Servizi raggruppati per fase del ciclo di provisioning.</p>
             </div>
 

@@ -13,7 +13,7 @@
 <div class="space-y-6">
 
     <div>
-        <h1 class="text-2xl font-semibold text-ink-900">
+        <h1 class="text-xl font-semibold text-ink-800">
             FreeRADIUS
         </h1>
 
@@ -61,7 +61,7 @@
             value="{{ old('server_id', $editServer?->id) }}"
         >
 
-        <div class="rounded-2xl border border-ink-100 bg-white p-6 shadow-sm">
+        <div class="rounded-2xl border border-ink-200 bg-white p-6 shadow-sm">
 
             <div class="mb-6 flex items-center justify-between">
                 <div>
@@ -263,7 +263,7 @@
 
                 @foreach ($servers as $server)
 
-                    <div class="rounded-2xl border border-ink-100 bg-white p-5 shadow-sm">
+                    <div class="rounded-2xl border border-ink-200 bg-white p-5 shadow-sm">
 
                         <div class="flex items-start justify-between gap-3">
 

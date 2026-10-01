@@ -3,11 +3,11 @@
 @section('title', 'Tickets')
 
 @section('content')
-<div class="mx-auto max-w-7xl space-y-6" x-data="{ createOpen: {{ $errors->any() ? 'true' : 'false' }} }">
+<div class="space-y-6" x-data="{ createOpen: {{ $errors->any() ? 'true' : 'false' }} }">
     <div class="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
         <div>
             <p class="text-xs font-semibold uppercase tracking-[0.16em] text-brand-600">Assistenza clienti</p>
-            <h1 class="mt-1 text-2xl font-semibold tracking-tight text-ink-950">Tickets</h1>
+            <h1 class="mt-1 text-xl font-semibold text-ink-800">Tickets</h1>
             <p class="mt-1 text-sm text-ink-500">Ticket Zammad gestiti direttamente dal pannello Wi-Fire.</p>
         </div>
         @can('tickets.create')
@@ -27,7 +27,7 @@
         </div>
     @endif
 
-    <form method="GET" class="grid gap-3 rounded-2xl border border-ink-100 bg-white p-4 shadow-sm md:grid-cols-4">
+    <form method="GET" class="grid gap-3 rounded-2xl border border-ink-200 bg-white p-4 shadow-sm md:grid-cols-4">
         <input name="search" value="{{ request('search') }}" placeholder="Numero o titolo" class="rounded-xl border border-ink-200 px-3 py-2.5 text-sm">
         <select name="customer_id" class="rounded-xl border border-ink-200 bg-white px-3 py-2.5 text-sm">
             <option value="">Tutti i clienti</option>
@@ -40,18 +40,18 @@
         <button class="rounded-xl border border-ink-200 px-4 py-2.5 text-sm font-semibold text-ink-700 hover:bg-ink-50">Filtra</button>
     </form>
 
-    <div class="overflow-hidden rounded-2xl border border-ink-100 bg-white shadow-sm">
+    <div class="overflow-hidden border border-ink-200 bg-white">
         {{-- Altezza fissa + scroll qui dentro, non sulla pagina intera:
              con centinaia di ticket (es. le notifiche automatiche di
              backup Proxmox) la pagina diventava lunghissima - richiesto
              esplicitamente uno "scroll a riquadro" invece. --}}
         <div class="max-h-[70vh] overflow-y-auto overflow-x-auto">
             <table class="w-full text-left text-sm">
-                <thead class="sticky top-0 z-10 bg-ink-50 text-xs uppercase tracking-wide text-ink-500"><tr><th class="px-5 py-3">Ticket</th><th class="px-5 py-3">Titolo</th><th class="px-5 py-3">Cliente</th><th class="px-5 py-3">Stato</th><th class="px-5 py-3">Priorità</th><th class="px-5 py-3">Aggiornato</th></tr></thead>
+                <thead class="sticky top-0 z-10 bg-ink-100 text-xs uppercase tracking-wide text-ink-600"><tr><th class="px-5 py-3">Ticket</th><th class="px-5 py-3">Titolo</th><th class="px-5 py-3">Cliente</th><th class="px-5 py-3">Stato</th><th class="px-5 py-3">Priorità</th><th class="px-5 py-3">Aggiornato</th></tr></thead>
                 <tbody class="divide-y divide-ink-100">
                     @forelse ($tickets as $ticket)
                         @php($client = $customersByZammadOrganizationId->get($ticket['organization_id'] ?? ''))
-                        <tr class="hover:bg-ink-50/70">
+                        <tr class="hover:bg-brand-50/70">
                             <td class="px-5 py-4 font-semibold text-brand-700"><a href="{{ route('tickets.show', $ticket['id']) }}">#{{ $ticket['number'] ?? $ticket['id'] }}</a></td>
                             <td class="px-5 py-4 font-medium text-ink-900">{{ $ticket['title'] }}</td>
                             <td class="px-5 py-4 text-ink-600">{{ $client?->name ?? 'N/D' }}</td>

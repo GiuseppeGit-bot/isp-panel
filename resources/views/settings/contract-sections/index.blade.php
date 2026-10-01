@@ -11,7 +11,7 @@
 
     <div class="mt-6 space-y-4">
         @foreach ($sections as $section)
-            <form method="POST" action="{{ route('settings.contract-sections.update', $section) }}" class="rounded-2xl border border-ink-100 bg-white p-5 shadow-sm">
+            <form method="POST" action="{{ route('settings.contract-sections.update', $section) }}" class="rounded-2xl border border-ink-200 bg-white p-5 shadow-sm">
                 @csrf @method('PUT')
                 <div class="grid gap-3 md:grid-cols-3">
                     <input name="title" value="{{ $section->title }}" class="rounded-xl border border-ink-200 p-2.5">

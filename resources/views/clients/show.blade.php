@@ -71,7 +71,7 @@
     @endif
 
     {{-- Header cliente --}}
-    <div data-tour="client-header" class="mb-6 flex flex-col gap-6 rounded-2xl border border-ink-100 bg-white p-6 shadow-sm shadow-ink-900/5 sm:flex-row sm:items-center sm:justify-between">
+    <div data-tour="client-header" class="mb-6 flex flex-col gap-6 rounded-2xl border border-ink-200 bg-white p-6 shadow-sm shadow-ink-900/5 sm:flex-row sm:items-center sm:justify-between">
         <div class="flex items-center gap-4">
             <span class="flex h-14 w-14 shrink-0 items-center justify-center rounded-2xl bg-brand-500 text-lg font-semibold text-white">
                 {{ strtoupper(substr($customer->name, 0, 2)) }}
@@ -197,7 +197,7 @@
             </div>
             @if ($errors->has('site'))<div class="rounded-xl border border-critical-200 bg-critical-50 px-4 py-3 text-sm text-critical-700">{{ $errors->first('site') }}</div>@endif
             @forelse ($customer->sites as $site)
-                <div class="overflow-hidden rounded-2xl border border-ink-100 bg-white shadow-sm shadow-ink-900/5">
+                <div class="overflow-hidden border border-ink-200 bg-white">
                     <div class="flex flex-wrap items-center justify-between gap-3 border-b border-ink-100 bg-ink-50/50 px-5 py-3.5">
                         <div class="flex items-center gap-2.5">
                             <x-icon name="map-pin" class="h-4.5 w-4.5 text-brand-500" />
@@ -471,7 +471,7 @@
             x-transition:enter="transition ease-spring duration-250"
             x-transition:enter-start="opacity-0 translate-y-2"
             x-transition:enter-end="opacity-100 translate-y-0"
-            class="overflow-hidden rounded-2xl border border-ink-100 bg-white shadow-sm shadow-ink-900/5"
+            class="overflow-hidden border border-ink-200 bg-white"
         >
             <div class="flex items-center justify-between border-b border-ink-100 px-5 py-4">
                 <div>
@@ -518,7 +518,7 @@
             x-transition:enter="transition ease-spring duration-250"
             x-transition:enter-start="opacity-0 translate-y-2"
             x-transition:enter-end="opacity-100 translate-y-0"
-            class="mt-4 overflow-hidden rounded-2xl border border-ink-100 bg-white shadow-sm shadow-ink-900/5"
+            class="mt-4 overflow-hidden border border-ink-200 bg-white"
         >
             <div class="border-b border-ink-100 px-5 py-4">
                 <h3 class="text-sm font-semibold text-ink-900">Connettività IP</h3>
@@ -527,8 +527,8 @@
 
             <div class="overflow-x-auto">
                 <table class="w-full min-w-[640px] text-left text-sm">
-                    <thead>
-                        <tr class="border-b border-ink-100 bg-ink-50/60 text-xs font-semibold uppercase tracking-wide text-ink-500">
+                    <thead class="border-b border-ink-200 bg-ink-100 text-xs font-semibold uppercase tracking-wide text-ink-600">
+                        <tr class="border-b border-ink-200 bg-ink-100 text-xs font-semibold uppercase tracking-wide text-ink-600">
                             <th class="px-5 py-3">Sede</th>
                             <th class="px-5 py-3">Tipo</th>
                             <th class="px-5 py-3">Indirizzo IP</th>
@@ -539,7 +539,7 @@
                     </thead>
                     <tbody class="divide-y divide-ink-100">
                         @forelse ($allIpAssignments as $ip)
-                            <tr x-data="{ reveal: false }" class="hover:bg-ink-50/60">
+                            <tr x-data="{ reveal: false }" class="hover:bg-brand-50/70">
                                 <td class="px-5 py-3.5 font-medium text-ink-800">{{ $ip->site->name }}</td>
                                 <td class="px-5 py-3.5">
                                     <span class="wf-badge bg-ink-100 text-ink-600">
@@ -598,7 +598,7 @@
             x-transition:enter="transition ease-spring duration-250"
             x-transition:enter-start="opacity-0 translate-y-2"
             x-transition:enter-end="opacity-100 translate-y-0"
-            class="mt-4 overflow-hidden rounded-2xl border border-ink-100 bg-white shadow-sm shadow-ink-900/5"
+            class="mt-4 overflow-hidden border border-ink-200 bg-white"
         >
             <div class="border-b border-ink-100 px-5 py-4">
                 <h3 class="text-sm font-semibold text-ink-900">Apparati installati</h3>
@@ -607,8 +607,8 @@
 
             <div class="overflow-x-auto">
                 <table class="w-full min-w-[640px] text-left text-sm">
-                    <thead>
-                        <tr class="border-b border-ink-100 bg-ink-50/60 text-xs font-semibold uppercase tracking-wide text-ink-500">
+                    <thead class="border-b border-ink-200 bg-ink-100 text-xs font-semibold uppercase tracking-wide text-ink-600">
+                        <tr class="border-b border-ink-200 bg-ink-100 text-xs font-semibold uppercase tracking-wide text-ink-600">
                             <th class="px-5 py-3">Sede</th>
                             <th class="px-5 py-3">Apparato</th>
                             <th class="px-5 py-3">Categoria</th>
@@ -619,7 +619,7 @@
                     </thead>
                     <tbody class="divide-y divide-ink-100">
                         @forelse ($allAssetAssignments as $aa)
-                            <tr class="hover:bg-ink-50/60">
+                            <tr class="hover:bg-brand-50/70">
                                 <td class="px-5 py-3.5 font-medium text-ink-800">{{ $aa->site->name }}</td>
                                 <td class="px-5 py-3.5 text-ink-700">{{ $aa->asset->profile->label }}</td>
                                 <td class="px-5 py-3.5">

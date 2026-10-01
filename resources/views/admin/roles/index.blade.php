@@ -40,7 +40,7 @@
         x-data="rolesReorder(@js($roles->pluck('id')), @js(route('admin.roles.reorder')))"
         class="space-y-4"
     >
-        <div class="flex items-center gap-2 rounded-xl border border-ink-100 bg-white px-4 py-3 text-xs text-ink-500 shadow-sm shadow-ink-900/5">
+        <div class="flex items-center gap-2 rounded-xl border border-ink-200 bg-white px-4 py-3 text-xs text-ink-500 shadow-sm shadow-ink-900/5">
             <x-icon name="signal" class="h-4 w-4 shrink-0 text-brand-500" />
             Root vede sempre tutto, a prescindere da questo ordine. Chi ha un'azione più in alto vede anche gli ordini di
             lavoro di chi ha un'azione più in basso.
@@ -61,7 +61,7 @@
                         @dragover.prevent="dragOver($event, {{ $role->id }})"
                         @dragend="dragEnd()"
                         :class="draggingId === {{ $role->id }} ? 'opacity-40' : ''"
-                        class="flex items-center gap-3 rounded-2xl border border-ink-100 bg-white px-4 py-3 shadow-sm shadow-ink-900/5 transition"
+                        class="flex items-center gap-3 rounded-2xl border border-ink-200 bg-white px-4 py-3 shadow-sm shadow-ink-900/5 transition"
                     >
                         <span class="cursor-grab text-ink-300 active:cursor-grabbing" title="Trascina per riordinare">
                             <svg viewBox="0 0 24 24" fill="none" class="h-5 w-5"><path d="M9 6h.01M9 12h.01M9 18h.01M15 6h.01M15 12h.01M15 18h.01" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></svg>

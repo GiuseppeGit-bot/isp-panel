@@ -27,7 +27,7 @@
                                 <p class="text-xs text-ink-500" x-text="site.address"></p>
                             </div>
                             <table class="w-full text-left text-sm">
-                                <thead class="bg-ink-50 text-xs text-ink-500"><tr><th class="px-4 py-2">Servizio</th><th class="px-4 py-2">Tipo</th><th class="px-4 py-2">PPPoE / Username</th><th class="px-4 py-2">IP</th><th class="px-4 py-2 text-right">Test</th></tr></thead>
+                                <thead class="bg-ink-100 text-xs text-ink-600"><tr><th class="px-4 py-2">Servizio</th><th class="px-4 py-2">Tipo</th><th class="px-4 py-2">PPPoE / Username</th><th class="px-4 py-2">IP</th><th class="px-4 py-2 text-right">Test</th></tr></thead>
                                 <tbody>
                                     <template x-for="service in site.services" :key="service.id">
                                         <tr class="border-t border-ink-100" :class="selected && selected.id === service.id ? 'bg-brand-50/50' : ''">

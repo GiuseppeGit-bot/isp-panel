@@ -6,7 +6,7 @@
     <a href="{{ route('clients.show', $customer) }}" class="text-sm font-medium text-brand-600 hover:underline">← Scheda cliente</a>
     <div class="mb-6 mt-3">
         <p class="text-xs font-semibold uppercase tracking-[0.16em] text-brand-600">Controllo servizi</p>
-        <h1 class="mt-1 text-2xl font-semibold tracking-tight text-ink-900">{{ $customer->name }}</h1>
+        <h1 class="mt-1 text-xl font-semibold text-ink-800">{{ $customer->name }}</h1>
         <p class="mt-1 text-sm text-ink-500">Stato PPPoE, sessioni del mese, ping, traffico in tempo reale e check tecnico completo. Sola lettura: nessuna modifica ai servizi.</p>
     </div>
 
@@ -34,7 +34,7 @@
                                 hasUsername: @js(filled($username)),
                             })"
                             x-init="loadStatus()"
-                            class="rounded-2xl border border-ink-100 bg-white p-5 shadow-sm shadow-ink-900/5"
+                            class="rounded-2xl border border-ink-200 bg-white p-5 shadow-sm shadow-ink-900/5"
                         >
                             <div class="flex flex-wrap items-start justify-between gap-3">
                                 <div>
@@ -47,10 +47,10 @@
                                 </div>
                                 <div class="flex items-center gap-2">
                                     <span class="wf-badge" :class="badgeClass()" x-text="badgeLabel()"></span>
-                                    <button type="button" @click="loadStatus()" title="Aggiorna stato PPPoE" aria-label="Aggiorna stato PPPoE" class="inline-flex h-9 w-9 items-center justify-center rounded-lg bg-sky-500 text-white transition hover:brightness-110"><x-icon name="refresh-cw" class="h-4 w-4" /></button>
-                                    <button type="button" @click="$dispatch('technical-check-open', { name: @js($customer->name), servicesUrl: @js(route('clients.control.services', $customer)), assignmentId: {{ $assignment->id }} })" title="Check tecnico" aria-label="Check tecnico" class="inline-flex h-9 w-9 items-center justify-center rounded-lg bg-violet-500 text-white transition hover:brightness-110"><x-icon name="check-circle" class="h-4 w-4" /></button>
+                                    <button type="button" @click="loadStatus()" title="Aggiorna stato PPPoE" aria-label="Aggiorna stato PPPoE" class="inline-flex h-9 w-9 items-center justify-center rounded-lg bg-brand-600 text-white transition hover:brightness-110"><x-icon name="refresh-cw" class="h-4 w-4" /></button>
+                                    <button type="button" @click="$dispatch('technical-check-open', { name: @js($customer->name), servicesUrl: @js(route('clients.control.services', $customer)), assignmentId: {{ $assignment->id }} })" title="Check tecnico" aria-label="Check tecnico" class="inline-flex h-9 w-9 items-center justify-center rounded-lg bg-brand-600 text-white transition hover:brightness-110"><x-icon name="check-circle" class="h-4 w-4" /></button>
                                     <button type="button" @click="loadSessions()" title="Sessioni del mese" aria-label="Sessioni del mese" class="inline-flex h-9 w-9 items-center justify-center rounded-lg bg-green-500 text-white transition hover:brightness-110"><x-icon name="list" class="h-4 w-4" /></button>
-                                    <button type="button" @click="runPing()" title="Ping dal server" aria-label="Ping dal server" class="inline-flex h-9 w-9 items-center justify-center rounded-lg bg-teal-500 text-white transition hover:brightness-110"><x-icon name="signal" class="h-4 w-4" /></button>
+                                    <button type="button" @click="runPing()" title="Ping dal server" aria-label="Ping dal server" class="inline-flex h-9 w-9 items-center justify-center rounded-lg bg-brand-600 text-white transition hover:brightness-110"><x-icon name="signal" class="h-4 w-4" /></button>
                                     <button type="button" @click="toggleTraffic()" :class="trafficOn ? 'bg-critical-500' : 'bg-amber-500'" title="Traffico in tempo reale" aria-label="Traffico in tempo reale" class="inline-flex h-9 w-9 items-center justify-center rounded-lg text-white transition hover:brightness-110"><x-icon name="bolt" class="h-4 w-4" /></button>
                                 </div>
                             </div>
@@ -90,7 +90,7 @@
                                         </div>
                                         <div class="max-h-72 overflow-auto rounded-xl border border-ink-100">
                                             <table class="w-full text-left text-xs">
-                                                <thead class="sticky top-0 bg-ink-50 text-ink-500"><tr><th class="px-3 py-2">Inizio</th><th class="px-3 py-2">Fine</th><th class="px-3 py-2">IP</th><th class="px-3 py-2">NAS</th><th class="px-3 py-2">Durata</th><th class="px-3 py-2">↓</th><th class="px-3 py-2">↑</th><th class="px-3 py-2">Causa</th></tr></thead>
+                                                <thead class="sticky top-0 bg-ink-100 text-ink-600"><tr><th class="px-3 py-2">Inizio</th><th class="px-3 py-2">Fine</th><th class="px-3 py-2">IP</th><th class="px-3 py-2">NAS</th><th class="px-3 py-2">Durata</th><th class="px-3 py-2">↓</th><th class="px-3 py-2">↑</th><th class="px-3 py-2">Causa</th></tr></thead>
                                                 <tbody>
                                                     <template x-for="row in sessions.rows" :key="row.started_at + row.nas_ip + row.framed_ip">
                                                         <tr class="border-t border-ink-100"><td class="px-3 py-1.5" x-text="row.started_at"></td><td class="px-3 py-1.5" x-text="row.stopped_at ?? 'in corso'"></td><td class="px-3 py-1.5 font-mono" x-text="row.framed_ip ?? '-'"></td><td class="px-3 py-1.5 font-mono" x-text="row.nas_ip ?? '-'"></td><td class="px-3 py-1.5" x-text="duration(row.duration)"></td><td class="px-3 py-1.5" x-text="bytes(row.download)"></td><td class="px-3 py-1.5" x-text="bytes(row.upload)"></td><td class="px-3 py-1.5" x-text="row.terminate_cause ?? ''"></td></tr>

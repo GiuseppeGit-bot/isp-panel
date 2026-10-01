@@ -16,7 +16,7 @@
     $qualityLabel = data_get($pc, 'data_quality.label', $qualityStatus === 'unavailable' ? 'Dati non disponibili' : 'Dati parziali');
     $qualityReasons = data_get($pc, 'data_quality.reasons', []);
 @endphp
-<tr x-data="{ updatesOpen: false, hoursOpen: false }" class="hover:bg-ink-50/60">
+<tr x-data="{ updatesOpen: false, hoursOpen: false }" class="hover:bg-brand-50/70">
     <td class="px-5 py-3.5">
         <p class="font-semibold text-ink-900">{{ $displayName }}</p>
         @if (filled($pc['habitual_user'] ?? null))
@@ -78,7 +78,7 @@
         @if (count($dailyHours) > 0)
             <div x-show="hoursOpen" x-cloak class="mt-2 max-h-64 max-w-sm overflow-y-auto rounded-xl border border-ink-100 bg-ink-50/70 p-3">
                 <table class="w-full text-xs">
-                    <thead>
+                    <thead class="border-b border-ink-200 bg-ink-100 text-xs font-semibold uppercase tracking-wide text-ink-600">
                         <tr class="text-ink-500">
                             <th class="pb-1 text-left font-medium">Giorno</th>
                             <th class="pb-1 text-right font-medium">Accesso</th>
