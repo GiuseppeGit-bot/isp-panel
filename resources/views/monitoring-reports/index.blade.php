@@ -12,7 +12,7 @@
         <div class="flex flex-wrap items-start justify-between gap-5">
             <div>
                 <p class="text-xs font-semibold uppercase tracking-wide text-brand-600">Monitoraggio clienti</p>
-                <h2 class="mt-1 text-xl font-semibold text-ink-900">Report Zabbix</h2>
+                <h2 class="mt-1 text-xl font-light text-ink-800">Report Zabbix</h2>
                 <p class="mt-1 max-w-2xl text-sm text-ink-500">
                     Genera il report PC usando solo host, item ed eventi raccolti da Zabbix.
                 </p>
@@ -65,7 +65,7 @@
                             <p class="mt-1 text-xs text-critical-700">{{ $message }}</p>
                         @enderror
                     </div>
-                    <button type="submit" class="rounded-xl bg-brand-600 px-4 py-2 text-sm font-semibold text-white transition hover:bg-brand-500">
+                    <button type="submit" class="rounded-xl bg-brand-600 px-4 py-2 text-sm font-semibold text-white transition hover:bg-brand-700">
                         Rigenera
                     </button>
                 </form>

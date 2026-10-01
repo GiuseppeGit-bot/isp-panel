@@ -5,8 +5,8 @@
 @section('content')
     <a href="{{ route('clients.show', $customer) }}" class="text-sm font-medium text-brand-600 hover:underline">← Scheda cliente</a>
     <div class="mb-6 mt-3">
-        <p class="text-xs font-semibold uppercase tracking-[0.16em] text-brand-600">Controllo servizi</p>
-        <h1 class="mt-1 text-xl font-semibold text-ink-800">{{ $customer->name }}</h1>
+        <p class="text-xs font-semibold uppercase tracking-wide text-ink-400">Controllo servizi</p>
+        <h1 class="mt-1 text-xl font-light text-ink-800">{{ $customer->name }}</h1>
         <p class="mt-1 text-sm text-ink-500">Stato PPPoE, sessioni del mese, ping, traffico in tempo reale e check tecnico completo. Sola lettura: nessuna modifica ai servizi.</p>
     </div>
 

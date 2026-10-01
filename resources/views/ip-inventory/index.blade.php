@@ -12,13 +12,13 @@
             ['label' => 'IP assegnati', 'value' => $kpis['ips_assigned'], 'gradient' => 'border-t-warning-400', 'note' => 'singoli e in subnet cliente'],
         ];
         $iconButton = 'inline-flex h-8 w-8 items-center justify-center rounded-lg text-white shadow-sm transition hover:brightness-110';
-        $sourceLabel = fn (?string $type) => \App\Models\IpBlock::SOURCE_TYPES[$type] ?? ($type ?: '-');
+        $sourceLabel = fn (?string $type) => \App\Models\IpBlock::SOURCE_TYPES[$type ?? ""] ?? ($type ?: '-');
     @endphp
 
     <x-infra.page title="IP pubblici / subnet" subtitle="Blocchi, subnet operative e assegnazioni ai clienti (singolo IP o intera subnet).">
         <div class="-mt-2 mb-5 flex flex-wrap gap-2">
             @can('ipam.assign')
-                <a href="{{ route('ip-inventory.assign.form') }}" class="inline-flex items-center gap-2 rounded-xl bg-brand-600 px-4 py-2.5 text-sm font-semibold text-white shadow-sm hover:bg-brand-500"><x-icon name="plus" class="h-4 w-4" /> Assegna IP o subnet</a>
+                <a href="{{ route('ip-inventory.assign.form') }}" class="inline-flex items-center gap-2 rounded-xl bg-brand-600 px-4 py-2.5 text-sm font-semibold text-white shadow-sm hover:bg-brand-700"><x-icon name="plus" class="h-4 w-4" /> Assegna IP o subnet</a>
             @endcan
             @can('ip_inventory.edit')
                 <a href="{{ route('ip-inventory.blocks.create') }}" class="inline-flex items-center gap-2 rounded-xl border border-ink-200 bg-white px-4 py-2.5 text-sm font-medium text-ink-700 hover:bg-ink-50">Nuovo blocco</a>

@@ -15,7 +15,7 @@
     {{-- Header pagina --}}
     <div class="mb-6 flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
         <div>
-            <h2 class="text-xl font-semibold tracking-tight text-ink-900">Anagrafica clienti</h2>
+            <h2 class="text-xl font-light text-ink-800">Anagrafica clienti</h2>
             <p class="mt-1 text-sm text-ink-500">
                 @if ($search !== '')
                     {{ $customers->total() }} risultati per “{{ $search }}”

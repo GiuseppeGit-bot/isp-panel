@@ -4,7 +4,7 @@
 
 @section('content')
     <a href="{{ route('clients.show', $customer) }}" class="text-sm font-medium text-brand-600">← Torna al cliente</a>
-    <h2 class="mt-4 text-xl font-semibold text-ink-900">Preventivi: {{ $customer->name }}</h2>
+    <h2 class="mt-4 text-xl font-light text-ink-800">Preventivi: {{ $customer->name }}</h2>
     @if (session('status'))<div class="mt-4 rounded-xl border border-success-200 bg-success-50 p-3 text-sm text-success-800">{{ session('status') }}</div>@endif
     @if ($errors->any())<div class="mt-4 rounded-xl border border-danger-200 bg-danger-50 p-3 text-sm text-danger-800">{{ $errors->first() }}</div>@endif
 

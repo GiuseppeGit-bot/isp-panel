@@ -27,7 +27,7 @@
             {{ strtoupper(substr($customer->name, 0, 2)) }}
         </span>
         <div>
-            <h2 class="text-xl font-semibold tracking-tight text-ink-900">Diagnostica di rete</h2>
+            <h2 class="text-xl font-light text-ink-800">Diagnostica di rete</h2>
             <p class="mt-0.5 text-sm text-ink-500">
                 {{ $customer->name }}
                 @if ($panels->count() > 1)

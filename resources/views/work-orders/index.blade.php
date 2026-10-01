@@ -75,8 +75,8 @@
 
         <div class="mb-6 flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
             <div>
-                <p class="text-xs font-semibold uppercase tracking-[0.16em] text-brand-600">Assistenza</p>
-                <h1 class="mt-1 text-xl font-semibold text-ink-800">Ordini di lavoro</h1>
+                <p class="text-xs font-semibold uppercase tracking-wide text-ink-400">Assistenza</p>
+                <h1 class="mt-1 text-xl font-light text-ink-800">Ordini di lavoro</h1>
                 <p class="mt-1 text-sm text-ink-500">{{ $workOrders->total() }} interventi visibili a te.</p>
             </div>
             <div class="flex flex-wrap items-center gap-2">
@@ -92,7 +92,7 @@
                     <button
                         @click="$dispatch('open-modal', 'new-work-order')"
                         type="button"
-                        class="inline-flex items-center justify-center gap-2 rounded-xl bg-brand-600 px-4 py-2.5 text-sm font-semibold text-white shadow-sm transition hover:bg-brand-500"
+                        class="inline-flex items-center justify-center gap-2 rounded-xl bg-brand-600 px-4 py-2.5 text-sm font-semibold text-white shadow-sm transition hover:bg-brand-700"
                     >
                         <x-icon name="plus" class="h-4 w-4" />
                         Nuovo workorder
@@ -346,7 +346,7 @@
 
                     <div class="flex justify-end gap-3 border-t border-ink-100 bg-ink-50/70 px-6 py-4">
                         <button @click="$dispatch('close-modal', 'new-work-order')" type="button" class="rounded-xl px-4 py-2.5 text-sm font-semibold text-ink-600 transition hover:bg-white">Annulla</button>
-                        <button type="submit" class="rounded-xl bg-brand-600 px-4 py-2.5 text-sm font-semibold text-white shadow-sm transition hover:bg-brand-500">Crea workorder</button>
+                        <button type="submit" class="rounded-xl bg-brand-600 px-4 py-2.5 text-sm font-semibold text-white shadow-sm transition hover:bg-brand-700">Crea workorder</button>
                     </div>
                 </form>
             </x-modal>
@@ -421,7 +421,7 @@
 
                     <div class="flex justify-end gap-3 border-t border-ink-100 bg-ink-50/70 px-6 py-4">
                         <button @click="$dispatch('close-modal', 'edit-work-order')" type="button" class="rounded-xl px-4 py-2.5 text-sm font-semibold text-ink-600 transition hover:bg-white">Annulla</button>
-                        <button type="submit" class="rounded-xl bg-brand-600 px-4 py-2.5 text-sm font-semibold text-white shadow-sm transition hover:bg-brand-500">Salva</button>
+                        <button type="submit" class="rounded-xl bg-brand-600 px-4 py-2.5 text-sm font-semibold text-white shadow-sm transition hover:bg-brand-700">Salva</button>
                     </div>
                 </form>
             </x-modal>

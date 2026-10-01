@@ -80,7 +80,7 @@
         <div class="flex flex-wrap items-start justify-between gap-4">
             <div>
                 <p class="text-xs font-semibold uppercase tracking-wide text-brand-600">{{ $customer->name }}</p>
-                <h2 class="mt-1 text-xl font-semibold text-ink-900">Report Zabbix {{ $report->period_start->format('m/Y') }}</h2>
+                <h2 class="mt-1 text-xl font-light text-ink-800">Report Zabbix {{ $report->period_start->format('m/Y') }}</h2>
                 <p class="mt-1 flex flex-wrap items-center gap-2 text-sm text-ink-500">
                     Generato il {{ $report->prepared_at?->format('d/m/Y H:i') ?? '-' }}
                     <span class="wf-badge {{ $reportStatusBadge[0] }}">{{ $reportStatusBadge[1] }}</span>

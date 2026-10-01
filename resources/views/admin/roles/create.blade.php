@@ -18,7 +18,7 @@
     </a>
 
     <div class="mb-6">
-        <h2 class="text-xl font-semibold tracking-tight text-ink-900">Nuova azione</h2>
+        <h2 class="text-xl font-light text-ink-800">Nuova azione</h2>
         <p class="mt-1 text-sm text-ink-500">Scegli cosa può vedere/creare/modificare/eliminare chi avrà questa azione.</p>
     </div>
 

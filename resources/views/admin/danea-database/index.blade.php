@@ -37,8 +37,8 @@
 >
     <div class="flex flex-col gap-4 xl:flex-row xl:items-start xl:justify-between">
         <div>
-            <p class="text-xs font-semibold uppercase tracking-[0.16em] text-brand-600">Sistema</p>
-            <h1 class="mt-1 text-2xl font-bold text-ink-900">Database Danea</h1>
+            <p class="text-xs font-semibold uppercase tracking-wide text-ink-400">Sistema</p>
+            <h1 class="mt-1 text-xl font-light text-ink-800">Database Danea</h1>
             <p class="mt-1 max-w-2xl text-sm text-ink-500">
                 Replica centralizzata e in sola lettura dell’anagrafica importata da Danea Easyfatt.
             </p>
@@ -62,7 +62,7 @@
                 <button
                     type="submit"
                     @disabled($pendingCommand)
-                    class="inline-flex w-full items-center justify-center gap-2 rounded-xl px-4 py-2.5 text-sm font-semibold transition sm:w-auto {{ $pendingCommand ? 'cursor-wait bg-warning-50 text-warning-700' : 'bg-brand-600 text-white hover:bg-brand-500' }}"
+                    class="inline-flex w-full items-center justify-center gap-2 rounded-xl px-4 py-2.5 text-sm font-semibold transition sm:w-auto {{ $pendingCommand ? 'cursor-wait bg-warning-50 text-warning-700' : 'bg-brand-600 text-white hover:bg-brand-700' }}"
                 >
                     <x-icon name="refresh-cw" class="h-4 w-4 {{ $pendingCommand ? 'animate-spin' : '' }}" />
                     {{ $pendingCommand ? 'In aggiornamento' : 'Aggiorna ora' }}
@@ -111,7 +111,7 @@
                     placeholder="Nome, codice, P.IVA, email…"
                     class="min-w-0 flex-1 rounded-xl border-ink-200 text-sm focus:border-brand-500 focus:ring-brand-500 md:w-72"
                 >
-                <button type="submit" class="rounded-xl bg-brand-600 px-4 py-2 text-sm font-semibold text-white transition hover:bg-brand-500">Cerca</button>
+                <button type="submit" class="rounded-xl bg-brand-600 px-4 py-2 text-sm font-semibold text-white transition hover:bg-brand-700">Cerca</button>
             </form>
         </div>
 
@@ -166,7 +166,7 @@
                                 <div class="space-y-5">
                                     @foreach ($fieldGroups as $groupLabel => $fields)
                                         <section>
-                                            <h3 class="mb-2 text-xs font-bold uppercase tracking-[0.12em] text-ink-500">{{ $groupLabel }}</h3>
+                                            <h3 class="mb-2 text-xs font-bold uppercase tracking-wide text-ink-400">{{ $groupLabel }}</h3>
                                             <dl class="grid gap-2 sm:grid-cols-2 xl:grid-cols-4">
                                                 @foreach ($fields as $field => $label)
                                                     <div class="rounded-xl bg-white px-3 py-2.5 ring-1 ring-ink-100">
@@ -179,7 +179,7 @@
                                     @endforeach
 
                                     <section>
-                                        <h3 class="mb-2 text-xs font-bold uppercase tracking-[0.12em] text-ink-500">Sedi e destinazioni</h3>
+                                        <h3 class="mb-2 text-xs font-bold uppercase tracking-wide text-ink-400">Sedi e destinazioni</h3>
                                         <div class="space-y-3">
                                             @forelse ($profile->customer?->sites ?? collect() as $site)
                                                 <div class="rounded-xl bg-white p-4 ring-1 ring-ink-100">
@@ -207,7 +207,7 @@
                                     </section>
 
                                     <section>
-                                        <h3 class="mb-2 text-xs font-bold uppercase tracking-[0.12em] text-ink-500">Contatti Danea</h3>
+                                        <h3 class="mb-2 text-xs font-bold uppercase tracking-wide text-ink-400">Contatti Danea</h3>
                                         <div class="space-y-3">
                                             @forelse ($profile->customer?->daneaContacts ?? collect() as $contact)
                                                 <div class="rounded-xl bg-white p-4 ring-1 ring-ink-100">

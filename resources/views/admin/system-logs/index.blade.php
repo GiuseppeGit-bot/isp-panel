@@ -26,8 +26,8 @@
 <div class="space-y-6">
     <div class="flex flex-col gap-4 xl:flex-row xl:items-start xl:justify-between">
         <div>
-            <p class="text-xs font-semibold uppercase tracking-[0.16em] text-brand-600">Sistema</p>
-            <h1 class="mt-1 text-2xl font-bold text-ink-900">Log di sistema</h1>
+            <p class="text-xs font-semibold uppercase tracking-wide text-ink-400">Sistema</p>
+            <h1 class="mt-1 text-xl font-light text-ink-800">Log di sistema</h1>
             <p class="mt-1 max-w-2xl text-sm text-ink-500">
                 Ultime righe di <code class="rounded bg-ink-100 px-1 py-0.5 text-xs">storage/logs/{{ $selectedLog }}</code>,
                 le più recenti in cima. Sola lettura - utile per un primo controllo senza dover aprire un terminale.

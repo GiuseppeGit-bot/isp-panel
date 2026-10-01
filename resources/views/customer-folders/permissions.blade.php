@@ -6,7 +6,7 @@
     <div class="mx-auto max-w-4xl space-y-5">
         <div>
             <a href="{{ $item->is_root ? route('customer-folders.index', $customer) : route('customer-folders.show', [$customer, $item]) }}" class="text-sm font-medium text-ink-500 hover:text-brand-600">← Torna alle cartelle</a>
-            <h1 class="mt-2 text-xl font-semibold text-ink-800">Accessi: {{ $item->name }}</h1>
+            <h1 class="mt-2 text-xl font-light text-ink-800">Accessi: {{ $item->name }}</h1>
             <p class="mt-1 text-sm text-ink-500">Il permesso impostato qui prevale su quello ereditato dalla cartella superiore. “Blocca” nega esplicitamente l’accesso.</p>
         </div>
 

@@ -4,7 +4,7 @@
 
 @section('content')
     <a href="{{ route('document-templates.index') }}" class="text-sm font-medium text-brand-600">← Torna ai template</a>
-    <h2 class="mt-4 text-xl font-semibold text-ink-900">Placeholder e campi documento</h2>
+    <h2 class="mt-4 text-xl font-light text-ink-800">Placeholder e campi documento</h2>
     <p class="text-sm text-ink-500">
         Il catalogo dei campi usabili nei template (<code>@verbatim{{@endverbatim chiave @verbatim}}@endverbatim</code>).
         "Compilabile a mano" li rende disponibili nel form dinamico di preventivi/ordini. "Formula" li calcola da solo a partire da altri placeholder numerici (es. <code>offer.monthly_price * (1 - quote.discount_percent / 100)</code>).

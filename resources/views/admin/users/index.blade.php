@@ -16,7 +16,7 @@
 
     <div class="mb-6 flex flex-wrap items-center justify-between gap-3">
         <div>
-            <h2 class="text-xl font-semibold tracking-tight text-ink-900">Gestione utenti</h2>
+            <h2 class="text-xl font-light text-ink-800">Gestione utenti</h2>
             <p class="mt-1 text-sm text-ink-500">Decidi chi è root (vede/fa tutto) e quali azioni ha ogni altro utente.</p>
         </div>
         <div class="flex items-center gap-2">
@@ -32,7 +32,7 @@
                 data-tour="users-add-button"
                 type="button"
                 @click="$dispatch('open-modal', 'add-team-member')"
-                class="inline-flex items-center gap-2 rounded-xl bg-brand-600 px-3.5 py-2 text-sm font-semibold text-white shadow-sm transition hover:bg-brand-500"
+                class="inline-flex items-center gap-2 rounded-xl bg-brand-600 px-3.5 py-2 text-sm font-semibold text-white shadow-sm transition hover:bg-brand-700"
             >
                 <x-icon name="plus" class="h-4 w-4" />
                 Aggiungi persona al team
@@ -210,7 +210,7 @@
                 </button>
                 <button
                     type="submit"
-                    class="rounded-xl bg-brand-600 px-4 py-2 text-sm font-semibold text-white shadow-sm transition hover:bg-brand-500"
+                    class="rounded-xl bg-brand-600 px-4 py-2 text-sm font-semibold text-white shadow-sm transition hover:bg-brand-700"
                 >
                     Invia invito
                 </button>
@@ -248,7 +248,7 @@
                     </button>
                     <button
                         type="submit"
-                        class="rounded-xl bg-brand-600 px-4 py-2 text-sm font-semibold text-white shadow-sm transition hover:bg-brand-500"
+                        class="rounded-xl bg-brand-600 px-4 py-2 text-sm font-semibold text-white shadow-sm transition hover:bg-brand-700"
                     >
                         Salva
                     </button>

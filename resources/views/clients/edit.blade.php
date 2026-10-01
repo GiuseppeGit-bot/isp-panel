@@ -16,7 +16,7 @@
         Torna al dettaglio cliente
     </a>
 
-    <h2 class="mb-6 text-xl font-semibold tracking-tight text-ink-900">Modifica cliente</h2>
+    <h2 class="mb-6 text-xl font-light text-ink-800">Modifica cliente</h2>
 
     {{-- enctype multipart: serve per il caricamento del logo (Branding Manager). --}}
     <form method="POST" action="{{ route('clients.update', $customer) }}" enctype="multipart/form-data">

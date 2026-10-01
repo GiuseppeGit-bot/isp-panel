@@ -5,7 +5,7 @@
 @section('content')
     <a href="{{ route('clients.show', $customer) }}" class="text-sm font-medium text-brand-600">← Torna al cliente</a>
     <div class="mt-4 flex items-center justify-between">
-        <div><h2 class="text-xl font-semibold text-ink-900">Servizi: {{ $site->name }}</h2><p class="text-sm text-ink-500">{{ $customer->name }}</p></div>
+        <div><h2 class="text-xl font-light text-ink-800">Servizi: {{ $site->name }}</h2><p class="text-sm text-ink-500">{{ $customer->name }}</p></div>
     </div>
     @if (session('pppoe_credentials'))
         <div class="mt-4 rounded-xl border border-warning-200 bg-warning-50 p-4 text-sm text-warning-800">Credenziali PPPoE create — copiale ora: <code>{{ session('pppoe_credentials.username') }}</code> / <code>{{ session('pppoe_credentials.password') }}</code></div>

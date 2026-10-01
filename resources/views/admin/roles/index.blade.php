@@ -14,7 +14,7 @@
 
     <div class="mb-6 flex flex-wrap items-center justify-between gap-3">
         <div>
-            <h2 class="text-xl font-semibold tracking-tight text-ink-900">Azioni e permessi</h2>
+            <h2 class="text-xl font-light text-ink-800">Azioni e permessi</h2>
             <p class="mt-1 text-sm text-ink-500">
                 Un'azione è un insieme di permessi (es. "Tecnico", "Project Manager") da assegnare a uno o più utenti in
                 <a href="{{ route('admin.users.index') }}" class="font-medium text-brand-600 hover:underline">Gestione utenti</a>.
@@ -24,7 +24,7 @@
         <a
             data-tour="roles-new-button"
             href="{{ route('admin.roles.create') }}"
-            class="inline-flex items-center gap-2 rounded-xl bg-brand-600 px-4 py-2.5 text-sm font-semibold text-white shadow-sm transition hover:bg-brand-500"
+            class="inline-flex items-center gap-2 rounded-xl bg-brand-600 px-4 py-2.5 text-sm font-semibold text-white shadow-sm transition hover:bg-brand-700"
         >
             <x-icon name="plus" class="h-4 w-4" />
             Nuova azione

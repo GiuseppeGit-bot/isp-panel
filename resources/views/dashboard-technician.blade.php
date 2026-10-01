@@ -22,7 +22,7 @@
     <x-tour-steps :steps="$tourSteps" />
 
     <div class="mb-6">
-        <h1 class="text-xl font-semibold tracking-tight text-ink-900">Ciao, {{ auth()->user()->name }}</h1>
+        <h1 class="text-xl font-light text-ink-800">Ciao, {{ auth()->user()->name }}</h1>
         <p class="mt-1 text-sm text-ink-500">{{ now()->translatedFormat('l d F Y') }}</p>
     </div>
 

@@ -32,8 +32,8 @@
 
     <div class="mb-5 flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
         <div>
-            <p class="text-xs font-semibold uppercase tracking-[0.16em] text-brand-600">Assistenza</p>
-            <h1 class="mt-1 text-xl font-semibold text-ink-800">Calendario tecnici</h1>
+            <p class="text-xs font-semibold uppercase tracking-wide text-ink-400">Assistenza</p>
+            <h1 class="mt-1 text-xl font-light text-ink-800">Calendario tecnici</h1>
             <p class="mt-1 text-sm text-ink-500">Pianificazione mensile, settimanale e a elenco.</p>
         </div>
         <div class="flex flex-wrap items-center gap-4 text-xs font-medium text-ink-600">
@@ -75,7 +75,7 @@
                                     <span x-show="selected.priorityLabel" x-cloak class="wf-badge bg-ink-100 text-ink-600" x-text="selected.priorityLabel"></span>
                                 </div>
                                 @can('intervention_reports.create')
-                                    <a :href="`/work-orders/${selected.id}/report/create`" class="rounded-lg bg-brand-600 px-3 py-1.5 text-xs font-semibold text-white transition hover:bg-brand-500">Compila rapporto →</a>
+                                    <a :href="`/work-orders/${selected.id}/report/create`" class="rounded-lg bg-brand-600 px-3 py-1.5 text-xs font-semibold text-white transition hover:bg-brand-700">Compila rapporto →</a>
                                 @endcan
                             </div>
                         </div>

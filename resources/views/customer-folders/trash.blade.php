@@ -6,7 +6,7 @@
     <div class="space-y-5">
         <div>
             <a href="{{ route('customer-folders.index', $customer) }}" class="text-sm font-medium text-ink-500 hover:text-brand-600">← Torna alle cartelle</a>
-            <h1 class="mt-2 text-xl font-semibold text-ink-800">Cestino di {{ $customer->name }}</h1>
+            <h1 class="mt-2 text-xl font-light text-ink-800">Cestino di {{ $customer->name }}</h1>
             <p class="mt-1 text-sm text-ink-500">Gli elementi vengono eliminati definitivamente dopo 30 giorni.</p>
         </div>
 

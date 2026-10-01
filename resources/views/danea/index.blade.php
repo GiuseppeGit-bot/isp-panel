@@ -13,7 +13,7 @@
 
     {{-- Intestazione --}}
     <div>
-        <h1 class="text-2xl font-bold text-ink-900">
+        <h1 class="text-xl font-light text-ink-800">
             Fatturazione Danea
         </h1>
 

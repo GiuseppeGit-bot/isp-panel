@@ -18,7 +18,7 @@
     </a>
 
     <div class="mb-6">
-        <h2 class="text-xl font-semibold tracking-tight text-ink-900">Modifica «{{ $role->name }}»</h2>
+        <h2 class="text-xl font-light text-ink-800">Modifica «{{ $role->name }}»</h2>
         <p class="mt-1 text-sm text-ink-500">Cosa può vedere/creare/modificare/eliminare chi ha questa azione.</p>
     </div>
 

@@ -5,7 +5,7 @@
 @section('content')
     <div class="mb-5">
         <a href="{{ route('clients.show', $customer) }}" class="text-sm font-medium text-brand-600 hover:underline">← Torna a {{ $customer->name }}</a>
-        <h1 class="mt-2 text-xl font-semibold text-ink-800">Interni telefonici → dipendente: {{ $site->name }}</h1>
+        <h1 class="mt-2 text-xl font-light text-ink-800">Interni telefonici → dipendente: {{ $site->name }}</h1>
         <p class="mt-1 text-sm text-ink-500">
             A sinistra gli interni letti in questo momento dal centralino (con l'IP del telefono registrato, utile
             per riconoscere la postazione). Collega ognuno a un dipendente - si può sempre modificare dopo.

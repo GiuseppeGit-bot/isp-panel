@@ -5,7 +5,7 @@
 @section('content')
     <div class="flex items-center justify-between">
         <div>
-            <h2 class="text-xl font-semibold text-ink-900">Documenti non associati</h2>
+            <h2 class="text-xl font-light text-ink-800">Documenti non associati</h2>
             <p class="text-sm text-ink-500">Documenti caricati senza cliente: associali qui appena sai a chi appartengono.</p>
         </div>
         <a href="{{ route('documents.upload.create') }}" class="rounded-xl bg-brand-600 px-4 py-2.5 text-sm font-semibold text-white">Carica documento</a>

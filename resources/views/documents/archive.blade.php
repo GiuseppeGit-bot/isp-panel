@@ -5,7 +5,7 @@
 @section('content')
     <div class="flex flex-wrap items-center justify-between gap-3">
         <div>
-            <h2 class="text-xl font-semibold text-ink-900">Documenti</h2>
+            <h2 class="text-xl font-light text-ink-800">Documenti</h2>
             <p class="text-sm text-ink-500">Archivio di tutti i documenti generati: contratti, preventivi, ordini, schemi, rapporti di intervento.</p>
         </div>
         <div class="flex gap-2">

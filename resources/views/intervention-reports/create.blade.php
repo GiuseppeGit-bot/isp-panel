@@ -22,7 +22,7 @@
     <div class="mb-6 rounded-2xl border border-ink-200 bg-white p-6 shadow-sm shadow-ink-900/5">
         <div class="flex flex-wrap items-start justify-between gap-4">
             <div>
-                <h2 class="text-xl font-semibold tracking-tight text-ink-900">{{ $workOrder->title }}</h2>
+                <h2 class="text-xl font-light text-ink-800">{{ $workOrder->title }}</h2>
                 <p class="mt-1 text-sm text-ink-500">
                     {{ $workOrder->site->customer->name }} · {{ $workOrder->site->name }}
                 </p>

@@ -77,7 +77,7 @@
                 {{ strtoupper(substr($customer->name, 0, 2)) }}
             </span>
             <div>
-                <h2 class="text-xl font-semibold tracking-tight text-ink-900">{{ $customer->name }}</h2>
+                <h2 class="text-xl font-light text-ink-800">{{ $customer->name }}</h2>
                 <p class="mt-0.5 text-sm text-ink-500">
                     {{ $customer->vat_number ?? '-' }} · Cod. Danea {{ $customer->danea_code ?? '-' }}
                 </p>
@@ -189,7 +189,7 @@
             <div class="flex items-center justify-between">
                 <h3 class="text-sm font-semibold text-ink-900">Sedi e servizi</h3>
                 @can('clients.edit')
-                    <button type="button" @click="$dispatch('open-modal', 'new-site')" class="inline-flex items-center gap-1.5 rounded-lg bg-brand-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-brand-500">
+                    <button type="button" @click="$dispatch('open-modal', 'new-site')" class="inline-flex items-center gap-1.5 rounded-lg bg-brand-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-brand-700">
                         <x-icon name="plus" class="h-3.5 w-3.5" />
                         Aggiungi sede
                     </button>
@@ -459,7 +459,7 @@
                         <span class="flex h-10 w-10 items-center justify-center rounded-xl bg-white text-brand-600 shadow-sm"><x-icon name="receipt" class="h-5 w-5" /></span>
                         <div><h3 class="text-sm font-semibold text-ink-900">Ticket assistenza</h3><p class="text-xs text-ink-500">Richieste, conversazioni e stato lavorazione collegati al cliente.</p></div>
                     </div>
-                    <a href="{{ route('tickets.index', ['customer_id' => $customer->id]) }}" class="rounded-xl bg-brand-600 px-4 py-2 text-xs font-semibold text-white hover:bg-brand-500">Apri elenco ticket</a>
+                    <a href="{{ route('tickets.index', ['customer_id' => $customer->id]) }}" class="rounded-xl bg-brand-600 px-4 py-2 text-xs font-semibold text-white hover:bg-brand-700">Apri elenco ticket</a>
                 </div>
             </div>
         @endcan

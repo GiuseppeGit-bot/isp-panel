@@ -13,7 +13,7 @@
 <div class="space-y-6">
 
     <div>
-        <h1 class="text-xl font-semibold text-ink-800">
+        <h1 class="text-xl font-light text-ink-800">
             FreeRADIUS
         </h1>
 
@@ -233,7 +233,7 @@
 
                     <button
                         type="submit"
-                        class="mt-4 w-full rounded-xl bg-brand-600 px-4 py-2.5 font-medium text-white hover:bg-brand-500"
+                        class="mt-4 w-full rounded-xl bg-brand-600 px-4 py-2.5 font-medium text-white hover:bg-brand-700"
                     >
                         {{ $editServer ? 'Salva modifiche' : 'Salva' }}
                     </button>

@@ -27,7 +27,7 @@
             <span class="mb-1 block text-xs font-semibold text-ink-500">Longitudine</span>
             <input type="number" step="0.0000001" name="lng" value="{{ $site->lng }}" placeholder="14.268120" class="w-full rounded-lg border border-ink-200 px-2.5 py-2 text-xs text-ink-800 outline-none focus:border-brand-400 focus:ring-2 focus:ring-brand-100">
         </label>
-        <button type="submit" class="col-span-2 rounded-lg bg-brand-600 px-3 py-2 text-xs font-semibold text-white transition hover:bg-brand-500">Salva coordinate manuali</button>
+        <button type="submit" class="col-span-2 rounded-lg bg-brand-600 px-3 py-2 text-xs font-semibold text-white transition hover:bg-brand-700">Salva coordinate manuali</button>
     </form>
 
     @if (! $site->hasManualCoordinates())

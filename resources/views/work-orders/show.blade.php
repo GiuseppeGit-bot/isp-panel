@@ -14,7 +14,7 @@
     <div class="mt-4 flex flex-wrap items-start justify-between gap-3">
         <div>
             <p class="font-mono text-xs font-semibold text-ink-500">{{ $workOrder->code }}</p>
-            <h2 class="text-xl font-semibold text-ink-900">{{ $workOrder->title }}</h2>
+            <h2 class="text-xl font-light text-ink-800">{{ $workOrder->title }}</h2>
             <p class="text-sm text-ink-500">{{ $workOrder->site?->customer?->name }} · {{ $workOrder->site?->name }} · {{ $workOrder->technicianDisplayName() ?? 'Da assegnare' }}</p>
         </div>
         <span class="wf-badge bg-ink-100 text-ink-700">{{ $workOrder->zammad_state ?? $workOrder->status }}</span>

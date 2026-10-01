@@ -4,7 +4,7 @@
 
 @section('content')
     <a href="{{ route('document-templates.index') }}" class="text-sm font-medium text-brand-600">← Torna ai template</a>
-    <h2 class="mt-4 text-xl font-semibold text-ink-900">Sezioni di Contratto</h2>
+    <h2 class="mt-4 text-xl font-light text-ink-800">Sezioni di Contratto</h2>
     <p class="text-sm text-ink-500">Capitoli riusabili (es. "Condizioni generali", "SLA", "Privacy") componibili nei template documento.</p>
     @if (session('status'))<div class="mt-4 rounded-xl border border-success-200 bg-success-50 p-3 text-sm text-success-800">{{ session('status') }}</div>@endif
     @if ($errors->any())<div class="mt-4 rounded-xl border border-danger-200 bg-danger-50 p-3 text-sm text-danger-800">{{ $errors->first() }}</div>@endif

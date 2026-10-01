@@ -14,11 +14,11 @@
     <div class="space-y-5">
         <div class="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
             <div>
-                <p class="text-xs font-semibold uppercase tracking-[0.16em] text-brand-600">Impostazioni clienti</p>
-                <h1 class="mt-1 text-xl font-semibold text-ink-800">Posizioni sedi</h1>
+                <p class="text-xs font-semibold uppercase tracking-wide text-ink-400">Impostazioni clienti</p>
+                <h1 class="mt-1 text-xl font-light text-ink-800">Posizioni sedi</h1>
                 <p class="mt-1 text-sm text-ink-500">Correggi le coordinate oppure ricavale automaticamente dall'indirizzo.</p>
             </div>
-            <a href="{{ route('map') }}" class="inline-flex items-center justify-center gap-2 rounded-xl bg-brand-600 px-3 py-2 text-sm font-semibold text-white transition hover:bg-brand-500">
+            <a href="{{ route('map') }}" class="inline-flex items-center justify-center gap-2 rounded-xl bg-brand-600 px-3 py-2 text-sm font-semibold text-white transition hover:bg-brand-700">
                 <x-icon name="map-pin" class="h-4 w-4" />
                 Apri mappa clienti
             </a>
@@ -54,7 +54,7 @@
                 </select>
             </label>
 
-            <button type="submit" class="rounded-xl bg-brand-600 px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-brand-500">Filtra</button>
+            <button type="submit" class="rounded-xl bg-brand-600 px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-brand-700">Filtra</button>
             <a href="{{ route('settings.customer-site-positions.index') }}" class="rounded-xl border border-ink-200 bg-white px-4 py-2.5 text-center text-sm font-semibold text-ink-700 transition hover:bg-ink-50">Reset</a>
         </form>
 
@@ -126,7 +126,7 @@
                                             <span class="sr-only">Longitudine di {{ $site->name }}</span>
                                             <input type="number" step="0.0000001" name="lng" value="{{ $site->lng }}" placeholder="Longitudine" class="w-32 rounded-lg border border-ink-200 px-2.5 py-2 text-xs text-ink-800 outline-none focus:border-brand-600 focus:ring-2 focus:ring-brand-100">
                                         </label>
-                                        <button type="submit" class="rounded-lg bg-brand-600 px-3 py-2 text-xs font-semibold text-white transition hover:bg-brand-500">Salva</button>
+                                        <button type="submit" class="rounded-lg bg-brand-600 px-3 py-2 text-xs font-semibold text-white transition hover:bg-brand-700">Salva</button>
                                     </form>
                                 </td>
                             </tr>

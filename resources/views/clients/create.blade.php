@@ -17,7 +17,7 @@
         Torna all'elenco clienti
     </a>
 
-    <h2 class="mb-6 text-xl font-semibold tracking-tight text-ink-900">Nuovo cliente</h2>
+    <h2 class="mb-6 text-xl font-light text-ink-800">Nuovo cliente</h2>
 
     <form method="POST" action="{{ route('clients.store') }}">
         @csrf

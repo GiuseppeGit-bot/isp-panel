@@ -5,12 +5,12 @@
         @if ($back)
             <a href="{{ $back }}" class="mb-1 inline-block text-sm font-medium text-brand-600 hover:underline">← Torna all'elenco</a>
         @endif
-        <h2 class="text-xl font-semibold tracking-tight text-ink-900">{{ $title }}</h2>
+        <h2 class="text-xl font-light text-ink-800">{{ $title }}</h2>
         @if ($subtitle)<p class="mt-1 text-sm text-ink-500">{{ $subtitle }}</p>@endif
     </div>
     @if ($createRoute)
         @can('network.manage')
-            <a href="{{ $createRoute }}" class="inline-flex items-center gap-2 self-start rounded-xl bg-brand-600 px-4 py-2.5 text-sm font-semibold text-white shadow-sm transition hover:bg-brand-500">
+            <a href="{{ $createRoute }}" class="inline-flex items-center gap-2 self-start rounded-xl bg-brand-600 px-4 py-2.5 text-sm font-semibold text-white shadow-sm transition hover:bg-brand-700">
                 <x-icon name="plus" class="h-4 w-4" />
                 {{ $createLabel }}
             </a>

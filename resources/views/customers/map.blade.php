@@ -54,8 +54,8 @@
     <div class="flex h-[calc(100dvh-6rem)] min-h-[34rem] flex-col gap-3 lg:h-[calc(100dvh-8rem)]">
         <div class="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
             <div>
-                <p class="text-xs font-semibold uppercase tracking-[0.16em] text-brand-600">Copertura clienti</p>
-                <h1 class="mt-1 text-xl font-semibold text-ink-800">Mappa sedi</h1>
+                <p class="text-xs font-semibold uppercase tracking-wide text-ink-400">Copertura clienti</p>
+                <h1 class="mt-1 text-xl font-light text-ink-800">Mappa sedi</h1>
                 <p class="mt-1 text-sm text-ink-500">
                     {{ $mappedCustomerCount }} clienti · {{ $mappedCount }} sedi visibili
                 </p>
@@ -76,7 +76,7 @@
                     </a>
                 @endif
 
-                <a href="{{ route('clients.index') }}" class="inline-flex items-center gap-2 rounded-xl bg-brand-600 px-3 py-2 text-sm font-semibold text-white transition hover:bg-brand-500">
+                <a href="{{ route('clients.index') }}" class="inline-flex items-center gap-2 rounded-xl bg-brand-600 px-3 py-2 text-sm font-semibold text-white transition hover:bg-brand-700">
                     <x-icon name="users" class="h-4 w-4" />
                     Elenco clienti
                 </a>

@@ -35,8 +35,8 @@
 
     <div class="mb-6 flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
         <div>
-            <p class="text-xs font-semibold uppercase tracking-[0.16em] text-brand-600">NOC overview</p>
-            <h1 class="mt-1 text-xl font-semibold text-ink-800">Network Status</h1>
+            <p class="text-xs font-semibold uppercase tracking-wide text-ink-400">NOC overview</p>
+            <h1 class="mt-1 text-xl font-light text-ink-800">Network Status</h1>
             <p class="mt-1 text-sm text-ink-500">Stato operativo di sedi, servizi e interventi, separato dalle configurazioni delle integrazioni.</p>
         </div>
         <div class="inline-flex w-fit items-center gap-2 rounded-full border border-success-200 bg-success-50 px-3 py-1.5 text-xs font-semibold text-success-700">
