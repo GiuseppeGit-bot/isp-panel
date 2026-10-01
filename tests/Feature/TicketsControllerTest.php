@@ -49,6 +49,41 @@ class TicketsControllerTest extends TestCase
             ->assertSee('3 alta');
     }
 
+    public function test_ticket_list_shows_group_owner_and_a_clickable_row(): void
+    {
+        $user = User::factory()->create();
+        $user->givePermissionTo('tickets.view');
+        $this->fakeZammad([
+            'tickets' => [[
+                'id' => 7, 'number' => '260007', 'title' => 'Linea assente',
+                'state_id' => 2, 'priority_id' => 3, 'group_id' => 1, 'owner_id' => 2,
+                'updated_at' => now()->toIso8601String(),
+            ]],
+        ]);
+
+        $this->actingAs($user)->get(route('tickets.index'))
+            ->assertOk()
+            ->assertSee('Assegnato a')
+            ->assertSee('Gruppo')
+            ->assertSee("window.location.href = '".route('tickets.show', 7)."'", false);
+    }
+
+    public function test_ticket_page_offers_separate_reply_and_internal_note_tabs(): void
+    {
+        $user = User::factory()->create();
+        $user->givePermissionTo('tickets.view', 'tickets.reply');
+        $this->fakeZammad([
+            'ticket' => ['id' => 7, 'number' => '260007', 'title' => 'Linea assente', 'state_id' => 2, 'priority_id' => 3, 'group_id' => 1, 'owner_id' => 2, 'customer_id' => 9],
+            'articles' => [],
+        ]);
+
+        $this->actingAs($user)->get(route('tickets.show', 7))
+            ->assertOk()
+            ->assertSee('Rispondi al cliente')
+            ->assertSee('Salva nota')
+            ->assertSee('Cliente non collegato');
+    }
+
     public function test_authorized_user_can_open_a_ticket_for_a_customer(): void
     {
         $user = User::factory()->create();
